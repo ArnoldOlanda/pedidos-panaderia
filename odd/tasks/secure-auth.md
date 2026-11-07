@@ -26,8 +26,8 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 ## Tareas
 
 - [ ] **T1** — Tracker + rama + espejo Engram — Spec: S1-S10 — route: inline — commit: `chore(odd): track secure auth feature`
-- [ ] **T2** — Schema: tabla `businesses`, `users` con `business_id`/`email`/`password_hash`/`role`/`token_version`/`is_active`, tabla `sessions` (token hasheado, `revoked_at`, ip, user-agent); migración que crea el tenant por defecto y desactiva las filas legacy — Spec: S2, S10 — route: inline — commit: `feat(api): business-scoped users and revocable sessions schema`
-- [ ] **T3** — Núcleo de auth backend: argon2id (hash + verify + rehash), `POST /auth/login` (email + password), `POST /auth/logout` que **revoca** en DB, `POST /auth/logout-all`, `POST /auth/forgot-password` / `POST /auth/reset-password` (token de un solo uso, vía Resend), `POST /auth/invitations` (alta de empleados por el dueño), rate limiting con bloqueo por intentos — Spec: S3, S5, S7 — route: inline — commit: `feat(api): secure auth core with revocable sessions`
+- [x] **T2** — Schema: tabla `businesses`, `users` con `business_id`/`email`/`password_hash`/`role`/`token_version`/`is_active`, tabla `sessions` (token hasheado, `revoked_at`, ip, user-agent); migración que crea el tenant por defecto y desactiva las filas legacy — Spec: S2, S10 — route: inline — commit: `c23f803`
+- [x] **T3** — Núcleo de auth backend: argon2id (hash + verify + rehash), `POST /auth/login` (email + password), `POST /auth/logout` que **revoca** en DB, `POST /auth/logout-all`, `POST /auth/forgot-password` / `POST /auth/reset-password` (token de un solo uso, vía Resend), `POST /auth/invitations` (alta de empleados por el dueño), rate limiting con bloqueo por intentos — Spec: S3, S5, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `242d680`
 - [ ] **T4** — Guardas y revalidación: `JwtStrategy` revalida contra DB (rol + `token_version` + `is_active`), `RolesGuard` con `OWNER`/`EMPLOYEE`/`BUYER`, endpoints de catálogo base (ingredientes, recetas) con `@Roles('OWNER')`, `GET /auth/me` con user + business + permisos — Spec: S3, S4, S7 — route: inline — commit: `feat(api): role guards and db-revalidated sessions`
 - [ ] **T5** — Frontend: login con email + contraseña, "olvidé mi contraseña", reset, sesión expirada (401 → limpiar y redirigir), "cambiar contraseña", pantalla de invitaciones del dueño; copy en español neutral sin voseo — Spec: S3, S7, S8 — route: inline — commit: `feat(web): password auth flows and session expiry handling`
 - [ ] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: inline — commit: `chore(api): auth hardening, audit log and security tests`
@@ -84,3 +84,56 @@ Riesgo **item 1** (la migración reescribe credenciales y el modelo de `users`),
 2. Crear las credenciales de **Google OAuth** (client id/secret, URIs de redirect) → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
 3. Rotar `JWT_SECRET` (y definir `VAPID_*`) en Railway al desplegar la entrega 1.
 4. Definir `OWNER_EMAIL` / `OWNER_PASSWORD` del seed para que exista la primera cuenta real del dueño.
+
+### L7 — 2026-11-07 — T2 entregado (commit `c23f803`)
+
+**Qué entró**: `businesses`, `sessions`, `password_reset_tokens`, `invitations`; `users` gana `businessId` (NOT NULL), `email`, `passwordHash` (`select: false`), `role` (`OWNER`/`EMPLOYEE`/`BUYER`), `tokenVersion`, `isActive`, `lastLoginAt`, y `dni` pasa a nullable con índice único parcial. El enum `users_role_enum` se recrea con los tres roles (mismo nombre de tipo: Postgres no permite quitar valores de un enum). Migración `1700000008000-SecureAuth`.
+
+**Verificación observada**:
+- RED primero: `src/modules/users/user.entity.spec.ts` falló 4 de 5 asserts antes de implementar; verde después (5/5).
+- Suite completa: **16 suites / 156 tests** en verde (antes 15/151).
+- `tsc --noEmit` del API en 0; `npm run typecheck` del web en 0.
+- Migración aplicada contra la DB local (`127.0.0.1:5433/pedidos`): 4 tablas nuevas creadas, enum = `OWNER,EMPLOYEE,BUYER`, business por defecto `Mi negocio` (`00000000-0000-4000-8000-000000000001`), `users.businessId` NOT NULL, índices `UQ_users_business_email` (por `lower(email)`) y `UQ_users_dni` (parcial) creados, y las 2 filas legacy migradas a `role=EMPLOYEE`, `isActive=false`, `businessId` asignado.
+
+**Frontera de slice**: el commit de T2 suma 597 líneas authored (la migración son ~270 de SQL). Queda registrado acá el corte de slice para que la revisión no lo lea como un cambio sin_bounds; el resto de la entrega 1 sigue en commits de ~400.
+
+**Nota de contrato compartido (riesgo item 3)**: cambiar el enum de roles tocó los 4 controllers con `@Roles('VENDEDOR')` → `@Roles('OWNER', 'EMPLOYEE')`, el seed, `auth.service.ts` y 7 archivos del frontend (helper `isStaff` en `store/auth.ts`). El frontend ya no puede iniciar sesión con DNI: eso se resuelve en T3/T5, no antes.
+
+### L8 — 2026-11-07 — T3 entregado (commit `242d680`)
+
+**Cómo se hizo**: implementación delegada a `gentle-ai-worker` (T3 es una unidad de varios pasos) y **revisada por el parent** antes de commitear. El worker no commitea; el commit es del parent.
+
+**Contrato público (prefijo global `api`)**:
+
+| Método | Ruta | Body | Respuesta | Estados |
+|---|---|---|---|---|
+| POST | `/auth/login` | `{email, password}` | `200 {user}` + cookie | 400 dto, **401 `Credenciales inválidas` (idéntico para email inexistente / inactivo / password incorrecto)**, 429 |
+| POST | `/auth/logout` | – | `204` (revoca la sesión en DB + limpia cookie) | 401, 429 |
+| POST | `/auth/logout-all` | – | `204` (revoca todas las sesiones) | 401, 429 |
+| POST | `/auth/forgot-password` | `{email}` | `202 {message}` siempre igual | 400, 429 |
+| POST | `/auth/reset-password` | `{token, password}` | `200 {user}` + cookie | 400 token inválido/expirado/usado, 429 |
+| POST | `/auth/invitations` | `{email, role}` | `201 {invitation}` (sin `tokenHash`) | 400, 401, 403 (no OWNER), 409 (email ya registrado) |
+| POST | `/auth/invitations/accept` | `{token, password, name}` | `200 {user}` + cookie | 400, 409, 429 |
+| GET | `/auth/me` | – | `200 user` (sin `passwordHash`) | 401 |
+| POST | `/auth/register` | – | **eliminado** → 404 | – |
+
+JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `secure` en prod, `path=/`, `maxAge=SESSION_TTL_SECONDS`.
+
+**Verificación observada por el parent**:
+- Suite completa **21 suites / 200 tests** en verde (T2 dejó 16/156; las 16 originales siguen verdes).
+- `npx tsc --noEmit` del API en 0; `npx nest build` OK; `npm run typecheck` del web en 0.
+- Seed ejecutado en las dos formas que usa el deploy (`db:seed` con ts-node y `db:seed:dist` compilado): corre sin error, es idempotente, y deja a los 2 usuarios legacy en `role=EMPLOYEE, isActive=false, businessId` asignado. Esto importa porque el Pre-deploy Command de Railway corre el seed: si fallara, el deploy se cae.
+- RED observado por el parent en el fix de la revisión: el test "no reactiva una cuenta desactivada" falló antes del fix (1 failed / 22 passed) y pasó después.
+
+**Correcciones que el parent le hizo al trabajo del subagente**:
+1. **`reset-password` reactivaba cuentas desactivadas** (`isActive: true` en el update). Un reset de contraseña no puede ser la vía para esquivar una baja de un empleado. Fix: el update solo toca `passwordHash`. Test RED/GREEN agregado.
+2. **Unidad ambigua del TTL de rate limit**: las variables `RATE_LIMIT_TTL` / `AUTH_RATE_LIMIT_TTL` se leían en milisegundos sin decirlo en el nombre → un `60` capturado como "60 segundos" producía una ventana de 60 ms y un 429 global. Renombradas a `RATE_LIMIT_TTL_MS` / `AUTH_RATE_LIMIT_TTL_MS`.
+3. **Límite global de 60/min por IP → 300/min**: el tracker es la dirección, y en Perú un operador móvil mete a cientos de suscriptores detrás de una sola IP; un comprador que recorre el catálogo gastaba el presupuesto de todos los demás. Mismo razonamiento para el límite de auth: **5 → 10/min**, porque en un negocio chico los empleados de una oficina comparten IP y se bloquearían entre sí.
+4. **Newline final**: el subagente dejó 5 archivos sin newline final (`app.module.ts`, `env.schema.ts`, `validate-env.ts`, `seed.ts`, `main.ts`). Restaurado.
+5. **`register.dto.ts` muerto**: la ruta pública de registro ya no existe, el DTO quedó sin uso. Borrado.
+
+**Frontera de slice (registro explícito)**: T3 suma **2198 líneas authored** y el feature va por 2928 desde `origin/main`, muy por encima de la guía de ~400. No es un defecto de método sino de tamaño de la unidad: el cambio del contrato de login es atómico (si el backend acepta `{email,password}` y el frontend sigue mandando `{dni}`, el árbol queda roto), y partirlo dejaría el repo en un estado inconsistente. Para que la revisión sea manejable, el orden de lectura sugerido es: (1) `auth.service.ts` — mensaje de error único, hash fuera de la respuesta, token de un solo uso, revocación; (2) `session.service.ts` + `password.service.ts` — solo se guarda el digest; (3) `auth.controller.ts` — superficie y flags de la cookie; (4) los specs.
+
+**Lo que T3 deja pendiente para T4 (importante)**: la fila de sesión se revoca, pero **el JWT sigue siendo aceptado hasta que expira** porque la `JwtStrategy` todavía no revalida contra la DB (eso es T4). O sea: "logout revoca" es cierto en la fila y falso en la puerta hasta que T4 cierre el circuito. **T3 y T4 tienen que caer juntos antes de cualquier despliegue.**
+
+**No desplegar todavía**: el frontend sigue haciendo `POST /auth/login` con `{dni}` y usa `/auth/register` (que ahora da 404). La app en producción queda sin login hasta que T5 aterrice. El push a `main` no se hace en esta entrega.
