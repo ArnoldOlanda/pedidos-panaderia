@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller';
 import { AUTH_COOKIE_NAME, AuthService } from './auth.service';
 
@@ -43,22 +43,33 @@ function recordingResponse(): { res: Response; calls: CookieCall[] } {
   return { res, calls };
 }
 
+const REQUEST = {
+  ip: '127.0.0.1',
+  headers: { 'user-agent': 'jest' },
+} as unknown as Request;
+
 function controller(nodeEnv: string) {
   const auth = {
     login: jest.fn().mockResolvedValue({ user: { id: 'u1' }, token: 'jwt' }),
-    register: jest.fn().mockResolvedValue({ user: { id: 'u1' }, token: 'jwt' }),
-    logout: jest.fn(),
+    logout: jest.fn().mockResolvedValue(undefined),
+    logoutAll: jest.fn().mockResolvedValue(undefined),
+    clearCookie: jest.fn(),
+    getMe: jest.fn(),
+    createInvitation: jest.fn(),
+    acceptInvitation: jest
+      .fn()
+      .mockResolvedValue({ user: { id: 'u1' }, token: 'jwt' }),
   } as unknown as AuthService;
   const config = { get: jest.fn().mockReturnValue(nodeEnv) } as unknown as ConfigService;
   return new AuthController(auth, config);
 }
 
-const VENDOR = { dni: '11111111', name: 'Ana' };
+const CREDENTIALS = { email: 'ana@example.com', password: 'a-long-password' };
 
 describe('auth cookie flags', () => {
   it('sets SameSite=lax in production, where the API serves the SPA itself', async () => {
     const { res, calls } = recordingResponse();
-    await controller('production').login(VENDOR, res);
+    await controller('production').login(CREDENTIALS, REQUEST, res);
 
     expect(calls).toHaveLength(1);
     expect(calls[0].name).toBe(AUTH_COOKIE_NAME);
@@ -70,7 +81,7 @@ describe('auth cookie flags', () => {
 
   it('sets SameSite=lax outside production too, so the flag never varies', async () => {
     const { res, calls } = recordingResponse();
-    await controller('development').login(VENDOR, res);
+    await controller('development').login(CREDENTIALS, REQUEST, res);
 
     expect(calls[0].options.sameSite).toBe('lax');
     expect(calls[0].options.secure).toBe(false);
@@ -79,7 +90,15 @@ describe('auth cookie flags', () => {
   it('never sets SameSite=none, which would expose the session to CSRF', async () => {
     for (const env of ['production', 'development']) {
       const { res, calls } = recordingResponse();
-      await controller(env).register(VENDOR, res);
+      await controller(env).acceptInvitation(
+        {
+          token: 'a'.repeat(40),
+          password: 'a-long-password',
+          name: 'Ana',
+        },
+        REQUEST,
+        res,
+      );
       expect(calls[0].options.sameSite).not.toBe('none');
     }
   });
@@ -91,9 +110,14 @@ describe('auth cookie flags', () => {
     const service = new AuthService(
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
       { get: jest.fn().mockReturnValue('production') } as unknown as ConfigService,
     );
-    service.logout(res);
+    service.clearCookie(res);
 
     expect(calls).toHaveLength(1);
     expect(calls[0].name).toBe(AUTH_COOKIE_NAME);

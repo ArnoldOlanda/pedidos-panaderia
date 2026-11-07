@@ -12,10 +12,20 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
-import { AuthService, AUTH_COOKIE_NAME, JwtPayload } from './auth.service';
+import { AuthRateLimit } from './auth-rate-limit';
+import {
+  AUTH_COOKIE_NAME,
+  AuthService,
+  type JwtPayload,
+} from './auth.service';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto';
+import { CreateInvitationDto } from './dto/create-invitation.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RolesGuard } from './guards/roles.guard';
 import type { JwtUser } from './strategies/jwt.strategy';
 
 interface AuthedRequest extends Request {
@@ -33,6 +43,7 @@ export class AuthController {
 
   private setAuthCookie(res: Response, token: string): void {
     const isProd = this.config.get<string>('NODE_ENV') === 'production';
+    const maxAge = this.sessionTtlMs();
     res.cookie(AUTH_COOKIE_NAME, token, {
       httpOnly: true,
       // `lax` in every environment, not just development. `none` is only
@@ -44,35 +55,126 @@ export class AuthController {
       sameSite: 'lax',
       secure: isProd,
       path: '/',
-      maxAge: SEVEN_DAYS_MS,
+      maxAge,
     });
+  }
+
+  private sessionTtlMs(): number {
+    const raw = this.config.get<string>('SESSION_TTL_SECONDS');
+    const seconds = Number(raw);
+    if (raw === undefined || raw === '' || !Number.isFinite(seconds) || seconds <= 0) {
+      return SEVEN_DAYS_MS;
+    }
+    return seconds * 1000;
   }
 
   @Post('login')
   @HttpCode(200)
+  @AuthRateLimit()
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ user: unknown }> {
-    const { user, token } = await this.auth.login(dto);
+    const { user, token } = await this.auth.login(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
     this.setAuthCookie(res, token);
     return { user };
   }
 
-  @Post('register')
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ user: unknown }> {
-    const { user, token } = await this.auth.register(dto);
-    this.setAuthCookie(res, token);
-    return { user };
-  }
-
+  /**
+   * Ends the session on the server. Clearing the cookie alone would leave
+   * the token usable until it expires.
+   */
   @Post('logout')
   @HttpCode(204)
-  logout(@Res({ passthrough: true }) res: Response): void {
-    this.auth.logout(res);
+  @UseGuards(JwtAuthGuard)
+  async logout(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logout(req.user.sid);
+    this.auth.clearCookie(res);
+  }
+
+  /** Ends every session of the current user. */
+  @Post('logout-all')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  async logoutAll(
+    @Req() req: AuthedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logoutAll(req.user.id);
+    this.auth.clearCookie(res);
+  }
+
+  /**
+   * Always answers the same thing: whether the account exists is not
+   * something a stranger can find out here.
+   */
+  @Post('forgot-password')
+  @HttpCode(202)
+  @AuthRateLimit()
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @AuthRateLimit()
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ user: unknown }> {
+    const { user, token } = await this.auth.resetPassword(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+    this.setAuthCookie(res, token);
+    return { user };
+  }
+
+  /** The owner invites the staff of the business. */
+  @Post('invitations')
+  @HttpCode(201)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER')
+  async createInvitation(
+    @Req() req: AuthedRequest,
+    @Body() dto: CreateInvitationDto,
+  ): Promise<{ invitation: unknown }> {
+    const { invitation } = await this.auth.createInvitation(
+      {
+        id: req.user.id,
+        role: req.user.role,
+        businessId: req.user.businessId,
+      },
+      dto,
+    );
+    return { invitation };
+  }
+
+  /** The invited person sets their password and joins the business. */
+  @Post('invitations/accept')
+  @HttpCode(200)
+  @AuthRateLimit()
+  async acceptInvitation(
+    @Body() dto: AcceptInvitationDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ user: unknown }> {
+    const { user, token } = await this.auth.acceptInvitation(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+    this.setAuthCookie(res, token);
+    return { user };
   }
 
   @Get('me')
@@ -89,8 +191,8 @@ export class AuthController {
       // bootstrap treats the next request as anonymous instead of
       // failing with 404.
       if (err instanceof NotFoundException) {
-        this.auth.logout(res);
-        throw new UnauthorizedException('vendor session no longer valid');
+        this.auth.clearCookie(res);
+        throw new UnauthorizedException('La sesión ya no es válida');
       }
       throw err;
     }

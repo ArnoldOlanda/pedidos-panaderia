@@ -1,7 +1,9 @@
 import { join } from 'path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthController } from './app.controller';
 import { postgresSslOption } from './config/database-url';
@@ -34,6 +36,30 @@ import { UsersModule } from './modules/users/users.module';
 // controllers first). The path is `process.cwd()`-relative because
 // `start:dev` and `start:prod` both run from inside `pedidos-api/`.
 const SPA_DIR = join(process.cwd(), 'public');
+
+/**
+ * The global rate limit: generous enough for a normal session, cheap enough
+ * to slow down a flood. The credential endpoints use a much stricter limit
+ * of their own (see `AuthRateLimit`).
+ *
+ * It is deliberately high, because the tracker is the address and a whole
+ * neighbourhood can share one: a mobile carrier in Peru puts hundreds of
+ * subscribers behind a single IP, and a buyer browsing the catalog would
+ * spend the budget of everybody else.
+ */
+const DEFAULT_RATE_LIMIT_MAX = 300;
+const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
+
+function rateLimitNumber(
+  config: ConfigService,
+  key: string,
+  fallback: number,
+): number {
+  const raw = config.get<string>(key);
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 @Module({
   imports: [
@@ -86,6 +112,17 @@ const SPA_DIR = join(process.cwd(), 'public');
         fallthrough: true,
       },
     }),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => [
+        {
+          name: 'default',
+          ttl: rateLimitNumber(config, 'RATE_LIMIT_TTL_MS', DEFAULT_RATE_LIMIT_TTL_MS),
+          limit: rateLimitNumber(config, 'RATE_LIMIT_MAX', DEFAULT_RATE_LIMIT_MAX),
+        },
+      ],
+    }),
     UsersModule,
     AuthModule,
     RecipesModule,
@@ -96,5 +133,10 @@ const SPA_DIR = join(process.cwd(), 'public');
     PushModule,
   ],
   controllers: [HealthController],
+  providers: [
+    // Every route is rate limited by address. The auth routes override the
+    // limit with a stricter one.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

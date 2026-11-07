@@ -1,7 +1,10 @@
-import { IsString, Matches } from 'class-validator';
+import { IsEmail, IsString, MaxLength } from 'class-validator';
 
 export class LoginDto {
-  @IsString()
-  @Matches(/^\d{8}$/, { message: 'DNI debe tener exactamente 8 dígitos' })
-  dni!: string;
+  @IsEmail({}, { message: 'El correo no es válido' })
+  email!: string;
+
+  @IsString({ message: 'La contraseña es obligatoria' })
+  @MaxLength(200, { message: 'La contraseña es demasiado larga' })
+  password!: string;
 }

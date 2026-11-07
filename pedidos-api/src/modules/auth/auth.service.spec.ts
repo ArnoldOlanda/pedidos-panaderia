@@ -1,0 +1,573 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { AuthService, GENERIC_FORGOT_PASSWORD_MESSAGE } from './auth.service';
+
+// @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The service
+// imports it transitively, so it is stubbed the same way the other specs in
+// this repo do.
+jest.mock('@nestjs/typeorm', () => ({
+  InjectRepository: () => () => undefined,
+  getRepositoryToken: () => 'REPO',
+}));
+
+const META = { ip: '127.0.0.1', userAgent: 'jest' };
+
+const user = (over: Record<string, unknown> = {}) => ({
+  id: 'user-1',
+  dni: null,
+  name: 'Ana',
+  email: 'ana@example.com',
+  passwordHash: 'stored-hash',
+  businessId: 'business-1',
+  role: 'EMPLOYEE' as const,
+  tokenVersion: 1,
+  isActive: true,
+  lastLoginAt: null,
+  pushSub: null,
+  createdAt: new Date('2026-01-01'),
+  ...over,
+});
+
+interface Repo {
+  create: jest.Mock;
+  save: jest.Mock;
+  findOne: jest.Mock;
+  find: jest.Mock;
+  update: jest.Mock;
+  createQueryBuilder: jest.Mock;
+}
+
+/**
+ * The user repository is read through a query builder on the login path
+ * (the password hash is `select: false`, so it has to be added explicitly),
+ * and through plain `findOne` everywhere else.
+ */
+function usersRepo(result: unknown): Repo {
+  const queryBuilder = {
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    getOne: jest.fn().mockResolvedValue(result),
+  };
+  return {
+    create: jest.fn((data: unknown) => data),
+    save: jest.fn(async (row: unknown) => row),
+    findOne: jest.fn().mockResolvedValue(result),
+    find: jest.fn().mockResolvedValue([]),
+    update: jest.fn().mockResolvedValue({}),
+    createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+  };
+}
+
+function makeService(options: {
+  user?: unknown;
+  resetToken?: unknown;
+  invitation?: unknown;
+  verify?: jest.Mock;
+} = {}) {
+  const users = usersRepo(options.user ?? null);
+  const resetRow = options.resetToken as Record<string, unknown> | null;
+  const resetTokens: Repo = {
+    create: jest.fn((data: unknown) => data),
+    save: jest.fn(async (row: unknown) => row),
+    findOne: jest.fn().mockResolvedValue(options.resetToken ?? null),
+    find: jest.fn().mockResolvedValue([]),
+    // Mimics the database: a row that is already used cannot be consumed
+    // again, so the conditional update affects nothing.
+    update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
+      if (resetRow && resetRow.usedAt === null && 'usedAt' in patch) {
+        resetRow.usedAt = patch.usedAt;
+        return { affected: 1 };
+      }
+      return { affected: 0 };
+    }),
+    createQueryBuilder: jest.fn(),
+  };
+  const invitationRow = options.invitation as Record<string, unknown> | null;
+  const invitations: Repo = {
+    create: jest.fn((data: unknown) => data),
+    save: jest.fn(async (row: unknown) => row),
+    findOne: jest.fn().mockResolvedValue(options.invitation ?? null),
+    find: jest.fn().mockResolvedValue([]),
+    update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
+      if (invitationRow && invitationRow.acceptedAt === null && 'acceptedAt' in patch) {
+        invitationRow.acceptedAt = patch.acceptedAt;
+        return { affected: 1 };
+      }
+      return { affected: 0 };
+    }),
+    createQueryBuilder: jest.fn(),
+  };
+  const sessions = {
+    create: jest.fn(async (userId: string, opts: unknown) => ({
+      session: { id: 'session-1', userId, ...(opts as object) },
+      token: 'session-token',
+    })),
+    revoke: jest.fn().mockResolvedValue(undefined),
+    revokeAllForUser: jest.fn().mockResolvedValue(undefined),
+    findByToken: jest.fn(),
+    listForUser: jest.fn(),
+  };
+  const passwords = {
+    hash: jest.fn().mockResolvedValue('new-hash'),
+    verify: jest.fn(options.verify ?? jest.fn().mockResolvedValue(true)),
+    needsRehash: jest.fn().mockReturnValue(false),
+  };
+  const mailer = { send: jest.fn().mockResolvedValue(undefined) };
+  const jwt = { signAsync: jest.fn().mockResolvedValue('jwt-token') };
+  const config = {
+    get: jest.fn((key: string) => {
+      if (key === 'WEB_ORIGIN') return 'https://pedidos.example.com';
+      return undefined;
+    }),
+  };
+
+  const service = new AuthService(
+    users as never,
+    resetTokens as never,
+    invitations as never,
+    sessions as never,
+    passwords as never,
+    mailer as never,
+    jwt as never,
+    config as never,
+  );
+
+  return {
+    service,
+    users,
+    resetTokens,
+    invitations,
+    sessions,
+    passwords,
+    mailer,
+    jwt,
+  };
+}
+
+/** The update call that writes the given column, whatever its position is. */
+function updateWith(users: Repo, column: string): Record<string, unknown> {
+  const call = users.update.mock.calls.find(
+    (args) => args[1] && typeof args[1] === 'object' && column in args[1],
+  );
+  expect(call).toBeDefined();
+  return (call as [unknown, Record<string, unknown>])[1];
+}
+
+async function captureError(promise: Promise<unknown>): Promise<Error> {
+  try {
+    await promise;
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error('the call was expected to fail');
+}
+
+describe('AuthService.login', () => {
+  it('rejects an unknown email, an inactive user and a wrong password with the very same message', async () => {
+    const unknown = makeService({ user: null });
+    const inactive = makeService({ user: user({ isActive: false }) });
+    const wrongPassword = makeService({
+      user: user(),
+      verify: jest.fn().mockResolvedValue(false),
+    });
+
+    const errors = await Promise.all([
+      captureError(
+        unknown.service.login({ email: 'nadie@example.com', password: 'x' }, META),
+      ),
+      captureError(
+        inactive.service.login({ email: 'ana@example.com', password: 'x' }, META),
+      ),
+      captureError(
+        wrongPassword.service.login({ email: 'ana@example.com', password: 'x' }, META),
+      ),
+    ]);
+
+    for (const err of errors) {
+      expect(err).toBeInstanceOf(UnauthorizedException);
+    }
+    // The response body must be indistinguishable: a different message would
+    // tell an attacker whether the account exists.
+    const bodies = errors.map((err) =>
+      JSON.stringify((err as UnauthorizedException).getResponse()),
+    );
+    expect(new Set(bodies).size).toBe(1);
+  });
+
+  it('looks the user up by the lowercased email', async () => {
+    const { service, users } = makeService({ user: user() });
+
+    await service.login({ email: '  ANA@Example.COM ', password: 'x' }, META);
+
+    const [alias] = users.createQueryBuilder.mock.calls[0];
+    expect(alias).toBe('user');
+    expect(users.createQueryBuilder.mock.results[0].value.where).toHaveBeenCalledWith(
+      'user.email = :email',
+      { email: 'ana@example.com' },
+    );
+  });
+
+  it('creates a session and returns the user without the password hash', async () => {
+    const { service, sessions } = makeService({ user: user() });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+    expect(result.user).not.toHaveProperty('passwordHash');
+    expect(result.user.email).toBe('ana@example.com');
+    expect(result.token).toBe('jwt-token');
+  });
+
+  it('signs a token that carries the session id, the role, the business and the token version', async () => {
+    const { service, jwt } = makeService({ user: user() });
+
+    await service.login({ email: 'ana@example.com', password: 'x' }, META);
+
+    const payload = jwt.signAsync.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      sub: 'user-1',
+      role: 'EMPLOYEE',
+      businessId: 'business-1',
+      tv: 1,
+    });
+    expect(typeof payload.sid).toBe('string');
+    expect(payload).not.toHaveProperty('dni');
+  });
+
+  it('updates the last login timestamp', async () => {
+    const { service, users } = makeService({ user: user() });
+
+    await service.login({ email: 'ana@example.com', password: 'x' }, META);
+
+    expect(updateWith(users, 'lastLoginAt').lastLoginAt).toBeInstanceOf(Date);
+  });
+
+  it('rehashes the password transparently when the stored hash is outdated', async () => {
+    const { service, passwords, users } = makeService({ user: user() });
+    passwords.needsRehash.mockReturnValue(true);
+
+    await service.login({ email: 'ana@example.com', password: 'x' }, META);
+
+    expect(passwords.hash).toHaveBeenCalledWith('x');
+    expect(updateWith(users, 'passwordHash').passwordHash).toBe('new-hash');
+  });
+});
+
+describe('AuthService.logout', () => {
+  it('revokes the current session on the server, not only in the browser', async () => {
+    const { service, sessions } = makeService();
+
+    await service.logout('session-1');
+
+    expect(sessions.revoke).toHaveBeenCalledWith('session-1');
+  });
+
+  it('revokes every session of the user on logout-all', async () => {
+    const { service, sessions } = makeService();
+
+    await service.logoutAll('user-1');
+
+    expect(sessions.revokeAllForUser).toHaveBeenCalledWith('user-1');
+  });
+});
+
+describe('AuthService.forgotPassword', () => {
+  it('answers exactly the same when the account exists and when it does not', async () => {
+    const known = makeService({ user: user() });
+    const unknown = makeService({ user: null });
+
+    const a = await known.service.forgotPassword({ email: 'ana@example.com' });
+    const b = await unknown.service.forgotPassword({
+      email: 'nadie@example.com',
+    });
+
+    expect(a).toEqual(b);
+    expect(a.message).toBe(GENERIC_FORGOT_PASSWORD_MESSAGE);
+  });
+
+  it('stores a single-use reset token and mails the link', async () => {
+    const { service, resetTokens, mailer } = makeService({ user: user() });
+
+    await service.forgotPassword({ email: 'ana@example.com' });
+
+    expect(resetTokens.save).toHaveBeenCalledTimes(1);
+    const row = resetTokens.save.mock.calls[0][0];
+    expect(row.userId).toBe('user-1');
+    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.expiresAt).toBeInstanceOf(Date);
+    expect(mailer.send).toHaveBeenCalledTimes(1);
+    const [to, subject, body] = mailer.send.mock.calls[0];
+    expect(to).toBe('ana@example.com');
+    expect(subject).toEqual(expect.any(String));
+    expect(body).toContain('https://pedidos.example.com');
+  });
+
+  it('never lets a mail failure escape into the request path', async () => {
+    const { service, mailer } = makeService({ user: user() });
+    mailer.send.mockRejectedValue(new Error('resend is down'));
+
+    await expect(
+      service.forgotPassword({ email: 'ana@example.com' }),
+    ).resolves.toEqual({ message: GENERIC_FORGOT_PASSWORD_MESSAGE });
+  });
+
+  it('does not create a token for an unknown account', async () => {
+    const { service, resetTokens, mailer } = makeService({ user: null });
+
+    await service.forgotPassword({ email: 'nadie@example.com' });
+
+    expect(resetTokens.save).not.toHaveBeenCalled();
+    expect(mailer.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.resetPassword', () => {
+  // A fresh token per test: the service marks it as used, so a shared one
+  // would leak the state of the previous test.
+  const makeToken = () => ({
+    id: 'reset-1',
+    userId: 'user-1',
+    tokenHash: 'hash',
+    expiresAt: new Date(Date.now() + 60_000),
+    usedAt: null as Date | null,
+  });
+
+  it('changes the password, revokes every session and starts a new one', async () => {
+    const token = makeToken();
+    const { service, users, sessions, passwords } = makeService({
+      user: user(),
+      resetToken: token,
+    });
+
+    const result = await service.resetPassword(
+      { token: 'raw-token', password: 'a-very-long-password' },
+      META,
+    );
+
+    expect(passwords.hash).toHaveBeenCalledWith('a-very-long-password');
+    expect(updateWith(users, 'passwordHash').passwordHash).toBe('new-hash');
+    expect(sessions.revokeAllForUser).toHaveBeenCalledWith('user-1');
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+    expect(result.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('does not reactivate a deactivated account', async () => {
+    // A password reset is something the account owner can do. It must not
+    // be a way around the owner deactivating an employee.
+    const token = makeToken();
+    const { service, users } = makeService({
+      user: { ...user(), isActive: false },
+      resetToken: token,
+    });
+
+    await service.resetPassword(
+      { token: 'raw-token', password: 'a-very-long-password' },
+      META,
+    );
+
+    expect(updateWith(users, 'passwordHash').isActive).toBeUndefined();
+  });
+
+  it('marks the token as used, so it works exactly once', async () => {
+    const token = makeToken();
+    const { service, resetTokens } = makeService({
+      user: user(),
+      resetToken: token,
+    });
+
+    await service.resetPassword(
+      { token: 'raw-token', password: 'a-very-long-password' },
+      META,
+    );
+
+    expect(token.usedAt).toBeInstanceOf(Date);
+    expect(resetTokens.update).toHaveBeenCalledTimes(1);
+
+    const second = await captureError(
+      service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+    expect(second).toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects an expired token', async () => {
+    const { service } = makeService({
+      user: user(),
+      resetToken: { ...makeToken(), expiresAt: new Date(Date.now() - 1000) },
+    });
+
+    const err = await captureError(
+      service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects an unknown token', async () => {
+    const { service } = makeService({ user: user(), resetToken: null });
+
+    const err = await captureError(
+      service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('AuthService.createInvitation', () => {
+  const OWNER = { id: 'owner-1', role: 'OWNER' as const, businessId: 'business-1' };
+
+  it('lets the owner invite an employee and mails the link', async () => {
+    const { service, invitations, mailer } = makeService({ user: null });
+
+    const { invitation } = await service.createInvitation(OWNER, {
+      email: 'nuevo@example.com',
+      role: 'EMPLOYEE',
+    });
+
+    expect(invitation).not.toHaveProperty('tokenHash');
+    const row = invitations.save.mock.calls[0][0];
+    expect(row.businessId).toBe('business-1');
+    expect(row.email).toBe('nuevo@example.com');
+    expect(row.role).toBe('EMPLOYEE');
+    expect(row.invitedById).toBe('owner-1');
+    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.acceptedAt).toBeNull();
+    expect(mailer.send).toHaveBeenCalledTimes(1);
+    expect(mailer.send.mock.calls[0][2]).toContain(
+      'https://pedidos.example.com',
+    );
+  });
+
+  it('refuses an invitation from somebody who is not the owner', async () => {
+    const { service, invitations } = makeService({ user: null });
+
+    const err = await captureError(
+      service.createInvitation(
+        { id: 'emp-1', role: 'EMPLOYEE', businessId: 'business-1' },
+        { email: 'nuevo@example.com', role: 'EMPLOYEE' },
+      ),
+    );
+
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect(invitations.save).not.toHaveBeenCalled();
+  });
+
+  it('refuses to invite an email that already belongs to a user', async () => {
+    const { service, invitations } = makeService({ user: user() });
+
+    const err = await captureError(
+      service.createInvitation(OWNER, {
+        email: 'ana@example.com',
+        role: 'EMPLOYEE',
+      }),
+    );
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(invitations.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.acceptInvitation', () => {
+  // A fresh invitation per test: the service marks it as accepted, so a
+  // shared one would leak the state of the previous test.
+  const makeInvitation = () => ({
+    id: 'invitation-1',
+    businessId: 'business-1',
+    email: 'nuevo@example.com',
+    role: 'EMPLOYEE' as const,
+    tokenHash: 'hash',
+    invitedById: 'owner-1',
+    expiresAt: new Date(Date.now() + 60_000),
+    acceptedAt: null as Date | null,
+  });
+
+  it('creates the user with the invited role and starts a session', async () => {
+    const invitation = makeInvitation();
+    const { service, users, sessions, passwords } = makeService({
+      user: null,
+      invitation,
+    });
+
+    const result = await service.acceptInvitation(
+      {
+        token: 'raw-token',
+        password: 'a-very-long-password',
+        name: 'Nueva',
+      },
+      META,
+    );
+
+    expect(passwords.hash).toHaveBeenCalledWith('a-very-long-password');
+    const created = users.create.mock.calls[0][0];
+    expect(created.email).toBe('nuevo@example.com');
+    expect(created.role).toBe('EMPLOYEE');
+    expect(created.businessId).toBe('business-1');
+    expect(created.isActive).toBe(true);
+    expect(invitation.acceptedAt).toBeInstanceOf(Date);
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+    expect(result.user.email).toBe('nuevo@example.com');
+    expect(result.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('accepts an invitation exactly once', async () => {
+    const invitation = makeInvitation();
+    const { service } = makeService({ user: null, invitation });
+
+    await service.acceptInvitation(
+      {
+        token: 'raw-token',
+        password: 'a-very-long-password',
+        name: 'Nueva',
+      },
+      META,
+    );
+
+    const second = await captureError(
+      service.acceptInvitation(
+        {
+          token: 'raw-token',
+          password: 'a-very-long-password',
+          name: 'Nueva',
+        },
+        META,
+      ),
+    );
+    expect(second).toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects an expired invitation', async () => {
+    const { service } = makeService({
+      user: null,
+      invitation: { ...makeInvitation(), expiresAt: new Date(Date.now() - 1000) },
+    });
+
+    const err = await captureError(
+      service.acceptInvitation(
+        {
+          token: 'raw-token',
+          password: 'a-very-long-password',
+          name: 'Nueva',
+        },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(BadRequestException);
+  });
+});

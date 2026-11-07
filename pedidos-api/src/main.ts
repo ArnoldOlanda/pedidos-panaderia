@@ -4,15 +4,20 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import * as cookieParser from 'cookie-parser';
-import type { Request, Response } from 'express';
+import type { Express, Request, Response } from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+  const expressApp = app.getHttpAdapter().getInstance() as Express;
 
   app.setGlobalPrefix('api');
   app.use(cookieParser());
+  // The application runs behind a single reverse proxy (Railway). Without
+  // this, every request looks like it comes from the proxy, and the rate
+  // limiter would count the whole business as one address.
+  expressApp.set('trust proxy', 1);
   app.enableCors({
     origin: config.getOrThrow<string>('WEB_ORIGIN'),
     credentials: true,
@@ -46,7 +51,6 @@ async function bootstrap(): Promise<void> {
   // The `existsSync` guard makes dev-without-an-SPA-build a clean 404
   // rather than a crash; in production the `prebuild` script guarantees
   // the file is present.
-  const expressApp = app.getHttpAdapter().getInstance();
   await app.init();
 
   const spaIndex = join(process.cwd(), 'public', 'index.html');

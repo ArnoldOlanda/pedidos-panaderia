@@ -3,16 +3,23 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { MailModule } from '../mail/mail.module';
 import { User } from '../users/user.entity';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { Invitation } from './invitation.entity';
+import { PasswordResetToken } from './password-reset-token.entity';
+import { PasswordService } from './password.service';
+import { Session } from './session.entity';
+import { SessionService } from './session.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, Session, PasswordResetToken, Invitation]),
+    MailModule,
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -26,7 +33,14 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, RolesGuard, JwtAuthGuard],
-  exports: [AuthService, JwtAuthGuard, RolesGuard],
+  providers: [
+    AuthService,
+    PasswordService,
+    SessionService,
+    JwtStrategy,
+    RolesGuard,
+    JwtAuthGuard,
+  ],
+  exports: [AuthService, PasswordService, SessionService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

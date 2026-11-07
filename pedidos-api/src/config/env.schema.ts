@@ -93,4 +93,50 @@ export class EnvSchema {
   @IsOptional()
   @IsString()
   JWT_EXPIRES_IN?: string;
+
+  // Transactional mail. `none` writes the message to the server log instead
+  // of sending it, which is what development and the test suite use.
+  @IsOptional()
+  @IsString()
+  MAILER_PROVIDER?: string;
+
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
+  // Rate limiting. The global limit applies to every route; the auth limit
+  // is much stricter and only applies to the credential endpoints. The TTL
+  // is in milliseconds, which is why the name says so.
+  @IsOptional()
+  @IsString()
+  RATE_LIMIT_MAX?: string;
+
+  @IsOptional()
+  @IsString()
+  RATE_LIMIT_TTL_MS?: string;
+
+  @IsOptional()
+  @IsString()
+  AUTH_RATE_LIMIT_MAX?: string;
+
+  @IsOptional()
+  @IsString()
+  AUTH_RATE_LIMIT_TTL_MS?: string;
+
+  // Lifetimes, in seconds.
+  @IsOptional()
+  @IsString()
+  SESSION_TTL_SECONDS?: string;
+
+  @IsOptional()
+  @IsString()
+  PASSWORD_RESET_TTL_SECONDS?: string;
+
+  @IsOptional()
+  @IsString()
+  INVITATION_TTL_SECONDS?: string;
 }
