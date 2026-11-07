@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../store/auth';
+import { useAuth, isStaff } from '../store/auth';
 import { loginRequest } from '../lib/auth';
 import { toast } from '../lib/toast';
 
@@ -13,7 +13,7 @@ export function useLogin() {
     onMutate: () => setStatus('loading'),
     onSuccess: (user) => {
       setUser(user);
-      navigate(user.role === 'VENDEDOR' ? '/vendor/products' : '/catalog', { replace: true });
+      navigate(isStaff(user.role) ? '/vendor/products' : '/catalog', { replace: true });
       toast.success('Sesión iniciada');
     },
     onError: () => {

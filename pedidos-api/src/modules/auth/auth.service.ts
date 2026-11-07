@@ -39,7 +39,7 @@ export class AuthService {
     const payload: JwtPayload = {
       sub: user.id,
       role: user.role,
-      dni: user.dni,
+      dni: user.dni ?? '',
     };
     const token = await this.jwt.signAsync(payload);
     return { user, token };
@@ -55,13 +55,13 @@ export class AuthService {
     const user = this.users.create({
       dni: dto.dni,
       name: dto.name,
-      role: 'VENDEDOR',
+      role: 'EMPLOYEE',
     });
     const saved = await this.users.save(user);
     const payload: JwtPayload = {
       sub: saved.id,
       role: saved.role,
-      dni: saved.dni,
+      dni: saved.dni ?? '',
     };
     const token = await this.jwt.signAsync(payload);
     return { user: saved, token };

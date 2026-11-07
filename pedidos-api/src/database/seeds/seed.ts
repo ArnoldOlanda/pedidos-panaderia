@@ -5,13 +5,17 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { postgresSslOption } from '../../config/database-url';
 import { loadAndValidateEnvSync } from '../../config/validate-env';
+import { Invitation } from '../../modules/auth/invitation.entity';
+import { PasswordResetToken } from '../../modules/auth/password-reset-token.entity';
+import { Session } from '../../modules/auth/session.entity';
+import { Business } from '../../modules/businesses/business.entity';
 import { User, UserRole } from '../../modules/users/user.entity';
 
 // Only vendors are seeded. Buyers are anonymous: their data is a snapshot on
 // each order, so there is no buyer row to create here.
-const VENDORS: Array<Pick<User, 'dni' | 'name'> & { role: UserRole }> = [
-  { dni: '11111111', name: 'Ana Pastelera', role: 'VENDEDOR' },
-  { dni: '33333333', name: 'Carla Vendedora', role: 'VENDEDOR' },
+const VENDORS: Array<{ dni: string; name: string; role: UserRole }> = [
+  { dni: '11111111', name: 'Ana Pastelera', role: 'EMPLOYEE' },
+  { dni: '33333333', name: 'Carla Vendedora', role: 'EMPLOYEE' },
 ];
 
 const ALL = [...VENDORS];
@@ -28,7 +32,13 @@ const ds = new DataSource({
   username: env.DB_USERNAME,
   password: env.DB_PASSWORD,
   ssl: postgresSslOption(env.DB_SSL),
-  entities: [User],
+  entities: [
+    Business,
+    User,
+    Session,
+    PasswordResetToken,
+    Invitation,
+  ],
   synchronize: false,
   logging: false,
 });

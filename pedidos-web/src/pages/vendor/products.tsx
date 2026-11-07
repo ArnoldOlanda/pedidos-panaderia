@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../store/auth';
+import { useAuth, isStaff } from '../../store/auth';
 import { useAllTodayProducts } from '../../hooks/use-all-today-products';
 import { usePublishProduct } from '../../hooks/use-publish-product';
 import type { PublishProductInput } from '../../hooks/use-publish-product';
@@ -34,7 +34,7 @@ function MyProductSkeleton() {
 
 export function VendorProductsPage() {
   const user = useAuth((s) => s.user);
-  const isVendor = user?.role === 'VENDEDOR';
+  const isVendor = isStaff(user?.role);
 
   const todayProducts = useAllTodayProducts();
   const publish = usePublishProduct();

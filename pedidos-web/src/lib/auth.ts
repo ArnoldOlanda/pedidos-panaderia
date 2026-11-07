@@ -1,11 +1,11 @@
 import { api, toApiError } from './api';
-import type { AuthUser } from '../store/auth';
+import type { AuthUser, AuthUserRole } from '../store/auth';
 
 interface MeResponse {
   id: string;
-  dni: string;
+  dni: string | null;
   name: string;
-  role: 'VENDEDOR';
+  role: AuthUserRole;
   createdAt: string;
   updatedAt: string;
 }

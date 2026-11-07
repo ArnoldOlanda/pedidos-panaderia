@@ -1,9 +1,13 @@
 import { create } from 'zustand';
 
-// Vestigial: the API only issues vendor sessions (buyers are anonymous and
-// their data lives on each order). Kept as a literal until the role is
-// removed end-to-end.
-export type AuthUser = { id: string; name: string; role: 'VENDEDOR' };
+// The three roles of the small-business model. `OWNER` and `EMPLOYEE` are
+// staff: they publish products and manage orders. `BUYER` is a customer.
+export type AuthUserRole = 'OWNER' | 'EMPLOYEE' | 'BUYER';
+
+export const isStaff = (role: string | null | undefined): boolean =>
+  role === 'OWNER' || role === 'EMPLOYEE';
+
+export type AuthUser = { id: string; name: string; role: AuthUserRole };
 export type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
 
 interface AuthState {

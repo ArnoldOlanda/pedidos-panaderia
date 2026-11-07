@@ -7,6 +7,10 @@ import { HealthController } from './app.controller';
 import { postgresSslOption } from './config/database-url';
 import { validateEnv } from './config/validate-env';
 import { AuthModule } from './modules/auth/auth.module';
+import { Invitation } from './modules/auth/invitation.entity';
+import { PasswordResetToken } from './modules/auth/password-reset-token.entity';
+import { Session } from './modules/auth/session.entity';
+import { Business } from './modules/businesses/business.entity';
 import { Ingredient } from './modules/ingredients/ingredient.entity';
 import { IngredientsModule } from './modules/ingredients/ingredients.module';
 import { Order } from './modules/orders/order.entity';
@@ -49,6 +53,7 @@ const SPA_DIR = join(process.cwd(), 'public');
         password: config.getOrThrow<string>('DB_PASSWORD'),
         ssl: postgresSslOption(config.getOrThrow<boolean>('DB_SSL')),
         entities: [
+          Business,
           User,
           Recipe,
           RecipeIngredient,
@@ -56,6 +61,9 @@ const SPA_DIR = join(process.cwd(), 'public');
           Product,
           Order,
           PushSubscription,
+          Session,
+          PasswordResetToken,
+          Invitation,
         ],
         synchronize: false,
         migrations: ['dist/database/migrations/*.js'],

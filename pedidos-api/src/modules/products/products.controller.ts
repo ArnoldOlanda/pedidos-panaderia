@@ -34,14 +34,14 @@ export class ProductsController {
 
   @Get('today/all')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   listTodayAll(): Promise<VendorTodayProduct[]> {
     return this.service.listTodayAll();
   }
 
   @Get('mine/today')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   listMineToday(@Req() req: AuthedRequest): Promise<unknown[]> {
     return this.service.listMineToday(req.user.id);
   }
@@ -53,7 +53,7 @@ export class ProductsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   @HttpCode(201)
   create(
     @Body() dto: CreateProductDto,

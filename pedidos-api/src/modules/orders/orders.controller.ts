@@ -43,7 +43,7 @@ export class OrdersController {
 
   @Get('by-product/:productId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   async byProduct(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: AuthedRequest,
@@ -53,7 +53,7 @@ export class OrdersController {
 
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   @HttpCode(200)
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,

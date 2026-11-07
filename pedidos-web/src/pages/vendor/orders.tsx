@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { CheckCircle2, PackageCheck } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../store/auth';
+import { useAuth, isStaff } from '../../store/auth';
 import { useMyTodayProducts } from '../../hooks/use-my-today-products';
 import { useOrdersByProduct } from '../../hooks/use-orders-by-product';
 import { useUpdateOrderStatus } from '../../hooks/use-update-order-status';
@@ -165,7 +165,7 @@ function OrderList({ productId }: { productId: string }) {
 
 export function VendorOrdersPage() {
   const user = useAuth((s) => s.user);
-  const isVendor = user?.role === 'VENDEDOR';
+  const isVendor = isStaff(user?.role);
   const todayProducts = useMyTodayProducts();
   const [searchParams, setSearchParams] = useSearchParams();
 

@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
-import { useAuth } from '../store/auth';
+import { useAuth, isStaff } from '../store/auth';
 import { logoutRequest } from '../lib/auth';
 import { PushToggle, PushBrowserHint } from './push-toggle';
 
@@ -118,7 +118,7 @@ export function Layout() {
         </div>
         <nav className="flex gap-4 text-sm items-center">
           {/* <NavLink to="/catalog" className={navLinkClassName}>Catálogo</NavLink> */}
-          {/* {user?.role === 'VENDEDOR' && (
+          {/* {isStaff(user?.role) && (
             <>
               <NavLink to="/vendor/recipes" className={navLinkClassName}>Mis recetas</NavLink>
               <NavLink to="/vendor/ingredients" className={navLinkClassName}>Insumos</NavLink>
@@ -131,7 +131,7 @@ export function Layout() {
               Ingresar
             </NavLink>
           )}
-          {user?.role === 'VENDEDOR' && (
+          {isStaff(user?.role) && (
             <Button
               type="button"
               variant="ghost"
@@ -188,7 +188,7 @@ export function Layout() {
           <NavLink to="/catalog" className={navLinkClassName}>
             Catálogo
           </NavLink>
-          {user?.role === 'VENDEDOR' && (
+          {isStaff(user?.role) && (
             <>
               <NavLink to="/vendor/recipes" className={navLinkClassName}>
                 Mis recetas

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../store/auth';
+import { useAuth, isStaff } from '../../store/auth';
 import { useIngredients } from '../../hooks/use-ingredients';
 import { useCreateIngredient } from '../../hooks/use-create-ingredient';
 import { useUpdateIngredient } from '../../hooks/use-update-ingredient';
@@ -89,7 +89,7 @@ export function VendorIngredientsPage() {
     setCreateServerError(null);
   }, [createOpen]);
 
-  if (user && user.role !== 'VENDEDOR') {
+  if (user && !isStaff(user.role)) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
