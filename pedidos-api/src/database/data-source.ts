@@ -7,6 +7,7 @@ import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { postgresSslOption } from '../config/database-url';
 import { loadAndValidateEnvSync } from '../config/validate-env';
+import { AuthEvent } from '../modules/auth/auth-event.entity';
 import { Invitation } from '../modules/auth/invitation.entity';
 import { PasswordResetToken } from '../modules/auth/password-reset-token.entity';
 import { Session } from '../modules/auth/session.entity';
@@ -46,6 +47,7 @@ export default new DataSource({
     Session,
     PasswordResetToken,
     Invitation,
+    AuthEvent,
   ],
   // Anchored to this module rather than to the process cwd, so the same
   // patterns resolve under ts-node (src/database/migrations/*.ts) and under the

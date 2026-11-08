@@ -5,8 +5,10 @@ import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MailModule } from '../mail/mail.module';
 import { User } from '../users/user.entity';
+import { AuthAuditService } from './auth-audit.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthEvent } from './auth-event.entity';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Invitation } from './invitation.entity';
@@ -18,7 +20,13 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Session, PasswordResetToken, Invitation]),
+    TypeOrmModule.forFeature([
+      User,
+      Session,
+      PasswordResetToken,
+      Invitation,
+      AuthEvent,
+    ]),
     MailModule,
     PassportModule,
     JwtModule.registerAsync({
@@ -35,6 +43,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   controllers: [AuthController],
   providers: [
     AuthService,
+    AuthAuditService,
     PasswordService,
     SessionService,
     JwtStrategy,

@@ -115,3 +115,108 @@ VAPID_SUBJECT=mailto:admin@example.com
 ```
 
 Clients subscribe via `POST /api/push/subscribe`; the browser will request this public key. Never commit the private key.
+
+## Authentication and deployment
+
+The login is an email and a password hashed with argon2id. The credential of
+the course era (a DNI of eight digits) is gone: there is no public sign-up,
+the staff joins by invitation and the only account the seed creates is the
+owner.
+
+### The first account: the owner
+
+**There is no account to log in with until the owner is created.** The seed
+is what creates it, and it reads the account from the environment:
+
+```
+OWNER_EMAIL=you@example.com
+OWNER_PASSWORD=a-long-password-of-your-own
+OWNER_NAME=optional name
+```
+
+Set `OWNER_EMAIL` and `OWNER_PASSWORD` **before the first deploy**: the seed
+runs on every release (it is part of the Pre-deploy Command), so the account
+exists as soon as the variables are there. The seed is idempotent: if the
+owner already exists, nothing is changed — the password of an existing
+account is never reset by a deploy. Without those variables the seed creates
+nobody and says so in the log.
+
+The password is hashed with argon2id, the same way the login verifies it, and
+it is never written in clear.
+
+### Transactional mail (Resend)
+
+The password reset and the invitation links are sent with Resend:
+
+```
+MAILER_PROVIDER=resend
+RESEND_API_KEY=re_...
+MAIL_FROM=Pedidos <noreply@example.com>
+```
+
+With `MAILER_PROVIDER=none` (the default in development) the message is
+written to the server log instead of being sent. That is a secret in the log:
+the reset and the invitation links are credentials. **Never run that mode in
+production** — a log is read by far more people than the application.
+
+### Rotating `JWT_SECRET`
+
+Rotating `JWT_SECRET` invalidates **every session at once**: everybody has
+to sign in again. It is also the way to cut off a token that may be
+compromised. The sessions can also be revoked one by one, from the "mis
+sesiones" screen, without waiting for the token to expire.
+
+### One origin, one cookie
+
+The session cookie is `SameSite=lax`, so the SPA and the API have to be the
+**same origin**. That is the case today: the API serves the built SPA from
+its own `public/` directory.
+
+If the frontend ever moves to another domain (the original plan was Netlify
++ Railway), the cookie stops travelling with the requests and the login
+loops: the SPA calls `/auth/me`, the API answers "anonymous" because it
+never receives the cookie, and the frontend keeps redirecting to the login
+screen. Moving the frontend to its own host means changing the cookie to
+`SameSite=none; Secure` (and therefore the CSRF posture) in the same change.
+
+### Security headers
+
+The API sends `helmet`'s headers and an explicit Content Security Policy:
+`default-src 'self'`, `script-src 'self'`, `style-src 'self' 'unsafe-inline'`
+(React and Radix set inline style attributes at runtime), `img-src 'self'
+data:`, `font-src 'self' data:`, `connect-src 'self'`, `object-src 'none'`,
+`frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`.
+
+`Strict-Transport-Security` is only sent in production: its default value
+would pin `http://localhost` to https and break the local development.
+
+The policy assumes the built SPA has **no inline script and no inline style
+block**. If the frontend ever adds one, the browser will block it and the
+page will stay blank: fix the bundle, do not loosen the policy.
+
+### The audit trail
+
+The authentication events are written to the `auth_audit_log` table:
+`login.success`, `login.failure`, `logout`, `logout_all`,
+`password_reset.requested`, `password_reset.completed`, `invitation.created`,
+`invitation.accepted` and `session.revoked`. The table has no foreign key to
+`users` on purpose: an event has to survive the deletion of the account it
+talks about. A password, a hash or a token never reaches it.
+
+### Migrations
+
+The audit trail lives in the migration
+`1700000009000-AuthAuditLog.ts`. It is applied with the rest:
+
+```bash
+npm run migration:run      # from a source checkout
+node dist/database/migrate.js   # in the deploy image
+```
+
+### The legacy accounts
+
+The course-era accounts (DNI `11111111` and `33333333`) were published in
+the repository, so they are compromised by definition. The migration
+deactivated them: they cannot log in and they must not be used. The rows are
+still there with their order history; a later cleanup can delete them.
+

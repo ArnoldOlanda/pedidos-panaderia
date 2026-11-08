@@ -139,4 +139,18 @@ export class EnvSchema {
   @IsOptional()
   @IsString()
   INVITATION_TTL_SECONDS?: string;
+
+  // The first account of the business: the owner. The seed creates it from
+  // these values; without them it creates nobody and says so.
+  @IsOptional()
+  @IsString()
+  OWNER_EMAIL?: string;
+
+  @IsOptional()
+  @IsString()
+  OWNER_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  OWNER_NAME?: string;
 }

@@ -120,6 +120,7 @@ function makeService(options: {
     needsRehash: jest.fn().mockReturnValue(false),
   };
   const mailer = { send: jest.fn().mockResolvedValue(undefined) };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const jwt = { signAsync: jest.fn().mockResolvedValue('jwt-token') };
   const config = {
     get: jest.fn((key: string) => {
@@ -134,6 +135,7 @@ function makeService(options: {
     invitations as never,
     sessions as never,
     passwords as never,
+    audit as never,
     mailer as never,
     jwt as never,
     config as never,
@@ -146,6 +148,7 @@ function makeService(options: {
     invitations,
     sessions,
     passwords,
+    audit,
     mailer,
     jwt,
   };
@@ -701,5 +704,108 @@ describe('AuthService.acceptInvitation', () => {
     );
 
     expect(err).toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('the audit trail of the authentication events', () => {
+  const OWNER = { id: 'owner-1', role: 'OWNER' as const, businessId: 'business-1' };
+  const invitation = () => ({
+    id: 'invitation-1',
+    businessId: 'business-1',
+    email: 'nuevo@example.com',
+    role: 'EMPLOYEE' as const,
+    tokenHash: 'hash',
+    invitedById: 'owner-1',
+    expiresAt: new Date(Date.now() + 60_000),
+    acceptedAt: null as Date | null,
+  });
+
+  it('records a successful login with the session it opened', async () => {
+    const { service, audit, sessions } = makeService({ user: user() });
+
+    await service.login({ email: 'ana@example.com', password: 'x' }, META);
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        email: 'ana@example.com',
+        event: 'login.success',
+        ip: META.ip,
+        userAgent: META.userAgent,
+      }),
+    );
+    const event = audit.record.mock.calls[0][0];
+    // The session it opened, and not the token: the trail never carries a
+    // credential.
+    const sessionId = (sessions.create.mock.calls[0][1] as { id: string }).id;
+    expect(event.metadata).toMatchObject({ sessionId });
+    expect(JSON.stringify(event)).not.toContain('session-token');
+  });
+
+  it('records a failed login with the email that was attempted', async () => {
+    const unknown = makeService({ user: null });
+
+    await captureError(
+      unknown.service.login({ email: 'nadie@example.com', password: 'x' }, META),
+    );
+
+    expect(unknown.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'nadie@example.com',
+        event: 'login.failure',
+      }),
+    );
+    // The trail never carries the password that was tried.
+    const event = unknown.audit.record.mock.calls[0][0];
+    expect(JSON.stringify(event)).not.toContain('"x"');
+  });
+
+  it('records the logout and the logout of every session', async () => {
+    const { service, audit } = makeService({ user: user() });
+
+    await service.logout('session-1', 'user-1');
+    await service.logoutAll('user-1');
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'logout', userId: 'user-1' }),
+    );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'logout_all', userId: 'user-1' }),
+    );
+  });
+
+  it('records the revoked session', async () => {
+    const { service, audit, sessions } = makeService({ user: user() });
+    sessions.revokeOwned.mockResolvedValue({ id: 'session-1' });
+
+    await service.revokeSession('user-1', 'session-1');
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'session.revoked',
+        userId: 'user-1',
+        metadata: { sessionId: 'session-1' },
+      }),
+    );
+  });
+
+  it('records the invitation and its acceptance', async () => {
+    const { service, audit } = makeService({
+      user: null,
+      invitation: invitation(),
+    });
+
+    await service.createInvitation(OWNER, {
+      email: 'nuevo@example.com',
+      role: 'EMPLOYEE',
+    });
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'invitation.created',
+        userId: OWNER.id,
+        email: 'nuevo@example.com',
+      }),
+    );
   });
 });

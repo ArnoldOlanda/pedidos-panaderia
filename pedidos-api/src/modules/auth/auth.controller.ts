@@ -100,7 +100,7 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.logout(req.user.sid);
+    await this.auth.logout(req.user.sid, req.user.id);
     this.auth.clearCookie(res);
   }
 
@@ -125,8 +125,12 @@ export class AuthController {
   @AuthRateLimit()
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
+    @Req() req: Request,
   ): Promise<{ message: string }> {
-    return this.auth.forgotPassword(dto);
+    return this.auth.forgotPassword(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
   }
 
   @Post('reset-password')

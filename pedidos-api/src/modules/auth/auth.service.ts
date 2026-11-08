@@ -16,6 +16,7 @@ import type { Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
 import { MAILER, Mailer } from '../mail/mailer';
 import { User, type UserRole } from '../users/user.entity';
+import { AuthAuditService } from './auth-audit.service';
 import { buildAuthContext, type AuthContext } from './auth-context';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
@@ -54,6 +55,25 @@ export interface JwtPayload {
 }
 
 export const AUTH_COOKIE_NAME = 'auth_token';
+
+/**
+ * The names of the events written to the audit trail.
+ *
+ * They are the stable vocabulary of the table: `login.success` and
+ * `login.failure` are the two halves of an attempt, and the rest name the
+ * action that changed the state of a session or of an account.
+ */
+export const AUTH_EVENTS = {
+  LOGIN_SUCCESS: 'login.success',
+  LOGIN_FAILURE: 'login.failure',
+  LOGOUT: 'logout',
+  LOGOUT_ALL: 'logout_all',
+  PASSWORD_RESET_REQUESTED: 'password_reset.requested',
+  PASSWORD_RESET_COMPLETED: 'password_reset.completed',
+  INVITATION_CREATED: 'invitation.created',
+  INVITATION_ACCEPTED: 'invitation.accepted',
+  SESSION_REVOKED: 'session.revoked',
+} as const;
 
 /**
  * The one answer every failed login gets. An unknown email, an inactive
@@ -135,6 +155,7 @@ export class AuthService {
     private readonly invitations: Repository<Invitation>,
     private readonly sessions: SessionService,
     private readonly passwords: PasswordService,
+    private readonly audit: AuthAuditService,
     @Inject(MAILER) private readonly mailer: Mailer,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
@@ -163,6 +184,7 @@ export class AuthService {
 
     if (!user) {
       await this.passwords.verify(DUMMY_HASH, dto.password);
+      await this.recordLoginFailure(email, meta);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
@@ -171,10 +193,11 @@ export class AuthService {
       !!stored && (await this.passwords.verify(stored, dto.password));
 
     if (!user.isActive || !passwordMatches) {
+      await this.recordLoginFailure(email, meta, user.id);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const token = await this.startSession(user, meta);
+    const { token, sessionId } = await this.startSession(user, meta);
 
     await this.users.update(
       { id: user.id },
@@ -188,17 +211,35 @@ export class AuthService {
       await this.users.update({ id: user.id }, { passwordHash: rehashed });
     }
 
+    await this.audit.record({
+      userId: user.id,
+      email,
+      event: AUTH_EVENTS.LOGIN_SUCCESS,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { sessionId },
+    });
+
     return { user: withoutPasswordHash(user), token };
   }
 
   /** Ends the session the request belongs to. */
-  async logout(sessionId: string): Promise<void> {
+  async logout(sessionId: string, userId?: string): Promise<void> {
     await this.sessions.revoke(sessionId);
+    await this.audit.record({
+      userId: userId ?? null,
+      event: AUTH_EVENTS.LOGOUT,
+      metadata: { sessionId },
+    });
   }
 
   /** Ends every session of a user at once. */
   async logoutAll(userId: string): Promise<void> {
     await this.sessions.revokeAllForUser(userId);
+    await this.audit.record({
+      userId,
+      event: AUTH_EVENTS.LOGOUT_ALL,
+    });
   }
 
   /**
@@ -211,6 +252,7 @@ export class AuthService {
    */
   async forgotPassword(
     dto: ForgotPasswordDto,
+    meta: RequestMeta = {},
   ): Promise<{ message: string }> {
     const email = normalizeEmail(dto.email);
 
@@ -218,6 +260,13 @@ export class AuthService {
       const user = await this.users.findOne({ where: { email } });
       if (user && user.isActive && user.email) {
         await this.issuePasswordReset(user);
+        await this.audit.record({
+          userId: user.id,
+          email,
+          event: AUTH_EVENTS.PASSWORD_RESET_REQUESTED,
+          ip: meta.ip ?? null,
+          userAgent: meta.userAgent ?? null,
+        });
       }
     } catch (err) {
       this.logger.error(
@@ -282,7 +331,15 @@ export class AuthService {
     // the old password.
     await this.sessions.revokeAllForUser(user.id);
 
-    const token = await this.startSession(user, meta);
+    const { token, sessionId } = await this.startSession(user, meta);
+    await this.audit.record({
+      userId: user.id,
+      email: user.email,
+      event: AUTH_EVENTS.PASSWORD_RESET_COMPLETED,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { sessionId },
+    });
     return { user: withoutPasswordHash(user), token };
   }
 
@@ -330,6 +387,13 @@ export class AuthService {
           this.invitationTtlSeconds() / 3600,
         )} horas. Si no fuiste tú, ignora este mensaje.`,
     );
+
+    await this.audit.record({
+      userId: inviter.id,
+      email,
+      event: AUTH_EVENTS.INVITATION_CREATED,
+      metadata: { invitationId: saved.id, role: invitation.role },
+    });
 
     return { invitation: withoutTokenHash(saved) };
   }
@@ -386,7 +450,15 @@ export class AuthService {
     });
     const saved = await this.users.save(user);
 
-    const token = await this.startSession(saved, meta);
+    const { token, sessionId } = await this.startSession(saved, meta);
+    await this.audit.record({
+      userId: saved.id,
+      email: invitation.email,
+      event: AUTH_EVENTS.INVITATION_ACCEPTED,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { invitationId: invitation.id, role: saved.role },
+    });
     return { user: withoutPasswordHash(saved), token };
   }
 
@@ -444,6 +516,12 @@ export class AuthService {
     if (!revoked) {
       throw new NotFoundException('La sesión no existe');
     }
+
+    await this.audit.record({
+      userId,
+      event: AUTH_EVENTS.SESSION_REVOKED,
+      metadata: { sessionId },
+    });
   }
 
   /**
@@ -470,7 +548,7 @@ export class AuthService {
   private async startSession(
     user: User,
     meta: RequestMeta,
-  ): Promise<string> {
+  ): Promise<{ token: string; sessionId: string }> {
     const sessionId = randomUUID();
     const payload: JwtPayload = {
       sub: user.id,
@@ -489,7 +567,29 @@ export class AuthService {
       ttlSeconds: this.sessionTtlSeconds(),
     });
 
-    return token;
+    return { token, sessionId };
+  }
+
+  /**
+   * The trail of a login that did not go through.
+   *
+   * The event keeps the email that was attempted, and the message is the
+   * same one the client gets: the trail says what was told, and not which
+   * part of the credential was wrong.
+   */
+  private async recordLoginFailure(
+    email: string,
+    meta: RequestMeta,
+    userId?: string,
+  ): Promise<void> {
+    await this.audit.record({
+      userId: userId ?? null,
+      email,
+      event: AUTH_EVENTS.LOGIN_FAILURE,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { message: INVALID_CREDENTIALS_MESSAGE },
+    });
   }
 
   private async issuePasswordReset(user: User): Promise<void> {

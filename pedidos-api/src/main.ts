@@ -5,7 +5,37 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import * as cookieParser from 'cookie-parser';
 import type { Express, Request, Response } from 'express';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
+
+/**
+ * The Content Security Policy of the application.
+ *
+ * The built SPA has no inline script and no inline style block (its only
+ * script is an external module), so the scripts stay on 'self'. React and
+ * Radix set inline style *attributes* at runtime, so the styles need
+ * 'unsafe-inline'. The service worker, the API calls and the assets are all
+ * same-origin, which is what 'connect-src' and the rest say.
+ *
+ * `useDefaults` is off on purpose: the default policy of helmet includes
+ * `upgrade-insecure-requests`, which would turn http://localhost into
+ * https and break the local development.
+ */
+const CONTENT_SECURITY_POLICY = {
+  useDefaults: false,
+  directives: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:'],
+    fontSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"],
+    objectSrc: ["'none'"],
+    frameAncestors: ["'none'"],
+    baseUri: ["'self'"],
+    formAction: ["'self'"],
+  },
+};
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -14,6 +44,19 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('api');
   app.use(cookieParser());
+  // The security headers. They are registered before the static middleware
+  // (which only exists after `app.init()`), so every response carries them:
+  // the SPA, its assets and the API alike.
+  //
+  // Strict-Transport-Security is only sent in production: its default would
+  // pin http://localhost to https and break the local development.
+  const isProd = config.get<string>('NODE_ENV') === 'production';
+  app.use(
+    helmet({
+      contentSecurityPolicy: CONTENT_SECURITY_POLICY,
+      strictTransportSecurity: isProd,
+    }),
+  );
   // The application runs behind a single reverse proxy (Railway). Without
   // this, every request looks like it comes from the proxy, and the rate
   // limiter would count the whole business as one address.
