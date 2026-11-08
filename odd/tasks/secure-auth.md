@@ -28,7 +28,7 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 - [ ] **T1** — Tracker + rama + espejo Engram — Spec: S1-S10 — route: inline — commit: `chore(odd): track secure auth feature`
 - [x] **T2** — Schema: tabla `businesses`, `users` con `business_id`/`email`/`password_hash`/`role`/`token_version`/`is_active`, tabla `sessions` (token hasheado, `revoked_at`, ip, user-agent); migración que crea el tenant por defecto y desactiva las filas legacy — Spec: S2, S10 — route: inline — commit: `c23f803`
 - [x] **T3** — Núcleo de auth backend: argon2id (hash + verify + rehash), `POST /auth/login` (email + password), `POST /auth/logout` que **revoca** en DB, `POST /auth/logout-all`, `POST /auth/forgot-password` / `POST /auth/reset-password` (token de un solo uso, vía Resend), `POST /auth/invitations` (alta de empleados por el dueño), rate limiting con bloqueo por intentos — Spec: S3, S5, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `242d680`
-- [ ] **T4** — Guardas y revalidación: `JwtStrategy` revalida contra DB (rol + `token_version` + `is_active`), `RolesGuard` con `OWNER`/`EMPLOYEE`/`BUYER`, endpoints de catálogo base (ingredientes, recetas) con `@Roles('OWNER')`, `GET /auth/me` con user + business + permisos — Spec: S3, S4, S7 — route: inline — commit: `feat(api): role guards and db-revalidated sessions`
+- [x] **T4** — Guardas y revalidación: `JwtStrategy` revalida contra DB (rol + `token_version` + `is_active`), `RolesGuard` con `OWNER`/`EMPLOYEE`/`BUYER`, endpoints de catálogo base (ingredientes, recetas) con `@Roles('OWNER')`, `GET /auth/me` con user + business + permisos — Spec: S3, S4, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `df1842d`
 - [ ] **T5** — Frontend: login con email + contraseña, "olvidé mi contraseña", reset, sesión expirada (401 → limpiar y redirigir), "cambiar contraseña", pantalla de invitaciones del dueño; copy en español neutral sin voseo — Spec: S3, S7, S8 — route: inline — commit: `feat(web): password auth flows and session expiry handling`
 - [ ] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: inline — commit: `chore(api): auth hardening, audit log and security tests`
 
@@ -137,3 +137,26 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 **Lo que T3 deja pendiente para T4 (importante)**: la fila de sesión se revoca, pero **el JWT sigue siendo aceptado hasta que expira** porque la `JwtStrategy` todavía no revalida contra la DB (eso es T4). O sea: "logout revoca" es cierto en la fila y falso en la puerta hasta que T4 cierre el circuito. **T3 y T4 tienen que caer juntos antes de cualquier despliegue.**
 
 **No desplegar todavía**: el frontend sigue haciendo `POST /auth/login` con `{dni}` y usa `/auth/register` (que ahora da 404). La app en producción queda sin login hasta que T5 aterrice. El push a `main` no se hace en esta entrega.
+
+### L9 — 2026-11-07 — T4 entregado (commit `df1842d`)
+
+**Cómo se hizo**: la primera ejecución del subagente falló a mitad ("assistant reported an error") y dejó trabajo parcial sin commitear. El parent revisó ese trabajo parcial (era bueno: la revalidación de la strategy ya estaba), delegó el cierre en un segundo subagente y commiteó.
+
+**Qué entró**:
+- `JwtStrategy.validate()` ahora revalida contra la base en cada request autenticado: la fila de `sessions` existe, no está revocada, no venció, pertenece al `sub` del token, el usuario existe, está activo y su `tokenVersion` coincide con el claim `tv`. El **rol sale de la fila del usuario**, no de los claims del token: un cambio de rol surte efecto en el request siguiente, no cuando el token vence. El mismo mensaje (`La sesión ya no es válida`) para todos los rechazos.
+- `lastUsedAt` se actualiza **como máximo una vez cada 5 minutos**, para no convertir cada request en una escritura.
+- `JwtAuthGuard` borra la cookie cuando la sesión ya no sirve, para que el navegador no la siga mandando.
+- Política de roles: `@Roles('OWNER')` para **escribir** insumos y recetas (el catálogo base con los costos es del dueño); `@Roles('OWNER', 'EMPLOYEE')` para publicar productos y gestionar pedidos (cualquier empleado); `POST /auth/invitations` es solo del dueño.
+- `GET /auth/me` cambió de forma: `{ user: {id, name, email, role, businessId}, business: {id, name, slug}, permissions: {canManageStaff, canManageCatalog, canPublishProducts, canManageOrders} }`. No expone `passwordHash` ni el `dni`.
+- Nuevos endpoints de "mis sesiones": `GET /auth/sessions` (solo las vivas, con `current`) y `DELETE /auth/sessions/:id` (revoca una propia; la de otro usuario es 404, no 403, para no confirmar que el id existe).
+- Módulos nuevos: `auth-context.ts` (permisos derivados en un solo lugar) y `auth-cookie.ts` (flags de la cookie extraídos).
+
+**Verificación observada por el parent**: suite **27 suites / 247 tests** en verde (T3 dejó 21/200), `tsc --noEmit` en 0, `nest build` OK. Los 6 decoradores `@Roles` revisados uno por uno en el diff. La spec de la strategy cubre: sesión viva aceptada, rol tomado de la fila, sesión revocada / vencida / inexistente / de otro usuario, usuario inactivo / inexistente, token version distinta, y el `lastUsedAt` con y sin escritura.
+
+**Frontera de slice**: T4 suma 1230 líneas authored; el feature va por 4213 desde `origin/main`. Mismo criterio que en L8: el cambio del contrato de autenticación es atómico y partirlo deja el repo inconsistente.
+
+**Con T3 + T4 juntos se cierra el circuito**: la revocación por fin se aplica en la puerta (una sesión revocada deja de servir en el request siguiente, no cuando el token vence). **Lo que sigue bloqueando el despliegue es T5**, no el backend.
+
+**Dos pendientes que dejó T4 para T5 (frontend)**:
+1. El frontend usa `isStaff()` para decidir qué mostrar. Ahora un **empleado va a recibir 403** al escribir insumos o recetas, porque el catálogo base es del dueño. La UI tiene que pasar a `permissions` (que ya devuelve el backend) en lugar de mirar el rol.
+2. `GET /auth/me` cambió de forma: el cliente tiene que leer `data.user` y `data.permissions` en lugar de `data.id` / `data.role`.
