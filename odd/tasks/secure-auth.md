@@ -246,3 +246,9 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 **T8 (el fix)**: `MAILER_PROVIDER` se valida como enum (`none` | `resend`) en `env.schema.ts`, y `createMailer` (extraído del `useFactory` para poder testearlo) **se niega a arrancar en producción** con `none` o sin provider, y rechaza un provider desconocido. El deploy ahora **falla ruidosamente** en vez de dejar credenciales en el log. Tests: 6 del comportamiento del factory + 2 de la validación del env. Suite: **31 suites / 300 tests** en verde, `tsc` y `nest build` limpios.
 
 **Consecuencia operativa**: el deploy de la entrega 1 **requiere** `MAILER_PROVIDER=resend` + `RESEND_API_KEY` + `MAIL_FROM` en Railway; sin ellos el servicio no arranca (a propósito).
+
+**Tercer intento sobre el candidato acumulado** (ya con T8 y el commit del tracker, 105 paths): el preflight vuelve a fallar con `lens_context_budget_exceeded`. El presupuesto es **por lente** (la evidencia congelada por reviewer): ~180 KB por lente entra (T2+T3), ~250 KB no (T2+T3+T4). Bajar la cantidad de lentes **no** sirve, porque el prompt por lente lleva la misma evidencia.
+
+**Consecuencia**: con la base fijada en `origin/main`, la cadena de prefijos se agota en T2+T3. Los commits T4..T8 **no pueden tener receipt nativo** con esta base. La unica forma de que vuelvan a ser revisables es que **la base avance**: si T2+T3 se mergea y se pushea a `main`, el siguiente candidato (T4..T8) queda chico y entra. El merge y el push son decisiones del usuario.
+
+Alternativa: `gentle-ai review mode disable --scope clone` (la vía `D` del maintainer), que apaga el recordatorio para este clon. También es decisión del usuario, porque el switch es suyo (hoy está en `on` global).
