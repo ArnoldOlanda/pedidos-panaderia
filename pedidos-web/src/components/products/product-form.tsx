@@ -301,7 +301,7 @@ export function ProductForm({
         if (publishErrorStatus === 403) {
           return (
             <Alert>
-              <AlertTitle>Solo los vendedores pueden publicar productos.</AlertTitle>
+              <AlertTitle>Solo el equipo del negocio puede publicar productos.</AlertTitle>
               <AlertDescription>
                 <Link
                   to="/catalog"

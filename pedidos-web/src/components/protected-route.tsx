@@ -1,9 +1,23 @@
 import { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
-import { useAuth } from '../store/auth';
+import { Link, Navigate } from 'react-router-dom';
+import { useAuth, type AuthPermissions } from '../store/auth';
+import { usePermissions } from '../hooks/use-permissions';
+import { Card, CardContent } from '@/components/ui/card';
 
-export function ProtectedRoute({ children }: { children: ReactNode }) {
+export function ProtectedRoute({
+  children,
+  permission,
+}: {
+  children: ReactNode;
+  /**
+   * The permission the section needs. When the server does not grant it, the
+   * screen is not shown: the API would refuse it anyway, and a screen that
+   * fails is worse than an explanation.
+   */
+  permission?: keyof AuthPermissions;
+}) {
   const status = useAuth((s) => s.status);
+  const permissions = usePermissions();
   if (status === 'idle' || status === 'loading') {
     // A live region has to pre-exist and announce its own content change. This
     // component early-returns a different root per state, so there is no stable
@@ -16,6 +30,28 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   }
   if (status === 'unauthenticated') {
     return <Navigate to="/login" replace />;
+  }
+  if (permission && !permissions[permission]) {
+    return (
+      <Card className="text-muted-foreground">
+        <CardContent className="space-y-3">
+          {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+          <h1 className="font-heading text-2xl font-semibold text-foreground">
+            No tienes acceso a esta sección
+          </h1>
+          <p className="text-sm">
+            Tu cuenta no puede usarla todavía. Si crees que es un error, pide a
+            la persona que administra el negocio que te dé acceso.
+          </p>
+          <Link
+            to="/catalog"
+            className="inline-block text-sm font-medium text-primary hover:underline"
+          >
+            Volver al catálogo →
+          </Link>
+        </CardContent>
+      </Card>
+    );
   }
   return <>{children}</>;
 }

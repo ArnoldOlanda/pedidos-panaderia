@@ -2,7 +2,10 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { Layout } from './components/layout';
 import { ProtectedRoute } from './components/protected-route';
 import { LoginPage } from './pages/login';
-import { RegisterPage } from './pages/register';
+import { ForgotPasswordPage } from './pages/forgot-password';
+import { ResetPasswordPage } from './pages/reset-password';
+import { AcceptInvitationPage } from './pages/accept-invitation';
+import { SessionsPage } from './pages/sessions';
 import { CatalogPage } from './pages/catalog';
 import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
@@ -11,6 +14,7 @@ import { VendorProductsPage } from './pages/vendor/products';
 import { VendorOrdersPage } from './pages/vendor/orders';
 import { VendorRecipesPage } from './pages/vendor/recipes';
 import { VendorIngredientsPage } from './pages/vendor/ingredients';
+import { VendorInvitationsPage } from './pages/vendor/invitations';
 import { NotFoundPage } from './pages/not-found';
 
 export const router = createBrowserRouter([
@@ -20,15 +24,61 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/catalog" replace /> },
       { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
+      { path: 'accept-invitation', element: <AcceptInvitationPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
       { path: 'orders', element: <OrdersPage /> },
       { path: 'orders/new', element: <OrderNewPage /> },
-      { path: 'vendor/recipes', element: <ProtectedRoute><VendorRecipesPage /></ProtectedRoute> },
-      { path: 'vendor/ingredients', element: <ProtectedRoute><VendorIngredientsPage /></ProtectedRoute> },
-      { path: 'vendor/products', element: <ProtectedRoute><VendorProductsPage /></ProtectedRoute> },
-      { path: 'vendor/orders', element: <ProtectedRoute><VendorOrdersPage /></ProtectedRoute> },
+      {
+        path: 'sessions',
+        element: (
+          <ProtectedRoute>
+            <SessionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'vendor/recipes',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <VendorRecipesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'vendor/ingredients',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <VendorIngredientsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'vendor/products',
+        element: (
+          <ProtectedRoute permission="canPublishProducts">
+            <VendorProductsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'vendor/orders',
+        element: (
+          <ProtectedRoute permission="canManageOrders">
+            <VendorOrdersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'vendor/invitations',
+        element: (
+          <ProtectedRoute permission="canManageStaff">
+            <VendorInvitationsPage />
+          </ProtectedRoute>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

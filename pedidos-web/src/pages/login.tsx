@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useLogin } from '../hooks/use-login';
 import { toApiError } from '../lib/auth';
 import { Alert } from '@/components/ui/alert';
@@ -9,10 +9,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export function LoginPage() {
-  const [dni, setDni] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [serverMessage, setServerMessage] = useState<string | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
   const login = useLogin();
+  const location = useLocation();
+
+  // The layout sends the user here when the session is gone; the reason
+  // travels with the navigation state.
+  const expiredMessage =
+    (location.state as { message?: string } | null)?.message ?? null;
 
   const pending = login.isPending;
   const submitLabel = pending ? 'Ingresando…' : 'Ingresar';
@@ -20,20 +26,12 @@ export function LoginPage() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setServerMessage(null);
-    setHint(null);
     login.mutate(
-      { dni },
+      { email, password },
       {
         onError: (err) => {
           const apiErr = toApiError(err);
           setServerMessage(apiErr.message || 'No pudimos iniciar sesión');
-          if (apiErr.status === 401) {
-            setHint('DNI no registrado');
-          } else if (apiErr.status === 403) {
-            setHint('Este DNI no corresponde a un vendedor');
-          } else if (apiErr.status === 500) {
-            setHint('Error del servidor');
-          }
         },
       },
     );
@@ -45,35 +43,49 @@ export function LoginPage() {
         <Card>
           <CardHeader>
             {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-            <h1 className="font-heading text-xl font-semibold tracking-tight">Ingreso de vendedores</h1>
-            <CardDescription>Este ingreso es exclusivo para vendedores.</CardDescription>
-            <CardDescription>Ingresá tu DNI para continuar.</CardDescription>
+            <h1 className="font-heading text-xl font-semibold tracking-tight">
+              Ingresar al negocio
+            </h1>
+            <CardDescription>Ingresa con tu correo y contraseña.</CardDescription>
           </CardHeader>
 
           <CardContent>
             <div className="space-y-4">
               <div className="space-y-1">
-                <Label htmlFor="dni">DNI</Label>
+                <Label htmlFor="email">Correo</Label>
                 <Input
-                  id="dni"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="\d{8}"
-                  maxLength={8}
+                  id="email"
+                  type="email"
+                  inputMode="email"
                   autoComplete="username"
-                  placeholder="12345678"
+                  placeholder="tucorreo@negocio.com"
                   required
                   autoFocus
-                  value={dni}
-                  onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="password">Contraseña</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
             </div>
 
+            {expiredMessage && (
+              <Alert className="mt-4">{expiredMessage}</Alert>
+            )}
+
             {serverMessage && (
               <Alert variant="destructive" className="mt-4">
                 {serverMessage}
-                {hint ? <span className="text-muted-foreground"> — {hint}</span> : null}
               </Alert>
             )}
 
@@ -88,10 +100,17 @@ export function LoginPage() {
             </span>
 
             <p className="mt-4 text-center text-sm text-muted-foreground">
-              ¿Sos nuevo?{' '}
-              <Link to="/register" className="font-medium text-foreground underline-offset-2 hover:underline">
-                Registrate como vendedor
+              ¿Olvidaste tu contraseña?{' '}
+              <Link
+                to="/forgot-password"
+                className="font-medium text-foreground underline-offset-2 hover:underline"
+              >
+                Restablecerla
               </Link>
+            </p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Si te invitaron a formar parte del negocio, abre el enlace que te
+              enviamos por correo.
             </p>
           </CardContent>
         </Card>

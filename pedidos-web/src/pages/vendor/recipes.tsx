@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth, isStaff } from '../../store/auth';
+import { useAuth } from '../../store/auth';
+import { usePermissions } from '../../hooks/use-permissions';
 import { useRecipes } from '../../hooks/use-recipes';
 import { useCreateRecipe } from '../../hooks/use-create-recipe';
 import { useUpdateRecipe } from '../../hooks/use-update-recipe';
@@ -32,6 +33,7 @@ function badRequestMessage(err: unknown): string {
 
 export function VendorRecipesPage() {
   const user = useAuth((s) => s.user);
+  const canManageCatalog = usePermissions().canManageCatalog;
   const recipesQuery = useRecipes();
   const create = useCreateRecipe();
   const update = useUpdateRecipe();
@@ -50,13 +52,13 @@ export function VendorRecipesPage() {
     setEditServerError(null);
   }, [editingId]);
 
-  if (user && !isStaff(user.role)) {
+  if (user && !canManageCatalog) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold text-foreground">Mis recetas</h1>
-          <p className="text-sm">Esta sección es solo para vendedores.</p>
+          <p className="text-sm">Esta sección es solo para el dueño del negocio.</p>
           <Link
             to="/catalog"
             className="inline-block text-sm font-medium text-primary hover:underline"
@@ -93,7 +95,7 @@ export function VendorRecipesPage() {
           if (apiErr.status === 400) {
             setCreateServerError(badRequestMessage(err));
           } else if (apiErr.status === 403) {
-            setCreateServerError('Solo los vendedores pueden crear recetas');
+            setCreateServerError('Solo el dueño del negocio puede crear recetas');
           } else if (apiErr.status === 409) {
             setCreateServerError(apiErr.message || 'Conflicto al crear la receta');
           } else {

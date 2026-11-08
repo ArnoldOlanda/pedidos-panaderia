@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth, isStaff } from '../../store/auth';
+import { useAuth } from '../../store/auth';
+import { usePermissions } from '../../hooks/use-permissions';
 import { useIngredients } from '../../hooks/use-ingredients';
 import { useCreateIngredient } from '../../hooks/use-create-ingredient';
 import { useUpdateIngredient } from '../../hooks/use-update-ingredient';
@@ -43,7 +44,7 @@ function writeErrorMessage(err: unknown): string {
     return apiErr.message || 'Los datos del insumo no son válidos';
   }
   if (apiErr.status === 403) {
-    return 'Solo los vendedores pueden gestionar insumos';
+    return 'Solo el dueño del negocio puede gestionar insumos';
   }
   if (apiErr.status === 404) {
     return 'El insumo ya no existe';
@@ -56,6 +57,7 @@ function writeErrorMessage(err: unknown): string {
 
 export function VendorIngredientsPage() {
   const user = useAuth((s) => s.user);
+  const canManageCatalog = usePermissions().canManageCatalog;
   const ingredientsQuery = useIngredients();
   const create = useCreateIngredient();
   const update = useUpdateIngredient();
@@ -89,13 +91,13 @@ export function VendorIngredientsPage() {
     setCreateServerError(null);
   }, [createOpen]);
 
-  if (user && !isStaff(user.role)) {
+  if (user && !canManageCatalog) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold text-foreground">Insumos</h1>
-          <p className="text-sm">Esta sección es solo para vendedores.</p>
+          <p className="text-sm">Esta sección es solo para el dueño del negocio.</p>
           <Link
             to="/catalog"
             className="inline-block text-sm font-medium text-primary hover:underline"

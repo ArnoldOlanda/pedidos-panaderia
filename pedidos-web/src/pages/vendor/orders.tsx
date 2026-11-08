@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { CheckCircle2, PackageCheck } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth, isStaff } from '../../store/auth';
+import { useAuth } from '../../store/auth';
+import { usePermissions } from '../../hooks/use-permissions';
 import { useMyTodayProducts } from '../../hooks/use-my-today-products';
 import { useOrdersByProduct } from '../../hooks/use-orders-by-product';
 import { useUpdateOrderStatus } from '../../hooks/use-update-order-status';
@@ -165,7 +166,7 @@ function OrderList({ productId }: { productId: string }) {
 
 export function VendorOrdersPage() {
   const user = useAuth((s) => s.user);
-  const isVendor = isStaff(user?.role);
+  const canManageOrders = usePermissions().canManageOrders;
   const todayProducts = useMyTodayProducts();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -187,13 +188,13 @@ export function VendorOrdersPage() {
     setSearchParams({ productId: id });
   };
 
-  if (user && !isVendor) {
+  if (user && !canManageOrders) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold text-foreground">Pedidos recibidos</h1>
-          <p className="text-sm">Esta sección es solo para vendedores.</p>
+          <p className="text-sm">Esta sección es solo para el equipo del negocio.</p>
           <Link
             to="/orders"
             className="inline-block text-sm font-medium text-primary hover:underline"

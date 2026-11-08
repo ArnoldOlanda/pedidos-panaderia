@@ -11,8 +11,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
-import { useAuth, isStaff } from '../store/auth';
-import { logoutRequest } from '../lib/auth';
+import { useAuth } from '../store/auth';
+import { usePermissions } from '../hooks/use-permissions';
+import { useLogout } from '../hooks/use-logout';
 import { PushToggle, PushBrowserHint } from './push-toggle';
 
 // The aside and the toggler share this id so the toggler's
@@ -22,13 +23,28 @@ const SIDEBAR_ID = 'primary-sidebar';
 
 export function Layout() {
   const user = useAuth((s) => s.user);
-  const clearAuth = useAuth((s) => s.clear);
+  const expired = useAuth((s) => s.expired);
+  const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
+  const permissions = usePermissions();
+  const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [open, setOpen] = useState(false);
   const togglerRef = useRef<HTMLButtonElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+
+  // A 401 with a live session means the session is gone (it was revoked or
+  // it expired). The axios layer clears the context; here the person is sent
+  // to the login page with the reason.
+  useEffect(() => {
+    if (!expired) return;
+    acknowledgeExpiry();
+    navigate('/login', {
+      replace: true,
+      state: { message: 'Esta sesión ya no está activa. Ingresa de nuevo' },
+    });
+  }, [expired, acknowledgeExpiry, navigate]);
 
   // The drawer closes whenever the route changes: `NavLink` is the only
   // way to navigate in the SPA, so the pathname change is the canonical
@@ -66,17 +82,6 @@ export function Layout() {
     }
     togglerRef.current?.focus();
   }, [open]);
-
-  const handleLogout = async () => {
-    try {
-      await logoutRequest();
-    } catch {
-      // Best-effort: even if the server call fails, drop the local session
-      // so the UI reflects the intended logged-out state.
-    }
-    clearAuth();
-    navigate('/catalog', { replace: true });
-  };
 
   // NavLink sets aria-current="page" on the active link, so keyboard and
   // screen-reader users get the current page. The active item uses the full
@@ -117,27 +122,19 @@ export function Layout() {
           </Link>
         </div>
         <nav className="flex gap-4 text-sm items-center">
-          {/* <NavLink to="/catalog" className={navLinkClassName}>Catálogo</NavLink> */}
-          {/* {isStaff(user?.role) && (
-            <>
-              <NavLink to="/vendor/recipes" className={navLinkClassName}>Mis recetas</NavLink>
-              <NavLink to="/vendor/ingredients" className={navLinkClassName}>Insumos</NavLink>
-              <NavLink to="/vendor/products" className={navLinkClassName}>Mis productos</NavLink>
-              <NavLink to="/vendor/orders" className={navLinkClassName}>Pedidos</NavLink>
-            </>
-          )} */}
           {!user && (
             <NavLink to="/login" className={navLinkClassName}>
               Ingresar
             </NavLink>
           )}
-          {isStaff(user?.role) && (
+          {user && (
             <Button
               type="button"
               variant="ghost"
               size="sm"
+              disabled={logout.isPending}
               onClick={() => {
-                void handleLogout();
+                logout.mutate();
               }}
               className="text-muted-foreground"
             >
@@ -188,7 +185,7 @@ export function Layout() {
           <NavLink to="/catalog" className={navLinkClassName}>
             Catálogo
           </NavLink>
-          {isStaff(user?.role) && (
+          {permissions.canManageCatalog && (
             <>
               <NavLink to="/vendor/recipes" className={navLinkClassName}>
                 Mis recetas
@@ -196,11 +193,30 @@ export function Layout() {
               <NavLink to="/vendor/ingredients" className={navLinkClassName}>
                 Insumos
               </NavLink>
-              <NavLink to="/vendor/products" className={navLinkClassName}>
-                Mis productos
+            </>
+          )}
+          {permissions.canPublishProducts && (
+            <NavLink to="/vendor/products" className={navLinkClassName}>
+              Mis productos
+            </NavLink>
+          )}
+          {permissions.canManageOrders && (
+            <NavLink to="/vendor/orders" className={navLinkClassName}>
+              Pedidos
+            </NavLink>
+          )}
+          {permissions.canManageStaff && (
+            <NavLink to="/vendor/invitations" className={navLinkClassName}>
+              Invitaciones
+            </NavLink>
+          )}
+          {user && (
+            <>
+              <NavLink to="/sessions" className={navLinkClassName}>
+                Mis sesiones
               </NavLink>
-              <NavLink to="/vendor/orders" className={navLinkClassName}>
-                Pedidos
+              <NavLink to="/forgot-password" className={navLinkClassName}>
+                Cambiar contraseña
               </NavLink>
             </>
           )}

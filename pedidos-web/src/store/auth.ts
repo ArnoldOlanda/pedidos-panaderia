@@ -4,24 +4,106 @@ import { create } from 'zustand';
 // staff: they publish products and manage orders. `BUYER` is a customer.
 export type AuthUserRole = 'OWNER' | 'EMPLOYEE' | 'BUYER';
 
-export const isStaff = (role: string | null | undefined): boolean =>
-  role === 'OWNER' || role === 'EMPLOYEE';
+/**
+ * What the user is allowed to do.
+ *
+ * The permissions are computed by the server (`GET /auth/me`) and travel with
+ * the context. The UI decides with these flags, never with the role: the
+ * role is what the server says you are, the permission is what the server
+ * lets you do, and only the second one matches what the API will accept.
+ */
+export interface AuthPermissions {
+  /** Invite staff and manage the team of the business. */
+  canManageStaff: boolean;
+  /** Ingredients and recipes: the base catalog of the business. */
+  canManageCatalog: boolean;
+  /** Publish products to the public catalog. */
+  canPublishProducts: boolean;
+  /** Manage the orders of the business. */
+  canManageOrders: boolean;
+}
 
-export type AuthUser = { id: string; name: string; role: AuthUserRole };
+/** The permissions of somebody who is not signed in: nothing. */
+export const NO_PERMISSIONS: AuthPermissions = {
+  canManageStaff: false,
+  canManageCatalog: false,
+  canPublishProducts: false,
+  canManageOrders: false,
+};
+
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string | null;
+  role: AuthUserRole;
+  businessId: string;
+};
+
+export type AuthBusiness = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
+/**
+ * The context of the signed-in user: who it is, which business it belongs
+ * to and what it is allowed to do. It is the shape of `GET /auth/me`.
+ */
+export type AuthContext = {
+  user: AuthUser;
+  business: AuthBusiness;
+  permissions: AuthPermissions;
+};
+
 export type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
 
 interface AuthState {
   user: AuthUser | null;
+  business: AuthBusiness | null;
+  permissions: AuthPermissions | null;
   status: AuthStatus;
-  setUser: (user: AuthUser | null) => void;
+  /**
+   * True when a request answered 401 while the session was alive: the
+   * session is gone and the user has to sign in again.
+   */
+  expired: boolean;
+  setContext: (context: AuthContext) => void;
   setStatus: (status: AuthStatus) => void;
   clear: () => void;
+  expireSession: () => void;
+  acknowledgeExpiry: () => void;
 }
 
 export const useAuth = create<AuthState>((set) => ({
   user: null,
+  business: null,
+  permissions: null,
   status: 'idle',
-  setUser: (user) => set({ user, status: user ? 'authenticated' : 'unauthenticated' }),
+  expired: false,
+  setContext: (context) =>
+    set({
+      user: context.user,
+      business: context.business,
+      permissions: context.permissions,
+      status: 'authenticated',
+      expired: false,
+    }),
   setStatus: (status) => set({ status }),
-  clear: () => set({ user: null, status: 'unauthenticated' }),
+  clear: () =>
+    set({
+      user: null,
+      business: null,
+      permissions: null,
+      status: 'unauthenticated',
+      expired: false,
+    }),
+  expireSession: () =>
+    set({
+      user: null,
+      business: null,
+      permissions: null,
+      status: 'unauthenticated',
+      expired: true,
+    }),
+  acknowledgeExpiry: () => set({ expired: false }),
 }));

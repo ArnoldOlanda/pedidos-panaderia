@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useAuth, isStaff } from '../../store/auth';
+import { useAuth } from '../../store/auth';
+import { usePermissions } from '../../hooks/use-permissions';
 import { useAllTodayProducts } from '../../hooks/use-all-today-products';
 import { usePublishProduct } from '../../hooks/use-publish-product';
 import type { PublishProductInput } from '../../hooks/use-publish-product';
@@ -34,7 +35,7 @@ function MyProductSkeleton() {
 
 export function VendorProductsPage() {
   const user = useAuth((s) => s.user);
-  const isVendor = isStaff(user?.role);
+  const canPublish = usePermissions().canPublishProducts;
 
   const todayProducts = useAllTodayProducts();
   const publish = usePublishProduct();
@@ -92,13 +93,13 @@ export function VendorProductsPage() {
     });
   };
 
-  if (user && !isVendor) {
+  if (user && !canPublish) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold text-foreground">Publicar producto</h1>
-          <p className="text-sm">Esta sección es solo para vendedores.</p>
+          <p className="text-sm">Esta sección es solo para el equipo del negocio.</p>
           <Link
             to="/catalog"
             className="inline-block text-sm font-medium text-primary hover:underline"

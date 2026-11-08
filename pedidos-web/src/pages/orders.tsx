@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useOrdersByDni } from '../hooks/use-orders-by-dni';
+import { usePermissions } from '../hooks/use-permissions';
 import { formatPrice } from '../lib/format';
 import type { Order } from '../lib/orders';
 import { STATUS_BADGE, STATUS_LABEL, TIME_FORMAT } from '../lib/order-status';
@@ -55,6 +56,7 @@ function SkeletonCard() {
 
 export function OrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const canManageOrders = usePermissions().canManageOrders;
   const initialDni = searchParams.get('dni') ?? '';
   const [dni, setDni] = useState(initialDni);
   const [submittedDni, setSubmittedDni] = useState(initialDni);
@@ -106,13 +108,15 @@ export function OrdersPage() {
         </Card>
       </form>
 
-      <p className="text-xs text-muted-foreground">
-        Vendedores: ver pedidos recibidos{' '}
-        <Link to="/vendor/orders" className="text-primary hover:underline">
-          aquí
-        </Link>
-        .
-      </p>
+      {canManageOrders && (
+        <p className="text-xs text-muted-foreground">
+          Equipo del negocio: ver pedidos recibidos{' '}
+          <Link to="/vendor/orders" className="text-primary hover:underline">
+            aquí
+          </Link>
+          .
+        </p>
+      )}
 
       {/* role=status rather than aria-live: a live region must pre-exist and announce
           its own content change, not the name of the control the user just activated. */}
