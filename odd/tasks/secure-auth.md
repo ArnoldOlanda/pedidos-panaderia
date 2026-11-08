@@ -31,6 +31,7 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 - [x] **T4** — Guardas y revalidación: `JwtStrategy` revalida contra DB (rol + `token_version` + `is_active`), `RolesGuard` con `OWNER`/`EMPLOYEE`/`BUYER`, endpoints de catálogo base (ingredientes, recetas) con `@Roles('OWNER')`, `GET /auth/me` con user + business + permisos — Spec: S3, S4, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `df1842d`
 - [ ] **T5** — Frontend: login con email + contraseña, "olvidé mi contraseña", reset, sesión expirada (401 → limpiar y redirigir), "cambiar contraseña", pantalla de invitaciones del dueño; copy en español neutral sin voseo — Spec: S3, S7, S8 — route: inline — commit: `feat(web): password auth flows and session expiry handling`
 - [x] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `88307be`
+- [x] **T7** — Correcciones de los hallazgos de la verificación independiente (no bloqueantes): README raíz con el login viejo, respuesta del login con la fila completa, reset que abría cookie en cuenta desactivada, seed que podía quedar sin dueño, lookups de email sin `lower()`, wiring de seguridad sin tests que lo fijen, notas de runbook — Spec: S3, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `ca76083`
 
 ## Log
 
@@ -193,3 +194,27 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 2. Mergear `feat/secure-auth` a `main` y pushear (el build de Railway corre `migration:run` + `seed` en el Pre-deploy Command: aplica las 2 migraciones nuevas y crea el dueño).
 3. Verificar el login del dueño en `https://pedidos-panaderia-production.up.railway.app/login` y que el catálogo público siga igual.
 4. **Ojo**: sin el paso 1, el deploy deja la app **sin ninguna cuenta que pueda entrar** (las legacy están desactivadas a propósito).
+
+### L11 — 2026-11-07 — verificación de seguridad (T7, commit `ca76083`)
+
+**La revisión nativa NO pudo correr**: con el switch de RDD en `on`, `assess` devolvió `risk: high` / `nativeRisk: high` / `reviewDue: true`, pero el `START` fue rechazado en el preflight con `lens_context_budget_exceeded`: la evidencia completa del candidato (94 paths, 7137 líneas) no entra en el presupuesto de contexto del reviewer. **No se creó ninguna autoridad** y reintentar el mismo candidato no puede funcionar: la continuación que devuelve el provider es reducir el alcance y revisar commits más chicos (cada commit de la rama es un candidato posible; eso requiere revisar el estado de cada commit por separado).
+
+**En su lugar corrió un verificador independiente** (`gentle-ai-verify`, read-only, sobre una copia scratch): pruebas reales contra la base y contra HTTP, no solo mocks. Veredicto: **verified with findings**, sin blockers. Confirmó con probes reales: el `DUMMY_HASH` es un digest argon2id válido (sin oracle de timing: 26,0 ms vs 24,1 ms), el consumo único de tokens e invitaciones se resuelve con un `UPDATE ... WHERE usedAt IS NULL` real (no solo con mocks), los headers de helmet llegan, y el login por HTTP devuelve cookie `HttpOnly; Secure; SameSite=Lax` sin `passwordHash` ni token en el body.
+
+**Hallazgos corregidos en T7**:
+1. El **README de la raíz** seguía publicando el login por DNI y los DNIs `11111111`/`33333333` como cuentas usables, y mencionaba `/register` (hoy 404). Era exactamente el problema que S10 quería cerrar, y seguía en la portada del repo.
+2. `POST /auth/login` devolvía la fila completa del usuario (`dni`, `pushSub`, `tokenVersion`, `isActive`); ahora usa la misma lista blanca que `/auth/me`.
+3. Un reset de contraseña sobre una cuenta **desactivada** respondía 200 y seteaba cookie de una sesión que no puede usarse. Ahora responde 400 con el mensaje genérico del token inválido, sin cookie.
+4. El seed podía quedar **sin dueño**: si `OWNER_EMAIL` era una cuenta invitada antes como `EMPLOYEE`, decía "already exists" y no creaba ningún owner. Ahora distingue los dos casos y avisa con una razón clara (sin promover la cuenta).
+5. Los lookups de email comparaban `email = :email` contra un índice único sobre `lower(email)`: el índice no se usaba y una fila con mayúsculas no se encontraba (con un 500 al insertar). Ahora todos los lookups son case-insensitive y la violación del índice único es un 409 limpio.
+6. **Tests que faltaban**: nada fijaba que `@AuthRateLimit()` estuviera en las rutas reales de credenciales, ni que `@Roles`/`@UseGuards(JwtAuthGuard)` estuvieran donde deben. Borrar cualquiera de esos decoradores dejaba la suite en verde. Ahora hay un `security-wiring.spec.ts` que los fija sobre los controllers reales, más tests del trabajo constante (dummy verify con email inexistente) y del hecho de que una falla de auditoría no rompe el login.
+7. Runbook: nota de que `trust proxy = 1` asume **un** proxy delante (si el servicio se expone directo, el límite por IP se puede falsear con `X-Forwarded-For`) y nota de que la tabla de auditoría crece sin límite (falta una política de retención).
+
+**Verificación**: suite **31 suites / 292 tests** en verde (T6 dejó 30/267), `tsc --noEmit` en 0, `nest build` OK, typecheck del web en 0.
+
+**Pendientes que el verificador señaló y que NO se corrigieron, con el motivo**:
+- **Exposición de costos**: `GET /recipes` (y `/recipes/:id`) exige solo una sesión, así que un **empleado puede leer las recetas con `totalCost`/`utilidad`/`manoObra` por la API**, aunque la UI limite la pantalla al dueño. Es una **decisión de producto** (un empleado necesita las recetas para poner precio a un producto), no un defecto: la define el usuario.
+- **`GET /api/orders?dni=` sigue siendo público** y devuelve nombre, apellidos, carrera y deviceId de un comprador para cualquier DNI de 8 dígitos. Es preexistente (verificado en `origin/main`), pero en el modelo de "pequeño negocio" es la última lectura de PII sin autenticar: pertenece a la fase de "el resto de las funcionalidades".
+- `SessionService.findByToken` quedó sin uso (la strategy busca por id); se deja.
+- La tabla `auth_audit_log` necesita política de retención.
+- No hay test de integración contra una base real: las specs de la suite son unitarias con repos mockeados. El consumo único se verificó a mano, no está fijado por un test del repo.
