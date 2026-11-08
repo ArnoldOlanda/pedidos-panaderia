@@ -1,4 +1,6 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createMailer } from './mail.module';
 import { NoopMailer } from './noop.mailer';
 import { ResendMailer } from './resend.mailer';
 
@@ -61,6 +63,61 @@ describe('ResendMailer', () => {
     await expect(
       mailer.send('ana@example.com', 'Hola', 'enlace'),
     ).rejects.toThrow(/422/);
+  });
+});
+
+describe('createMailer', () => {
+  const config = (values: Record<string, string | undefined>) =>
+    ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+
+  it('refuses to start in production with the "none" provider', () => {
+    // The reset and the invitation links are as secret as the log that holds
+    // them: in production they must be sent, not written down.
+    expect(() =>
+      createMailer(
+        config({ NODE_ENV: 'production', MAILER_PROVIDER: 'none' }),
+      ),
+    ).toThrow(/production/i);
+  });
+
+  it('refuses to start in production when no provider is configured', () => {
+    expect(() => createMailer(config({ NODE_ENV: 'production' }))).toThrow(
+      /production/i,
+    );
+  });
+
+  it('refuses a provider that does not exist', () => {
+    expect(() =>
+      createMailer(
+        config({ NODE_ENV: 'development', MAILER_PROVIDER: 'resned' }),
+      ),
+    ).toThrow(/MAILER_PROVIDER/);
+  });
+
+  it('allows the "none" provider outside production', () => {
+    const mailer = createMailer(
+      config({ NODE_ENV: 'development', MAILER_PROVIDER: 'none' }),
+    );
+    expect(mailer).toBeInstanceOf(NoopMailer);
+  });
+
+  it('requires the API key when the provider is resend', () => {
+    expect(() =>
+      createMailer(
+        config({ NODE_ENV: 'production', MAILER_PROVIDER: 'resend' }),
+      ),
+    ).toThrow(/RESEND_API_KEY/);
+  });
+
+  it('builds the Resend mailer in production when the key is there', () => {
+    const mailer = createMailer(
+      config({
+        NODE_ENV: 'production',
+        MAILER_PROVIDER: 'resend',
+        RESEND_API_KEY: 're_key_123',
+      }),
+    );
+    expect(mailer).toBeInstanceOf(ResendMailer);
   });
 });
 

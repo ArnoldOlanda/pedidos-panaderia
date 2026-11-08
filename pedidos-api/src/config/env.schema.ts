@@ -1,4 +1,5 @@
 import {
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsPort,
@@ -6,6 +7,18 @@ import {
   IsUrl,
   MinLength,
 } from 'class-validator';
+
+/**
+ * The transactional mail providers the application knows.
+ *
+ * `none` writes the message to the server log instead of sending it. It
+ * exists for development and for the test suite, and it is refused in
+ * production (see `createMailer`): the password reset links and the
+ * invitations are as secret as the log that holds them.
+ */
+export const MAILER_PROVIDERS = ['none', 'resend'] as const;
+
+export type MailerProvider = (typeof MAILER_PROVIDERS)[number];
 
 /**
  * Runtime env schema validated via class-validator. The fields below are
@@ -95,10 +108,14 @@ export class EnvSchema {
   JWT_EXPIRES_IN?: string;
 
   // Transactional mail. `none` writes the message to the server log instead
-  // of sending it, which is what development and the test suite use.
+  // of sending it, which is what development and the test suite use. The
+  // value is validated as an enum so a typo cannot silently select the
+  // logger in production.
   @IsOptional()
-  @IsString()
-  MAILER_PROVIDER?: string;
+  @IsIn(MAILER_PROVIDERS, {
+    message: `MAILER_PROVIDER debe ser uno de: ${MAILER_PROVIDERS.join(', ')}`,
+  })
+  MAILER_PROVIDER?: MailerProvider;
 
   @IsOptional()
   @IsString()

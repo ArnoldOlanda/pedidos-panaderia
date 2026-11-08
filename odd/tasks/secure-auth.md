@@ -32,6 +32,7 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 - [ ] **T5** — Frontend: login con email + contraseña, "olvidé mi contraseña", reset, sesión expirada (401 → limpiar y redirigir), "cambiar contraseña", pantalla de invitaciones del dueño; copy en español neutral sin voseo — Spec: S3, S7, S8 — route: inline — commit: `feat(web): password auth flows and session expiry handling`
 - [x] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `88307be`
 - [x] **T7** — Correcciones de los hallazgos de la verificación independiente (no bloqueantes): README raíz con el login viejo, respuesta del login con la fila completa, reset que abría cookie en cuenta desactivada, seed que podía quedar sin dueño, lookups de email sin `lower()`, wiring de seguridad sin tests que lo fijen, notas de runbook — Spec: S3, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `ca76083`
+- [x] **T8** — Cierre del review nativo: el mailer ya no cae en silencio a `NoopMailer` (el provider se valida como enum y en producción la app **no arranca** con `none` ni sin provider, porque los tokens de reset y las invitaciones quedaban en el log del servidor) — Spec: S5 — route: inline — commit: `T8`
 
 ## Log
 
@@ -218,3 +219,30 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 - `SessionService.findByToken` quedó sin uso (la strategy busca por id); se deja.
 - La tabla `auth_audit_log` necesita política de retención.
 - No hay test de integración contra una base real: las specs de la suite son unitarias con repos mockeados. El consumo único se verificó a mano, no está fijado por un test del repo.
+
+### L12 — 2026-11-07 — review nativo por commit (T8) y hallazgos que dejó
+
+**Por qué el diff acumulado no se pudo revisar**: con RDD en `on`, `assess` dio `nativeRisk: high` / `reviewDue: true`, pero el `START` se rechazó en el preflight con `lens_context_budget_exceeded` (3 intentos: diff completo, worktree en T4 y `baseRef` explícito). **No se crea autoridad** y reintentar el mismo candidato no puede funcionar. La continuación del provider es dividir en commits más chicos.
+
+**Cómo se dividió**: el `baseRef` del input **no** reduce el candidato (queda atado a la proyección `origin/main`), así que el tamaño depende del **árbol del worktree**: se creó un worktree del mismo clone en `.atl/review-t4` (dentro del proyecto, en una ruta git-ignored) y se lo movió al commit a revisar. Así el candidato es el prefijo acumulado: `origin/main..<commit>`.
+
+| Candidato | Tamaño | Lineage | Resultado |
+|---|---|---|---|
+| T2 (schema) | 24 paths, 683 líneas | `review-442bace8d9bee6b5` | cerrado **escalado** |
+| T2+T3 (núcleo de auth) | 53 paths, 2878 líneas | `review-7cf9001242fb2e3b` | cerrado **escalado** |
+| T2+T3+T4 | ~4000 líneas | — | **rechazado** por el presupuesto de contexto |
+
+**Findings del candidato T2** (refutados por el refuter salvo los dos corroborados):
+- `R3-EMPLOYEE-CATALOG` (corroborado): el catálogo base (insumos, recetas) era escribible por empleados → **ya corregido en T4** (`@Roles('OWNER')` en las escrituras). La **lectura** de `GET /recipes` con los costos sigue abierta: es la decisión de producto pendiente.
+- `R3-INACTIVE-LOGIN` (corroborado): con el login viejo por DNI, una cuenta desactivada por la migración podía entrar → **ya corregido en T3** (el login nuevo exige `isActive`).
+- `R3-REGISTRATION-NULL` (refutado).
+
+**Findings del candidato T2+T3** (6 corroborados):
+- `R1-001` (la strategy no revalidaba la sesión contra la base) → **ya corregido en T4**.
+- `R1-002` (insumos y recetas escribibles por empleados) → **ya corregido en T4**.
+- `R3-owner-bootstrap` (el seed no creaba ningún dueño) → **ya corregido en T6** (`owner-bootstrap.ts`).
+- `R1-003`, `R3-mail-provider-fallback` y `R4-MAILER-SILENT-FALLBACK` (los tres el mismo problema): **`MAILER_PROVIDER` era opcional y sin validar**, así que cualquier valor desconocido caía en silencio a `NoopMailer`, y en producción eso escribía **los enlaces de reset y las invitaciones en el log del servidor** mientras la API respondía "listo". **Este sí estaba abierto y se corrigió en T8**.
+
+**T8 (el fix)**: `MAILER_PROVIDER` se valida como enum (`none` | `resend`) en `env.schema.ts`, y `createMailer` (extraído del `useFactory` para poder testearlo) **se niega a arrancar en producción** con `none` o sin provider, y rechaza un provider desconocido. El deploy ahora **falla ruidosamente** en vez de dejar credenciales en el log. Tests: 6 del comportamiento del factory + 2 de la validación del env. Suite: **31 suites / 300 tests** en verde, `tsc` y `nest build` limpios.
+
+**Consecuencia operativa**: el deploy de la entrega 1 **requiere** `MAILER_PROVIDER=resend` + `RESEND_API_KEY` + `MAIL_FROM` en Railway; sin ellos el servicio no arranca (a propósito).

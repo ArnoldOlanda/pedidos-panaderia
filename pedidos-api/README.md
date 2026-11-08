@@ -165,6 +165,12 @@ written to the server log instead of being sent. That is a secret in the log:
 the reset and the invitation links are credentials. **Never run that mode in
 production** — a log is read by far more people than the application.
 
+Since T8 that is not only a rule but a **refusal**: in production the
+application does not start with `MAILER_PROVIDER=none` (or without a
+provider), and a provider name that does not exist is a configuration error
+instead of a silent fallback. The deploy fails loudly instead of writing
+credentials to the log.
+
 ### Rotating `JWT_SECRET`
 
 Rotating `JWT_SECRET` invalidates **every session at once**: everybody has
