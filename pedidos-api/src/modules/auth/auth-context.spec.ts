@@ -1,4 +1,8 @@
-import { buildAuthContext, permissionsForRole } from './auth-context';
+import {
+  buildAuthContext,
+  permissionsForRole,
+  publicUserFields,
+} from './auth-context';
 import type { User } from '../users/user.entity';
 
 /**
@@ -61,6 +65,27 @@ const userRow = (over: Partial<User> = {}): User =>
     createdAt: new Date('2026-01-01'),
     ...over,
   }) as unknown as User;
+
+describe('publicUserFields', () => {
+  it('is the allowlist every endpoint that answers with a user goes through', () => {
+    // The login response and `GET /auth/me` must agree: the login used to
+    // strip only the hash and carried the rest of the row.
+    const fields = publicUserFields(userRow());
+
+    expect(fields).toEqual({
+      id: 'user-1',
+      name: 'Ana',
+      email: 'ana@example.com',
+      role: 'OWNER',
+      businessId: 'business-1',
+    });
+    expect(fields).not.toHaveProperty('passwordHash');
+    expect(fields).not.toHaveProperty('dni');
+    expect(fields).not.toHaveProperty('pushSub');
+    expect(fields).not.toHaveProperty('tokenVersion');
+    expect(fields).not.toHaveProperty('isActive');
+  });
+});
 
 describe('buildAuthContext', () => {
   it('returns who the user is, which business it belongs to and what it may do', () => {

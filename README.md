@@ -90,7 +90,8 @@ curl https://<your-domain>/api/health        # JSON, no auth
 ```
 
 Then in a browser: `/` renders the catalog, a deep link such as `/catalog`
-returns the SPA instead of a 404, and you can log in with a seeded DNI.
+returns the SPA instead of a 404, and you can sign in with the owner
+account (email and password).
 
 ### Why `railpack.json` and not `railway.json`
 
@@ -138,16 +139,35 @@ The edges are explicit: `install` → `build` → `deploy`.
 - npm 10+
 - Git (Conventional Commits)
 
-## Pilot users (dev only)
+## Accounts and access
 
-Created by `npm run db:seed`. Buyers are anonymous — they place an order
-without an account, and their details are snapshotted onto the order — so the
-only seeded users are vendors.
+The login is an **email and a password**, and the password is hashed with
+argon2id. There is no public sign-up: `/register` was removed and answers
+404.
 
-| DNI         | Name             | Role     |
-|-------------|------------------|----------|
-| 11111111    | Ana Pastelera    | VENDEDOR |
-| 33333333    | Carla Vendedora  | VENDEDOR |
+**The first account is the owner, and the seed creates it.** The credentials
+come from the environment, never from the repository:
 
-Log in at `/login` with the DNI alone. A DNI that is not registered returns
-401 rather than creating an account; register a new vendor at `/register`.
+```
+OWNER_EMAIL=you@example.com
+OWNER_PASSWORD=a-long-password-of-your-own
+OWNER_NAME=optional name
+```
+
+Set `OWNER_EMAIL` and `OWNER_PASSWORD` **before the first deploy**: the seed
+runs on every release (it is part of the Pre-deploy Command), so the account
+exists as soon as the variables are there. The seed is idempotent and it
+never resets the password of an account that already exists.
+
+**The staff joins by invitation.** The owner invites an employee from the
+"invitaciones" screen; the invited person sets their password through the
+link of the invitation email. There is no other way in.
+
+**The legacy accounts are deactivated.** The course-era users (DNI
+`11111111` and `33333333`) were published in this repository, so they are
+compromised by definition: the migration deactivated them, they cannot log
+in and they must not be used. The rows are still there with their order
+history; a later cleanup can delete them.
+
+The deployment runbook is in
+[`pedidos-api/README.md`](./pedidos-api/README.md).

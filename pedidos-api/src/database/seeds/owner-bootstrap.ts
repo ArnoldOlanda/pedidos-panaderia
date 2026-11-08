@@ -46,7 +46,11 @@ export interface OwnerStore {
   save(row: OwnerRow): Promise<OwnerRow>;
 }
 
-export type OwnerBootstrapStatus = 'created' | 'existing' | 'skipped';
+export type OwnerBootstrapStatus =
+  | 'created'
+  | 'existing'
+  | 'conflict'
+  | 'skipped';
 
 export interface OwnerBootstrapResult {
   status: OwnerBootstrapStatus;
@@ -94,6 +98,21 @@ export async function bootstrapOwner(
 
   const existing = await store.findByEmail(businessId, email);
   if (existing) {
+    if (existing.role !== 'OWNER') {
+      // The email belongs to an account that is not the owner. The seed
+      // does not promote it on its own and does not fail silently either:
+      // the business would end up without an owner, and nobody would be
+      // able to invite one.
+      return {
+        status: 'conflict',
+        email,
+        userId: null,
+        reason:
+          `the email ${email} belongs to a non-owner account (role: ` +
+          `${existing.role}); no owner was created. Use a different ` +
+          'OWNER_EMAIL, or change the role of that account to OWNER.',
+      };
+    }
     // Nothing is updated: the seed runs on every release, and it must not
     // reset the password of an owner that already signed in.
     return { status: 'existing', email, userId: existing.id };

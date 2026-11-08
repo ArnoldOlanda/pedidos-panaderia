@@ -16,8 +16,13 @@ import type { Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
 import { MAILER, Mailer } from '../mail/mailer';
 import { User, type UserRole } from '../users/user.entity';
-import { AuthAuditService } from './auth-audit.service';
-import { buildAuthContext, type AuthContext } from './auth-context';
+import { AuthAuditService, type AuthAuditEvent } from './auth-audit.service';
+import {
+  buildAuthContext,
+  publicUserFields,
+  type AuthContext,
+  type PublicUserFields,
+} from './auth-context';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -90,6 +95,16 @@ export const GENERIC_FORGOT_PASSWORD_MESSAGE =
   'Si el correo está registrado, te enviaremos un enlace para restablecer tu contraseña.';
 
 /**
+ * The answer of a reset link that cannot be used.
+ *
+ * It is the same one for an unknown, an expired, an already used token and
+ * an account that is deactivated: a different message would tell an
+ * attacker that the account exists.
+ */
+export const INVALID_RESET_TOKEN_MESSAGE =
+  'El enlace de restablecimiento no es válido o ya venció';
+
+/**
  * A digest that no password matches. It is verified against when the
  * account does not exist, so a missing account and a wrong password take the
  * same time and cannot be told apart by a stopwatch.
@@ -119,16 +134,14 @@ export interface Inviter {
 }
 
 /**
- * The user without its password hash. The hash is `select: false` on the
- * entity, but the login path loads it explicitly to verify the password, so
- * it is removed again before the user travels to the client.
+ * The user as it travels to the client.
+ *
+ * The list of fields is explicit: the row carries the password hash, the
+ * legacy DNI, the push subscription and the token version, and none of them
+ * is something the client has to see. A new column does not leak by
+ * accident.
  */
-export type PublicUser = Omit<User, 'passwordHash'>;
-
-export function withoutPasswordHash(user: User): PublicUser {
-  const { passwordHash: _passwordHash, ...rest } = user;
-  return rest;
-}
+export type PublicUser = PublicUserFields;
 
 /** The invitation without the digest of its token. */
 export type PublicInvitation = Omit<Invitation, 'tokenHash'>;
@@ -140,6 +153,19 @@ export function withoutTokenHash(invitation: Invitation): PublicInvitation {
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+/**
+ * Whether the error is a violation of a unique index.
+ *
+ * Postgres reports it with the code `23505`, both directly and inside the
+ * driver error of the query runner.
+ */
+function isUniqueViolation(err: unknown): boolean {
+  const candidate = err as { code?: string; driverError?: { code?: string } };
+  return (
+    candidate?.code === '23505' || candidate?.driverError?.code === '23505'
+  );
 }
 
 @Injectable()
@@ -165,7 +191,8 @@ export class AuthService {
    * Exchanges an email and a password for a session.
    *
    * The password hash is loaded explicitly (`select: false` keeps it out of
-   * every default query) and dropped again before the user is returned.
+   * every default query) and only the public fields of the user are
+   * returned.
    */
   async login(
     dto: LoginDto,
@@ -176,11 +203,7 @@ export class AuthService {
     // on its own. When the model becomes multi-tenant, the lookup has to
     // carry the business of the request: the unique index is already
     // (business_id, lower(email)).
-    const user = await this.users
-      .createQueryBuilder('user')
-      .addSelect('user.passwordHash')
-      .where('user.email = :email', { email })
-      .getOne();
+    const user = await this.findUserByEmail(email, { withPassword: true });
 
     if (!user) {
       await this.passwords.verify(DUMMY_HASH, dto.password);
@@ -211,7 +234,7 @@ export class AuthService {
       await this.users.update({ id: user.id }, { passwordHash: rehashed });
     }
 
-    await this.audit.record({
+    await this.recordAudit({
       userId: user.id,
       email,
       event: AUTH_EVENTS.LOGIN_SUCCESS,
@@ -220,13 +243,13 @@ export class AuthService {
       metadata: { sessionId },
     });
 
-    return { user: withoutPasswordHash(user), token };
+    return { user: publicUserFields(user), token };
   }
 
   /** Ends the session the request belongs to. */
   async logout(sessionId: string, userId?: string): Promise<void> {
     await this.sessions.revoke(sessionId);
-    await this.audit.record({
+    await this.recordAudit({
       userId: userId ?? null,
       event: AUTH_EVENTS.LOGOUT,
       metadata: { sessionId },
@@ -236,10 +259,50 @@ export class AuthService {
   /** Ends every session of a user at once. */
   async logoutAll(userId: string): Promise<void> {
     await this.sessions.revokeAllForUser(userId);
-    await this.audit.record({
+    await this.recordAudit({
       userId,
       event: AUTH_EVENTS.LOGOUT_ALL,
     });
+  }
+
+  /**
+   * Looks a user up by email, whatever the case of the stored one.
+   *
+   * The comparison is `lower(email)` because that is the expression of the
+   * unique index: an equality on the column would not use the index, and a
+   * row whose email was written in mixed case (outside the application)
+   * would not be found at all.
+   */
+  private async findUserByEmail(
+    email: string,
+    options: { withPassword?: boolean } = {},
+  ): Promise<User | null> {
+    const query = this.users.createQueryBuilder('user');
+    if (options.withPassword) {
+      query.addSelect('user.passwordHash');
+    }
+    const user = await query
+      .where('lower(user.email) = :email', { email: normalizeEmail(email) })
+      .getOne();
+    return user ?? null;
+  }
+
+  /**
+   * Writes an event of the audit trail.
+   *
+   * The trail is a trail, not a gate: a failure to write it is logged and
+   * swallowed, so a broken audit table cannot deny a session to somebody
+   * who authenticated correctly.
+   */
+  private async recordAudit(event: AuthAuditEvent): Promise<void> {
+    try {
+      await this.audit.record(event);
+    } catch (err) {
+      this.logger.error(
+        `Could not write the auth audit event "${event.event}": ` +
+          `${(err as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -257,10 +320,10 @@ export class AuthService {
     const email = normalizeEmail(dto.email);
 
     try {
-      const user = await this.users.findOne({ where: { email } });
+      const user = await this.findUserByEmail(email);
       if (user && user.isActive && user.email) {
         await this.issuePasswordReset(user);
-        await this.audit.record({
+        await this.recordAudit({
           userId: user.id,
           email,
           event: AUTH_EVENTS.PASSWORD_RESET_REQUESTED,
@@ -294,16 +357,20 @@ export class AuthService {
       resetToken.usedAt ||
       resetToken.expiresAt.getTime() <= Date.now()
     ) {
-      throw new BadRequestException(
-        'El enlace de restablecimiento no es válido o ya venció',
-      );
+      throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
     }
 
     const user = await this.users.findOne({ where: { id: resetToken.userId } });
     if (!user) {
-      throw new BadRequestException(
-        'El enlace de restablecimiento no es válido o ya venció',
-      );
+      throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
+    }
+
+    // A deactivated account is refused the same way an invalid token is
+    // refused: the answer must not tell that the account exists, and an
+    // account that cannot log in must not get a session through the reset
+    // either.
+    if (!user.isActive) {
+      throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
     }
 
     // The token is consumed with a conditional update: only the request that
@@ -314,9 +381,7 @@ export class AuthService {
       { usedAt: new Date() },
     );
     if (consumed.affected !== 1) {
-      throw new BadRequestException(
-        'El enlace de restablecimiento no es válido o ya venció',
-      );
+      throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
     }
     resetToken.usedAt = new Date();
 
@@ -332,7 +397,7 @@ export class AuthService {
     await this.sessions.revokeAllForUser(user.id);
 
     const { token, sessionId } = await this.startSession(user, meta);
-    await this.audit.record({
+    await this.recordAudit({
       userId: user.id,
       email: user.email,
       event: AUTH_EVENTS.PASSWORD_RESET_COMPLETED,
@@ -340,7 +405,7 @@ export class AuthService {
       userAgent: meta.userAgent ?? null,
       metadata: { sessionId },
     });
-    return { user: withoutPasswordHash(user), token };
+    return { user: publicUserFields(user), token };
   }
 
   /**
@@ -358,7 +423,7 @@ export class AuthService {
     }
 
     const email = normalizeEmail(dto.email);
-    const existing = await this.users.findOne({ where: { email } });
+    const existing = await this.findUserByEmail(email);
     if (existing) {
       throw new ConflictException('Ese correo ya está registrado');
     }
@@ -388,7 +453,7 @@ export class AuthService {
         )} horas. Si no fuiste tú, ignora este mensaje.`,
     );
 
-    await this.audit.record({
+    await this.recordAudit({
       userId: inviter.id,
       email,
       event: AUTH_EVENTS.INVITATION_CREATED,
@@ -418,9 +483,7 @@ export class AuthService {
       throw new BadRequestException('La invitación no es válida o ya venció');
     }
 
-    const existing = await this.users.findOne({
-      where: { email: invitation.email },
-    });
+    const existing = await this.findUserByEmail(invitation.email);
     if (existing) {
       throw new ConflictException('Ese correo ya está registrado');
     }
@@ -448,10 +511,21 @@ export class AuthService {
       tokenVersion: 1,
       isActive: true,
     });
-    const saved = await this.users.save(user);
+    let saved: User;
+    try {
+      saved = await this.users.save(user);
+    } catch (err) {
+      // The unique index is on `lower(email)`: a row that arrived between
+      // the check and the insert ends as a violation of the index. That is
+      // a conflict the client understands, not a server error.
+      if (isUniqueViolation(err)) {
+        throw new ConflictException('Ese correo ya está registrado');
+      }
+      throw err;
+    }
 
     const { token, sessionId } = await this.startSession(saved, meta);
-    await this.audit.record({
+    await this.recordAudit({
       userId: saved.id,
       email: invitation.email,
       event: AUTH_EVENTS.INVITATION_ACCEPTED,
@@ -459,7 +533,7 @@ export class AuthService {
       userAgent: meta.userAgent ?? null,
       metadata: { invitationId: invitation.id, role: saved.role },
     });
-    return { user: withoutPasswordHash(saved), token };
+    return { user: publicUserFields(saved), token };
   }
 
   /**
@@ -517,7 +591,7 @@ export class AuthService {
       throw new NotFoundException('La sesión no existe');
     }
 
-    await this.audit.record({
+    await this.recordAudit({
       userId,
       event: AUTH_EVENTS.SESSION_REVOKED,
       metadata: { sessionId },
@@ -582,7 +656,7 @@ export class AuthService {
     meta: RequestMeta,
     userId?: string,
   ): Promise<void> {
-    await this.audit.record({
+    await this.recordAudit({
       userId: userId ?? null,
       email,
       event: AUTH_EVENTS.LOGIN_FAILURE,

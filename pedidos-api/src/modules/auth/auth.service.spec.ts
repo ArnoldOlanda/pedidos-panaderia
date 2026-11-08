@@ -5,7 +5,11 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthService, GENERIC_FORGOT_PASSWORD_MESSAGE } from './auth.service';
+import {
+  AuthService,
+  GENERIC_FORGOT_PASSWORD_MESSAGE,
+  INVALID_RESET_TOKEN_MESSAGE,
+} from './auth.service';
 
 // @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The service
 // imports it transitively, so it is stubbed the same way the other specs in
@@ -43,15 +47,32 @@ interface Repo {
 }
 
 /**
- * The user repository is read through a query builder on the login path
+ * The user repository is read through a query builder on the email lookups
  * (the password hash is `select: false`, so it has to be added explicitly),
- * and through plain `findOne` everywhere else.
+ * and through plain `findOne` for the lookups by id.
+ *
+ * When `storedEmail` is given, the fake database behaves like the real one
+ * with a row whose email was written in a different case: it is only found
+ * by a case-insensitive comparison, and an equality on the column misses it.
  */
-function usersRepo(result: unknown): Repo {
-  const queryBuilder = {
+function usersRepo(result: unknown, storedEmail?: string): Repo {
+  const state = { where: '' };
+  const queryBuilder: {
+    addSelect: jest.Mock;
+    where: jest.Mock;
+    andWhere: jest.Mock;
+    getOne: jest.Mock;
+  } = {
     addSelect: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    getOne: jest.fn().mockResolvedValue(result),
+    where: jest.fn((clause: string) => {
+      state.where = clause;
+      return queryBuilder;
+    }),
+    andWhere: jest.fn().mockReturnThis(),
+    getOne: jest.fn(async () => {
+      if (storedEmail && !/lower\(/i.test(state.where)) return null;
+      return result;
+    }),
   };
   return {
     create: jest.fn((data: unknown) => data),
@@ -68,8 +89,9 @@ function makeService(options: {
   resetToken?: unknown;
   invitation?: unknown;
   verify?: jest.Mock;
+  storedEmail?: string;
 } = {}) {
-  const users = usersRepo(options.user ?? null);
+  const users = usersRepo(options.user ?? null, options.storedEmail);
   const resetRow = options.resetToken as Record<string, unknown> | null;
   const resetTokens: Repo = {
     create: jest.fn((data: unknown) => data),
@@ -212,9 +234,86 @@ describe('AuthService.login', () => {
     const [alias] = users.createQueryBuilder.mock.calls[0];
     expect(alias).toBe('user');
     expect(users.createQueryBuilder.mock.results[0].value.where).toHaveBeenCalledWith(
-      'user.email = :email',
+      'lower(user.email) = :email',
       { email: 'ana@example.com' },
     );
+  });
+
+  it('finds a user whose stored email is in a different case', async () => {
+    // A row created outside the application can carry the email in mixed
+    // case. The lookup compares `lower(email)`, so the account is still
+    // reachable with the lowercase address.
+    const { service } = makeService({
+      user: user({ email: 'Ana@Example.com' }),
+      storedEmail: 'Ana@Example.com',
+    });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(result.user.email).toBe('Ana@Example.com');
+  });
+
+  it('verifies a password even when the account does not exist', async () => {
+    // The work has to be the same in both cases: an unknown account and a
+    // wrong password cannot be told apart by a stopwatch.
+    const { service, passwords } = makeService({ user: null });
+
+    await captureError(
+      service.login({ email: 'nadie@example.com', password: 'x' }, META),
+    );
+
+    expect(passwords.verify).toHaveBeenCalledTimes(1);
+    const [hash, candidate] = passwords.verify.mock.calls[0];
+    expect(hash).toMatch(/^\$argon2id\$/);
+    expect(candidate).toBe('x');
+  });
+
+  it('returns only the fields the client needs', async () => {
+    const { service } = makeService({ user: user() });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(result.user).toEqual({
+      id: 'user-1',
+      name: 'Ana',
+      email: 'ana@example.com',
+      role: 'EMPLOYEE',
+      businessId: 'business-1',
+    });
+    // The row carries more columns; none of them travels to the client.
+    expect(result.user).not.toHaveProperty('passwordHash');
+    expect(result.user).not.toHaveProperty('dni');
+    expect(result.user).not.toHaveProperty('pushSub');
+    expect(result.user).not.toHaveProperty('tokenVersion');
+    expect(result.user).not.toHaveProperty('isActive');
+  });
+
+  it('lets the login through when the audit trail cannot be written', async () => {
+    // The audit is a trail, not a gate: a failure there must not deny the
+    // session to somebody who authenticated correctly.
+    const { service, audit } = makeService({ user: user() });
+    audit.record.mockRejectedValue(new Error('the audit table is down'));
+
+    await expect(
+      service.login({ email: 'ana@example.com', password: 'x' }, META),
+    ).resolves.toMatchObject({ token: 'jwt-token' });
+  });
+
+  it('keeps the answer of a rejected login when the audit trail fails', async () => {
+    const { service, audit } = makeService({ user: null });
+    audit.record.mockRejectedValue(new Error('the audit table is down'));
+
+    const err = await captureError(
+      service.login({ email: 'nadie@example.com', password: 'x' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
   });
 
   it('creates a session and returns the user without the password hash', async () => {
@@ -332,6 +431,17 @@ describe('AuthService.forgotPassword', () => {
     expect(resetTokens.save).not.toHaveBeenCalled();
     expect(mailer.send).not.toHaveBeenCalled();
   });
+
+  it('finds the account whose stored email is in a different case', async () => {
+    const { service, resetTokens } = makeService({
+      user: user({ email: 'Ana@Example.com' }),
+      storedEmail: 'Ana@Example.com',
+    });
+
+    await service.forgotPassword({ email: 'ana@example.com' });
+
+    expect(resetTokens.save).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AuthService.resetPassword', () => {
@@ -373,12 +483,64 @@ describe('AuthService.resetPassword', () => {
       resetToken: token,
     });
 
-    await service.resetPassword(
-      { token: 'raw-token', password: 'a-very-long-password' },
-      META,
+    const err = await captureError(
+      service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
     );
 
-    expect(updateWith(users, 'passwordHash').isActive).toBeUndefined();
+    // The account stays deactivated, and the reset is refused altogether.
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to open a session for a deactivated account', async () => {
+    // An account that cannot log in must not get a session through the
+    // reset either: the answer is the one of an invalid token, and no
+    // cookie is set.
+    const token = makeToken();
+    const { service, sessions, users } = makeService({
+      user: { ...user(), isActive: false },
+      resetToken: token,
+    });
+
+    const err = await captureError(
+      service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).getResponse()).toEqual(
+      expect.objectContaining({ message: INVALID_RESET_TOKEN_MESSAGE }),
+    );
+    expect(sessions.create).not.toHaveBeenCalled();
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('answers an invalid token and a deactivated account the same way', async () => {
+    const invalid = await captureError(
+      makeService({ user: user(), resetToken: null }).service.resetPassword(
+        { token: 'unknown', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+    const inactive = await captureError(
+      makeService({
+        user: { ...user(), isActive: false },
+        resetToken: makeToken(),
+      }).service.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        META,
+      ),
+    );
+
+    // The message must not tell that the account exists but is deactivated.
+    expect(JSON.stringify((invalid as BadRequestException).getResponse())).toBe(
+      JSON.stringify((inactive as BadRequestException).getResponse()),
+    );
   });
 
   it('marks the token as used, so it works exactly once', async () => {
@@ -476,6 +638,23 @@ describe('AuthService.createInvitation', () => {
 
   it('refuses to invite an email that already belongs to a user', async () => {
     const { service, invitations } = makeService({ user: user() });
+
+    const err = await captureError(
+      service.createInvitation(OWNER, {
+        email: 'ana@example.com',
+        role: 'EMPLOYEE',
+      }),
+    );
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(invitations.save).not.toHaveBeenCalled();
+  });
+
+  it('refuses an email that already exists in a different case', async () => {
+    const { service, invitations } = makeService({
+      user: user({ email: 'Ana@Example.com' }),
+      storedEmail: 'Ana@Example.com',
+    });
 
     const err = await captureError(
       service.createInvitation(OWNER, {
@@ -704,6 +883,60 @@ describe('AuthService.acceptInvitation', () => {
     );
 
     expect(err).toBeInstanceOf(BadRequestException);
+  });
+
+  it('refuses an invitation whose email already exists in a different case', async () => {
+    const { service, users } = makeService({
+      user: user({ email: 'Nuevo@Example.com' }),
+      storedEmail: 'Nuevo@Example.com',
+      invitation: makeInvitation(),
+    });
+
+    const err = await captureError(
+      service.acceptInvitation(
+        {
+          token: 'raw-token',
+          password: 'a-very-long-password',
+          name: 'Nueva',
+        },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it('turns a duplicate email into a conflict instead of a server error', async () => {
+    // The unique index is on `lower(email)`: a row that arrived between the
+    // check and the insert ends as a violation of the index, and that has
+    // to be an answer the client understands.
+    const { service, users } = makeService({
+      user: null,
+      invitation: makeInvitation(),
+    });
+    users.save.mockRejectedValue(
+      Object.assign(
+        new Error('duplicate key value violates unique constraint'),
+        { code: '23505' },
+      ),
+    );
+
+    const err = await captureError(
+      service.acceptInvitation(
+        {
+          token: 'raw-token',
+          password: 'a-very-long-password',
+          name: 'Nueva',
+        },
+        META,
+      ),
+    );
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toEqual(
+      expect.objectContaining({ message: 'Ese correo ya está registrado' }),
+    );
   });
 });
 

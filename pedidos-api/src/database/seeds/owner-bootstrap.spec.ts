@@ -151,4 +151,32 @@ describe('the bootstrap of the owner', () => {
     expect(result.userId).toBe('owner-1');
     expect(store.saved).toHaveLength(0);
   });
+
+  it('warns when the email belongs to an account that is not the owner', async () => {
+    // The email may be one that was invited earlier as an employee. The
+    // seed must say so instead of leaving the business without an owner,
+    // and it must not promote the account on its own.
+    const store = makeStore([
+      {
+        id: 'employee-1',
+        email: 'ana@example.com',
+        name: 'Ana',
+        role: 'EMPLOYEE',
+        businessId: 'business-1',
+        isActive: true,
+      } as OwnerRow,
+    ]);
+
+    const result = await bootstrapOwner(store, 'business-1', {
+      OWNER_EMAIL: 'ana@example.com',
+      OWNER_PASSWORD: 'correct horse battery staple',
+    });
+
+    expect(result.status).toBe('conflict');
+    expect(result.userId).toBeNull();
+    expect(result.reason).toContain('non-owner');
+    expect(result.reason).toContain('OWNER_EMAIL');
+    expect(result.reason).toContain('OWNER');
+    expect(store.saved).toHaveLength(0);
+  });
 });

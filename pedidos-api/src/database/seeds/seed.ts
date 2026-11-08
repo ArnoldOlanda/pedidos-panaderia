@@ -107,6 +107,8 @@ async function main(): Promise<void> {
     console.log(
       `[seed] owner ${result.email} already exists: nothing was changed.`,
     );
+  } else if (result.status === 'conflict') {
+    console.warn(`[seed] no owner was created: ${result.reason}`);
   } else {
     console.warn(
       '[seed] no owner was created: ' +

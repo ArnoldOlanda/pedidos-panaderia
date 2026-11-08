@@ -1,0 +1,168 @@
+import 'reflect-metadata';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+// The throttler does not export its metadata keys from the root of the
+// package, so the key of the named throttler is read from its own file.
+import { THROTTLER_LIMIT } from '@nestjs/throttler/dist/throttler.constants';
+import { IngredientsController } from '../ingredients/ingredients.controller';
+import { OrdersController } from '../orders/orders.controller';
+import { ProductsController } from '../products/products.controller';
+import { RecipesController } from '../recipes/recipes.controller';
+import { AuthController } from './auth.controller';
+import { ROLES_KEY } from './decorators/roles.decorator';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+
+// @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The services
+// import it transitively, so it is stubbed the same way the other specs in
+// this repo do.
+jest.mock('@nestjs/typeorm', () => ({
+  InjectRepository: () => () => undefined,
+  getRepositoryToken: () => 'REPO',
+}));
+
+/**
+ * The security of the API is mostly wiring: a decorator that is missing
+ * from a route does not fail, it silently opens the route. These tests pin
+ * that wiring on the real controllers, so removing a decorator breaks the
+ * suite instead of the deployment.
+ */
+
+/** The metadata key of the throttle options of a named throttler. */
+const throttlerKey = (name: string): string => `${THROTTLER_LIMIT}${name}`;
+
+type ControllerMethod = (...args: never[]) => unknown;
+
+const method = (
+  controller: object,
+  name: string,
+): ControllerMethod =>
+  (controller as Record<string, ControllerMethod>)[name];
+
+const rolesOf = (controller: object, name: string): unknown =>
+  Reflect.getMetadata(ROLES_KEY, method(controller, name));
+
+const guardsOf = (controller: object, name: string): unknown[] =>
+  (Reflect.getMetadata(GUARDS_METADATA, method(controller, name)) ??
+    []) as unknown[];
+
+const hasJwtGuard = (controller: object, name: string): boolean =>
+  guardsOf(controller, name).includes(JwtAuthGuard);
+
+/** Whether the route carries the strict limit of the credential endpoints. */
+const hasAuthRateLimit = (controller: object, name: string): boolean =>
+  Reflect.getMetadata(throttlerKey('default'), method(controller, name)) !==
+  undefined;
+
+describe('the rate limit of the credential routes', () => {
+  it('limits the routes that take a credential', () => {
+    expect(hasAuthRateLimit(AuthController.prototype, 'login')).toBe(true);
+    expect(hasAuthRateLimit(AuthController.prototype, 'forgotPassword')).toBe(
+      true,
+    );
+    expect(hasAuthRateLimit(AuthController.prototype, 'resetPassword')).toBe(
+      true,
+    );
+    expect(
+      hasAuthRateLimit(AuthController.prototype, 'acceptInvitation'),
+    ).toBe(true);
+  });
+
+  it('leaves the routes that do not take a credential alone', () => {
+    expect(hasAuthRateLimit(AuthController.prototype, 'logout')).toBe(false);
+    expect(hasAuthRateLimit(AuthController.prototype, 'me')).toBe(false);
+    expect(hasAuthRateLimit(AuthController.prototype, 'sessions')).toBe(false);
+  });
+
+  it('keeps the limit of the credential routes strict', () => {
+    const limit = Reflect.getMetadata(
+      throttlerKey('default'),
+      method(AuthController.prototype, 'login'),
+    );
+    expect(typeof limit).toBe('function');
+  });
+});
+
+describe('the roles of the routes', () => {
+  it('lets the owner and the employees manage the products', () => {
+    expect(rolesOf(ProductsController.prototype, 'listTodayAll')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(ProductsController.prototype, 'listMineToday')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(ProductsController.prototype, 'create')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+  });
+
+  it('lets the owner and the employees manage the orders', () => {
+    expect(rolesOf(OrdersController.prototype, 'byProduct')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(OrdersController.prototype, 'updateStatus')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+  });
+
+  it('leaves the catalog of the business in the hands of the owner', () => {
+    for (const name of ['create', 'update', 'remove']) {
+      expect(rolesOf(IngredientsController.prototype, name)).toEqual(['OWNER']);
+      expect(rolesOf(RecipesController.prototype, name)).toEqual(['OWNER']);
+    }
+  });
+
+  it('lets only the owner invite the staff', () => {
+    expect(rolesOf(AuthController.prototype, 'createInvitation')).toEqual([
+      'OWNER',
+    ]);
+  });
+
+  it('leaves the public routes without a role requirement', () => {
+    expect(rolesOf(ProductsController.prototype, 'listToday')).toBeUndefined();
+    expect(rolesOf(ProductsController.prototype, 'findOne')).toBeUndefined();
+    expect(rolesOf(OrdersController.prototype, 'create')).toBeUndefined();
+    expect(rolesOf(OrdersController.prototype, 'byDni')).toBeUndefined();
+  });
+});
+
+describe('the session guard of the routes', () => {
+  it('guards the routes of the account with a session', () => {
+    expect(hasJwtGuard(AuthController.prototype, 'me')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'sessions')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'revokeSession')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'createInvitation')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(AuthController.prototype, 'logout')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'logoutAll')).toBe(true);
+  });
+
+  it('guards the routes of the staff', () => {
+    expect(hasJwtGuard(ProductsController.prototype, 'listTodayAll')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(ProductsController.prototype, 'listMineToday')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(ProductsController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(OrdersController.prototype, 'byProduct')).toBe(true);
+    expect(hasJwtGuard(OrdersController.prototype, 'updateStatus')).toBe(true);
+  });
+
+  it('leaves the public routes open', () => {
+    expect(hasJwtGuard(AuthController.prototype, 'login')).toBe(false);
+    expect(hasJwtGuard(AuthController.prototype, 'forgotPassword')).toBe(false);
+    expect(hasJwtGuard(AuthController.prototype, 'resetPassword')).toBe(false);
+    expect(hasJwtGuard(AuthController.prototype, 'acceptInvitation')).toBe(
+      false,
+    );
+    expect(hasJwtGuard(ProductsController.prototype, 'listToday')).toBe(false);
+    expect(hasJwtGuard(ProductsController.prototype, 'findOne')).toBe(false);
+    expect(hasJwtGuard(OrdersController.prototype, 'create')).toBe(false);
+    expect(hasJwtGuard(OrdersController.prototype, 'byDni')).toBe(false);
+  });
+});

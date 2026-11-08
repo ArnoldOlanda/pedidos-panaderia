@@ -141,6 +141,12 @@ owner already exists, nothing is changed — the password of an existing
 account is never reset by a deploy. Without those variables the seed creates
 nobody and says so in the log.
 
+If the email already belongs to an account that is **not** the owner (an
+employee that was invited earlier), the seed creates nothing and says so:
+the business would end up without an owner, and nobody could invite one.
+Use a different `OWNER_EMAIL`, or change the role of that account to
+`OWNER`. The seed never promotes an account on its own.
+
 The password is hashed with argon2id, the same way the login verifies it, and
 it is never written in clear.
 
@@ -202,6 +208,27 @@ The authentication events are written to the `auth_audit_log` table:
 `invitation.accepted` and `session.revoked`. The table has no foreign key to
 `users` on purpose: an event has to survive the deletion of the account it
 talks about. A password, a hash or a token never reaches it.
+
+**The table grows without bound, and that is still open.** Every attempt to
+sign in writes a row, including the failed ones, so an attacker that tries
+to log in can fill the table with rows nobody reads. The table needs a
+retention policy — for example, keeping the last 90 days and deleting the
+rest with a scheduled job — but no such job exists yet. Until there is one,
+watch the size of `auth_audit_log` and delete the old rows by hand if it
+grows too much.
+
+### One reverse proxy, and only one
+
+The application sets `trust proxy = 1` (`src/main.ts`), which assumes there
+is exactly **one** reverse proxy in front of it: the Railway one. That is
+what makes the per-address rate limit see the real client address instead
+of the address of the proxy.
+
+**If the service is ever exposed directly**, that assumption breaks: the
+per-address limit of the credential routes can be spoofed with the
+`X-Forwarded-For` header, and a brute force would no longer be slowed down.
+Keep the proxy in front, or make `trust proxy` match the real number of
+proxies (and never `true`, which trusts any header from anybody).
 
 ### Migrations
 

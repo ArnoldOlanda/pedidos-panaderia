@@ -30,6 +30,38 @@ export function permissionsForRole(role: UserRole): AuthPermissions {
 }
 
 /**
+ * The fields of a user that travel to the client.
+ *
+ * The list is explicit on purpose: the row carries the password hash, the
+ * legacy DNI, the push subscription, the token version and the activation
+ * flag, and none of them is something the client has to see. A new column
+ * on the entity does not leak by accident.
+ */
+export interface PublicUserFields {
+  id: string;
+  name: string;
+  email: string | null;
+  role: UserRole;
+  businessId: string;
+}
+
+/**
+ * The public fields of a user row.
+ *
+ * Every endpoint that answers with a user goes through this function, so
+ * the login and `GET /auth/me` cannot drift apart.
+ */
+export function publicUserFields(user: User): PublicUserFields {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    businessId: user.businessId,
+  };
+}
+
+/**
  * The context the frontend needs to render itself: who the user is, which
  * business it belongs to and what it is allowed to do.
  *
@@ -38,13 +70,7 @@ export function permissionsForRole(role: UserRole): AuthPermissions {
  * permissions are derived, not stored.
  */
 export interface AuthContext {
-  user: {
-    id: string;
-    name: string;
-    email: string | null;
-    role: UserRole;
-    businessId: string;
-  };
+  user: PublicUserFields;
   business: {
     id: string;
     name: string;
@@ -59,13 +85,7 @@ export interface AuthContext {
  */
 export function buildAuthContext(user: User): AuthContext {
   return {
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      businessId: user.businessId,
-    },
+    user: publicUserFields(user),
     business: {
       id: user.business?.id ?? user.businessId,
       name: user.business?.name ?? '',

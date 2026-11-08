@@ -1,4 +1,8 @@
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import type { JwtUser } from './strategies/jwt.strategy';
 
@@ -59,6 +63,30 @@ describe('AuthController.sessions', () => {
     );
   });
 
+});
+
+describe('AuthController.resetPassword', () => {
+  it('does not set a session cookie when the reset is refused', async () => {
+    const { controller } = makeController({
+      resetPassword: jest
+        .fn()
+        .mockRejectedValue(
+          new BadRequestException(
+            'El enlace de restablecimiento no es válido o ya venció',
+          ),
+        ),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    await expect(
+      controller.resetPassword(
+        { token: 'raw-token', password: 'a-very-long-password' },
+        { headers: {} } as never,
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(res.cookie).not.toHaveBeenCalled();
+  });
 });
 
 describe('AuthController.me', () => {
