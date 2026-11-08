@@ -16,6 +16,7 @@ import type { Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
 import { MAILER, Mailer } from '../mail/mailer';
 import { User, type UserRole } from '../users/user.entity';
+import { buildAuthContext, type AuthContext } from './auth-context';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -26,6 +27,21 @@ import { PasswordResetToken } from './password-reset-token.entity';
 import { PasswordService } from './password.service';
 import { generateSecret, hashSecret } from './secret';
 import { SessionService } from './session.service';
+
+/**
+ * A session as the "my sessions" screen shows it: enough to recognize a
+ * device, without anything that could be used against the account.
+ */
+export interface SessionSummary {
+  id: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  expiresAt: Date;
+  ip: string | null;
+  userAgent: string | null;
+  /** Whether this is the session of the request that is reading the list. */
+  current: boolean;
+}
 
 export interface JwtPayload {
   sub: string;
@@ -374,12 +390,60 @@ export class AuthService {
     return { user: withoutPasswordHash(saved), token };
   }
 
-  async getMe(userId: string): Promise<User> {
-    const user = await this.users.findOne({ where: { id: userId } });
+  /**
+   * The context of the current user: who it is, which business it belongs
+   * to and what it may do.
+   *
+   * The business is loaded with the user: it is part of the answer, and a
+   * second query would only add a round trip.
+   */
+  async getMe(userId: string): Promise<AuthContext> {
+    const user = await this.users.findOne({
+      where: { id: userId },
+      relations: { business: true },
+    });
     if (!user) {
       throw new NotFoundException(`User ${userId} not found`);
     }
-    return user;
+    if (!user.isActive) {
+      throw new UnauthorizedException('La cuenta no está activa');
+    }
+    return buildAuthContext(user);
+  }
+
+  /**
+   * The sessions of the user that are still alive, newest first.
+   *
+   * The revoked and the expired ones are not shown: they cannot be used and
+   * they would only confuse the person looking at the screen.
+   */
+  async listSessions(
+    userId: string,
+    currentSessionId: string,
+  ): Promise<SessionSummary[]> {
+    const rows = await this.sessions.listActiveForUser(userId);
+    return rows.map((session) => ({
+      id: session.id,
+      createdAt: session.createdAt,
+      lastUsedAt: session.lastUsedAt,
+      expiresAt: session.expiresAt,
+      ip: session.ip,
+      userAgent: session.userAgent,
+      current: session.id === currentSessionId,
+    }));
+  }
+
+  /**
+   * Revokes one of the sessions of the user.
+   *
+   * A session of somebody else is not found, not forbidden: the answer must
+   * not tell whether the id exists.
+   */
+  async revokeSession(userId: string, sessionId: string): Promise<void> {
+    const revoked = await this.sessions.revokeOwned(userId, sessionId);
+    if (!revoked) {
+      throw new NotFoundException('La sesión no existe');
+    }
   }
 
   /**

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes, randomUUID } from 'crypto';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, MoreThan, Repository } from 'typeorm';
 import { Session } from './session.entity';
 
 /**
@@ -98,4 +98,48 @@ export class SessionService {
       order: { createdAt: 'DESC' },
     });
   }
+
+  /**
+   * The sessions of a user that are still alive: not revoked and not
+   * expired. This is what the "my sessions" screen shows.
+   */
+  async listActiveForUser(userId: string): Promise<Session[]> {
+    return this.sessions.find({
+      where: {
+        userId,
+        revokedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+      },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /**
+   * Revokes a session, but only if it belongs to the given user.
+   *
+   * The ownership is part of the query on purpose: a session of somebody
+   * else must look exactly like a session that does not exist.
+   */
+  async revokeOwned(
+    userId: string,
+    sessionId: string,
+  ): Promise<Session | null> {
+    if (!isUuid(sessionId)) return null;
+    const session = await this.sessions.findOne({
+      where: { id: sessionId, userId },
+    });
+    if (!session) return null;
+    if (!session.revokedAt) {
+      session.revokedAt = new Date();
+      await this.sessions.save(session);
+    }
+    return session;
+  }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
 }

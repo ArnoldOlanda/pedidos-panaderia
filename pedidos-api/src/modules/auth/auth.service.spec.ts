@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthService, GENERIC_FORGOT_PASSWORD_MESSAGE } from './auth.service';
@@ -110,6 +111,8 @@ function makeService(options: {
     revokeAllForUser: jest.fn().mockResolvedValue(undefined),
     findByToken: jest.fn(),
     listForUser: jest.fn(),
+    listActiveForUser: jest.fn().mockResolvedValue([]),
+    revokeOwned: jest.fn().mockResolvedValue(null),
   };
   const passwords = {
     hash: jest.fn().mockResolvedValue('new-hash'),
@@ -480,6 +483,135 @@ describe('AuthService.createInvitation', () => {
 
     expect(err).toBeInstanceOf(ConflictException);
     expect(invitations.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.getMe', () => {
+  const withBusiness = (over: Record<string, unknown> = {}) =>
+    user({
+      role: 'OWNER' as const,
+      business: {
+        id: 'business-1',
+        name: 'Mi negocio',
+        slug: 'mi-negocio',
+      },
+      ...over,
+    });
+
+  it('returns the user, the business and the permissions of the role', async () => {
+    const { service } = makeService({ user: withBusiness() });
+
+    const context = await service.getMe('user-1');
+
+    expect(context.user).toEqual({
+      id: 'user-1',
+      name: 'Ana',
+      email: 'ana@example.com',
+      role: 'OWNER',
+      businessId: 'business-1',
+    });
+    expect(context.business).toEqual({
+      id: 'business-1',
+      name: 'Mi negocio',
+      slug: 'mi-negocio',
+    });
+    expect(context.permissions.canManageStaff).toBe(true);
+  });
+
+  it('never returns the password hash nor the dni', async () => {
+    const { service } = makeService({ user: withBusiness() });
+
+    const context = await service.getMe('user-1');
+
+    expect(context.user).not.toHaveProperty('passwordHash');
+    expect(context.user).not.toHaveProperty('dni');
+    expect(JSON.stringify(context)).not.toContain('stored-hash');
+  });
+
+  it('refuses an inactive account', async () => {
+    const { service } = makeService({
+      user: withBusiness({ isActive: false }),
+    });
+
+    const err = await captureError(service.getMe('user-1'));
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('answers not found when the user does not exist anymore', async () => {
+    const { service } = makeService({ user: null });
+
+    const err = await captureError(service.getMe('user-1'));
+
+    expect(err).toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('AuthService.listSessions', () => {
+  const sessionRow = (over: Record<string, unknown> = {}) => ({
+    id: 'session-1',
+    userId: 'user-1',
+    createdAt: new Date('2026-01-01'),
+    lastUsedAt: null,
+    expiresAt: new Date('2026-01-08'),
+    revokedAt: null,
+    ip: '127.0.0.1',
+    userAgent: 'jest',
+    ...over,
+  });
+
+  it('marks the session of the request as the current one', async () => {
+    const { service, sessions } = makeService();
+    sessions.listActiveForUser.mockResolvedValue([
+      sessionRow({ id: 'session-1' }),
+      sessionRow({ id: 'session-2' }),
+    ]);
+
+    const rows = await service.listSessions('user-1', 'session-1');
+
+    expect(sessions.listActiveForUser).toHaveBeenCalledWith('user-1');
+    expect(rows.map((row) => row.current)).toEqual([true, false]);
+  });
+
+  it('returns only the sessions that are still alive', async () => {
+    const { service, sessions } = makeService();
+    sessions.listActiveForUser.mockResolvedValue([sessionRow()]);
+
+    const rows = await service.listSessions('user-1', 'session-1');
+
+    // The revoked and the expired ones are filtered by the query of the
+    // session service, so they never reach the client.
+    expect(sessions.listActiveForUser).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 'session-1',
+      ip: '127.0.0.1',
+      userAgent: 'jest',
+      current: true,
+    });
+    expect(rows[0].expiresAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('AuthService.revokeSession', () => {
+  it('revokes a session of the user', async () => {
+    const { service, sessions } = makeService();
+    sessions.revokeOwned.mockResolvedValue({ id: 'session-1' });
+
+    await service.revokeSession('user-1', 'session-1');
+
+    expect(sessions.revokeOwned).toHaveBeenCalledWith('user-1', 'session-1');
+  });
+
+  it('answers not found for a session of somebody else', async () => {
+    const { service, sessions } = makeService();
+    sessions.revokeOwned.mockResolvedValue(null);
+
+    const err = await captureError(
+      service.revokeSession('user-1', 'session-of-another-user'),
+    );
+
+    expect(err).toBeInstanceOf(NotFoundException);
   });
 });
 

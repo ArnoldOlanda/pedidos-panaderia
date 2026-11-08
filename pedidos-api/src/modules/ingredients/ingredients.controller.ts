@@ -45,14 +45,14 @@ export class IngredientsController {
   @Post()
   @HttpCode(201)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   create(@Body() dto: CreateIngredientDto): Promise<Ingredient> {
     return this.service.create(dto);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateIngredientDto,
@@ -63,7 +63,7 @@ export class IngredientsController {
   @Delete(':id')
   @HttpCode(204)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     return this.service.remove(id);
   }

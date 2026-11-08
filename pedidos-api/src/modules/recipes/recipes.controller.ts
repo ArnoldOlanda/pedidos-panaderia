@@ -32,7 +32,7 @@ export class RecipesController {
   @Post()
   @HttpCode(201)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   create(
     @Body() dto: CreateRecipeDto,
     @Req() req: AuthedRequest,
@@ -54,7 +54,7 @@ export class RecipesController {
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateRecipeDto,
@@ -66,7 +66,7 @@ export class RecipesController {
   @Delete(':id')
   @HttpCode(204)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
+  @Roles('OWNER')
   remove(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Req() req: AuthedRequest,

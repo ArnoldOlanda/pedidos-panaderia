@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   NotFoundException,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -26,6 +29,8 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import type { AuthContext } from './auth-context';
+import type { SessionSummary } from './auth.service';
 import type { JwtUser } from './strategies/jwt.strategy';
 
 interface AuthedRequest extends Request {
@@ -177,25 +182,57 @@ export class AuthController {
     return { user };
   }
 
+  /**
+   * The context of the current user: who it is, which business it belongs
+   * to and what it is allowed to do.
+   *
+   * The shape changed with the roles: the frontend needs the permissions to
+   * decide what to show, and the server is the one that knows them.
+   */
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async me(
     @Req() req: AuthedRequest,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<unknown> {
+  ): Promise<AuthContext> {
     try {
       return await this.auth.getMe(req.user.id);
     } catch (err) {
       // Stale cookie: the JWT references a user that no longer exists
-      // (e.g. db reset or a regenerated seed). Clear the cookie so the
-      // bootstrap treats the next request as anonymous instead of
-      // failing with 404.
+      // (e.g. db reset or a regenerated seed) or an account that was
+      // deactivated. Clear the cookie so the bootstrap treats the next
+      // request as anonymous instead of failing with 404.
       if (err instanceof NotFoundException) {
         this.auth.clearCookie(res);
         throw new UnauthorizedException('La sesión ya no es válida');
       }
       throw err;
     }
+  }
+
+  /**
+   * The sessions of the current user that are still alive.
+   */
+  @Get('sessions')
+  @UseGuards(JwtAuthGuard)
+  async sessions(@Req() req: AuthedRequest): Promise<SessionSummary[]> {
+    return this.auth.listSessions(req.user.id, req.user.sid);
+  }
+
+  /**
+   * Revokes one of the sessions of the current user.
+   *
+   * The current session can be revoked too: that is what "sign out of this
+   * device" means when the device is the one asking.
+   */
+  @Delete('sessions/:id')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  async revokeSession(
+    @Req() req: AuthedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    await this.auth.revokeSession(req.user.id, id);
   }
 }
 

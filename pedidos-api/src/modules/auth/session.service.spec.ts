@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import { SessionService } from './session.service';
 
 // @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The service
@@ -108,5 +109,55 @@ describe('SessionService', () => {
       where: { userId: 'user-1' },
       order: { createdAt: 'DESC' },
     });
+  });
+
+  it('asks only for the sessions that are still alive', async () => {
+    repo.find.mockResolvedValue([]);
+    const before = Date.now();
+
+    await service.listActiveForUser('user-1');
+
+    const [query] = repo.find.mock.calls[0];
+    expect(query.where.userId).toBe('user-1');
+    expect(query.where.revokedAt).toEqual(IsNull());
+    expect(query.where.expiresAt.value.getTime()).toBeGreaterThanOrEqual(before);
+    expect(query.order).toEqual({ createdAt: 'DESC' });
+  });
+
+  it('revokes a session of the user that owns it', async () => {
+    const row = {
+      id: '11111111-1111-4111-8111-111111111111',
+      userId: 'user-1',
+      revokedAt: null,
+    };
+    repo.findOne.mockResolvedValue(row);
+
+    await expect(
+      service.revokeOwned('user-1', '11111111-1111-4111-8111-111111111111'),
+    ).resolves.toBe(row);
+
+    expect(repo.findOne).toHaveBeenCalledWith({
+      where: { id: '11111111-1111-4111-8111-111111111111', userId: 'user-1' },
+    });
+    expect(row.revokedAt).toBeInstanceOf(Date);
+    expect(repo.save).toHaveBeenCalledWith(row);
+  });
+
+  it('does not touch a session of somebody else', async () => {
+    // The ownership is part of the query: a session of another user has to
+    // look exactly like a session that does not exist.
+    repo.findOne.mockResolvedValue(null);
+
+    await expect(
+      service.revokeOwned('user-1', 'session-of-another-user'),
+    ).resolves.toBeNull();
+
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('does not look up a session id that is not an uuid', async () => {
+    await expect(service.revokeOwned('user-1', 'not-an-uuid')).resolves.toBeNull();
+
+    expect(repo.findOne).not.toHaveBeenCalled();
   });
 });
