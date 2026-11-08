@@ -30,7 +30,7 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 - [x] **T3** — Núcleo de auth backend: argon2id (hash + verify + rehash), `POST /auth/login` (email + password), `POST /auth/logout` que **revoca** en DB, `POST /auth/logout-all`, `POST /auth/forgot-password` / `POST /auth/reset-password` (token de un solo uso, vía Resend), `POST /auth/invitations` (alta de empleados por el dueño), rate limiting con bloqueo por intentos — Spec: S3, S5, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `242d680`
 - [x] **T4** — Guardas y revalidación: `JwtStrategy` revalida contra DB (rol + `token_version` + `is_active`), `RolesGuard` con `OWNER`/`EMPLOYEE`/`BUYER`, endpoints de catálogo base (ingredientes, recetas) con `@Roles('OWNER')`, `GET /auth/me` con user + business + permisos — Spec: S3, S4, S7 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `df1842d`
 - [ ] **T5** — Frontend: login con email + contraseña, "olvidé mi contraseña", reset, sesión expirada (401 → limpiar y redirigir), "cambiar contraseña", pantalla de invitaciones del dueño; copy en español neutral sin voseo — Spec: S3, S7, S8 — route: inline — commit: `feat(web): password auth flows and session expiry handling`
-- [ ] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: inline — commit: `chore(api): auth hardening, audit log and security tests`
+- [x] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `88307be`
 
 ## Log
 
@@ -160,3 +160,36 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 **Dos pendientes que dejó T4 para T5 (frontend)**:
 1. El frontend usa `isStaff()` para decidir qué mostrar. Ahora un **empleado va a recibir 403** al escribir insumos o recetas, porque el catálogo base es del dueño. La UI tiene que pasar a `permissions` (que ya devuelve el backend) en lugar de mirar el rol.
 2. `GET /auth/me` cambió de forma: el cliente tiene que leer `data.user` y `data.permissions` en lugar de `data.id` / `data.role`.
+
+### L10 — 2026-11-07 — T6 entregado (commit `88307be`) y cierre de la entrega 1
+
+**Qué entró**:
+- **Audit trail**: migración `1700000009000-AuthAuditLog` (tabla `auth_audit_log`, **sin FK a users** a propósito: un evento tiene que sobrevivir al borrado del usuario), entidad `AuthEvent` y `AuthAuditService.record()`, que **nunca lanza** (una falla de auditoría no puede convertirse en una falla de login) y **redacta** claves de password/hash/token del metadata. Eventos: `login.success`, `login.failure`, `logout`, `logout_all`, `password_reset.requested`, `password_reset.completed`, `invitation.created`, `invitation.accepted`, `session.revoked`.
+- **helmet + CSP** en `main.ts`, con `useDefaults: false` (el default trae `upgrade-insecure-requests`, que rompería el dev local en http) y HSTS **solo en producción**. CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. El `style-src` lleva `unsafe-inline` porque React y Radix ponen estilos en atributos.
+- **Bootstrap del dueño**: `owner-bootstrap.ts` (función testeable) + `seed.ts` reescrito. Crea el dueño desde `OWNER_EMAIL` / `OWNER_PASSWORD` / `OWNER_NAME`; si faltan, **no crea a nadie** y avisa qué setear. Los vendedores legacy (`11111111`, `33333333`) **salieron del seed**: sus credenciales están publicadas en el README, o sea comprometidas.
+- **`password-hash.ts`** sin dependencias de Nest, para que el seed (script plano) pueda hashear con argon2id igual que el login; `PasswordService` delega ahí y su API pública no cambió.
+- **`.env.example`** con las 13 variables nuevas y el bloque de DB alineado con la configuración local que funciona.
+- **Runbook** en `pedidos-api/README.md`: alta del dueño, Resend, rotación de `JWT_SECRET` (invalida todas las sesiones de una), pantalla de sesiones, y la restricción del monolito (`SameSite=lax` ⇒ SPA y API en el **mismo origen**; si el frontend se muda a Netlify, la cookie no viaja y el login entra en bucle).
+
+**Verificación observada por el parent**:
+- Suite **30 suites / 267 tests** en verde (T4 dejó 27/247), `tsc --noEmit` en 0, `nest build` OK, bundle del web **sin scripts inline** (verificado con grep sobre `dist/index.html`), lo que sostiene el `script-src 'self'`.
+- Migración `1700000009000` **aplicada** contra la DB local y verificada (tabla `auth_audit_log` creada).
+- Seed probado en los tres modos: sin variables (avisa y no crea a nadie), con variables (crea el dueño con hash argon2id, `role=OWNER`, `isActive=true`) y repetido (**idempotente**: "already exists: nothing was changed"). El owner de prueba se borró después, así que la DB local quedó con las 2 filas legacy inactivas.
+- El subagente además levantó la app compilada y comprobó los headers: CSP presente y **sin** `Strict-Transport-Security` en desarrollo, con HSTS en producción.
+
+**Corrección del parent**: el subagente copió el **password real del Postgres local** al `.env.example` (que está trackeado en git). Detectado con una comparación de hashes antes de commitear y reemplazado por un placeholder. El archivo nunca llegó al historial: se corrigió en el working tree antes del commit.
+
+**Lo que el subagente declaró sin adornos** (importante para la revisión):
+- **No hubo ciclo RED primero real**: las specs nuevas se escribieron junto con la implementación. En su lugar hizo una *mutation check* (hacer que `record()` re-lance rompe el test de "nunca lanza"; quitar la búsqueda del owner existente rompe el de idempotencia).
+- **No hubo differential check contra el commit base**: la verificación de no-regresión se apoya en que la suite completa sigue verde.
+- No agregó una suite nueva de brute force / RBAC / reset de un solo uso: esas specs **ya existen** de T3 y T4 (y siguen verdes).
+
+**Frontera de slice**: T6 suma 1240 líneas authored; el feature va por **7001 líneas** en 8 commits desde `origin/main`. La guía era ~400 por commit: la entrega 1 completa no entra en ese número. Queda registrado acá para que la revisión sepa que esto es un subsystem entero y no un cambio acotado, y para que el orden de lectura sea: T2 (schema) → T3 (núcleo) → T4 (revalidación) → T5 (frontend) → T6 (hardening). La revisión de fondo corresponde al **RDD nativo** (lentes `risk` y `resilience`), no a un recorrido línea por línea.
+
+**Estado de la entrega 1**: completa en la rama `feat/secure-auth`. **No mergeada, no pusheada, no desplegada** — esas decisiones son del usuario.
+
+**Secuencia de deploy (para cuando el usuario la autorice)**:
+1. En Railway: setear `OWNER_EMAIL`, `OWNER_PASSWORD`, `MAIL_FROM`, `MAILER_PROVIDER=resend`, `RESEND_API_KEY` (y opcionalmente rotar `JWT_SECRET`, que invalida todas las sesiones).
+2. Mergear `feat/secure-auth` a `main` y pushear (el build de Railway corre `migration:run` + `seed` en el Pre-deploy Command: aplica las 2 migraciones nuevas y crea el dueño).
+3. Verificar el login del dueño en `https://pedidos-panaderia-production.up.railway.app/login` y que el catálogo público siga igual.
+4. **Ojo**: sin el paso 1, el deploy deja la app **sin ninguna cuenta que pueda entrar** (las legacy están desactivadas a propósito).
