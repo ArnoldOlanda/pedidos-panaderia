@@ -252,3 +252,19 @@ JWT: `{sub, role, businessId, sid, tv}`. Cookie `httpOnly`, `sameSite=lax`, `sec
 **Consecuencia**: con la base fijada en `origin/main`, la cadena de prefijos se agota en T2+T3. Los commits T4..T8 **no pueden tener receipt nativo** con esta base. La unica forma de que vuelvan a ser revisables es que **la base avance**: si T2+T3 se mergea y se pushea a `main`, el siguiente candidato (T4..T8) queda chico y entra. El merge y el push son decisiones del usuario.
 
 Alternativa: `gentle-ai review mode disable --scope clone` (la vía `D` del maintainer), que apaga el recordatorio para este clon. También es decisión del usuario, porque el switch es suyo (hoy está en `on` global).
+
+### L13 — 2026-11-07 — disposición final del review (decisión del usuario)
+
+**Decisión tomada por el usuario**: cerrar el review de T4-T8 con la verificación independiente **y apagar el switch de review para este clon** (la vía `D` del maintainer). Ejecutado: `gentle-ai review mode disable --scope clone --cwd /home/artidev/dev/pedidos-panaderia` → `receipt-driven development: off (decided by clone_local)`, con el switch **global en `on`** (no se toca para otros repos). Reversible: `gentle-ai review mode enable --scope clone --cwd /home/artidev/dev/pedidos-panaderia`.
+
+**Estado del review de la entrega 1**:
+
+| Tramo | Receipt | Resultado |
+|---|---|---|
+| T2 (schema) | nativo, lineage `review-442bace8d9bee6b5` | cerrado escalado: 2 corroborados (corregidos en T3/T4) + 1 refutado + 1 escalado por causaliad desconocida (el seed sin dueño, corregido en T6) |
+| T2+T3 (núcleo de auth) | nativo, lineage `review-7cf9001242fb2e3b` | cerrado escalado: 6 corroborados — 3 ya corregidos (T4/T6) y 3 del fallback del mailer, abiertos y corregidos en T8 |
+| T4-T8 (revalidación, roles, frontend, hardening, fixes) | verificación independiente (`gentle-ai-verify`) + suite de 300 tests + revisión del parent | 0 blockers, 7 hallazgos minor, todos corregidos en T7 |
+
+**Por qué T4-T8 no tiene receipt nativo**: con la base fijada en `origin/main`, el presupuesto del reviewer (~180 KB de evidencia por lente entra, ~250 KB no) agota la cadena de prefijos en T2+T3, y la evidencia congelada nunca se trunca. Conseguirlo exigía un deploy intermedio que rompía la producción; el usuario eligió no pagarlo.
+
+**Cómo se reactivaría**: si este repo vuelve a necesitar receipt nativo, hay dos caminos honestos: (a) avanzar la base (`origin/main` avanza con un merge+push) para que el siguiente chunk entre chico, o (b) volver a encender el switch del clon y partir el trabajo en commits más chicos desde el principio.
