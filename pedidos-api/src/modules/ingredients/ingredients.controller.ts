@@ -23,21 +23,31 @@ import { IngredientsService } from './ingredients.service';
 export class IngredientsController {
   constructor(private readonly service: IngredientsService) {}
 
+  /**
+   * The ingredients of the business, with their costs.
+   *
+   * The employee needs to read them to put a price to a product, so the
+   * readings belong to the staff of the business. The buyer has no business
+   * there: the costs are not for the public catalog.
+   */
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
   list(): Promise<Ingredient[]> {
     return this.service.list();
   }
 
   // Declared before GET /:id so "units" is not captured by the param route.
   @Get('units')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
   listAllowedUnitPairs(): readonly AllowedUnitPair[] {
     return this.service.listAllowedUnitPairs();
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
   findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<Ingredient> {
     return this.service.findOne(id);
   }

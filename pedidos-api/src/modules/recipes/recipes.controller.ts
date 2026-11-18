@@ -40,14 +40,23 @@ export class RecipesController {
     return this.service.create(dto, req.user.id);
   }
 
+  /**
+   * The recipes of the business, with their costs.
+   *
+   * The employee needs to read them to put a price to a product, so the
+   * readings belong to the staff of the business. The buyer has no business
+   * there: the costs are not for the public catalog.
+   */
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
   list(): Promise<Recipe[]> {
     return this.service.list();
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
   findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<Recipe> {
     return this.service.findOne(id);
   }

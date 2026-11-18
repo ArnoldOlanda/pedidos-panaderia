@@ -133,6 +133,44 @@ describe('the roles of the routes', () => {
     ]);
   });
 
+  it('lets the owner and the employees operate the board of the business', () => {
+    // The board of the business and the payment of the orders are the work
+    // of the staff of the business: the buyer stays out of both.
+    expect(rolesOf(OrdersController.prototype, 'business')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(OrdersController.prototype, 'updatePayment')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+  });
+
+  it('lets the owner and the employees read the catalog with its costs', () => {
+    // The employee needs the costs of the recipes and of the ingredients to
+    // put a price to a product, but the buyer has no business there.
+    expect(rolesOf(RecipesController.prototype, 'list')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(RecipesController.prototype, 'findOne')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(IngredientsController.prototype, 'list')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(IngredientsController.prototype, 'listAllowedUnitPairs')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(IngredientsController.prototype, 'findOne')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+  });
+
   it('leaves the catalog of the business in the hands of the owner', () => {
     for (const name of ['create', 'update', 'remove']) {
       expect(rolesOf(IngredientsController.prototype, name)).toEqual(['OWNER']);
@@ -188,6 +226,15 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(ProductsController.prototype, 'create')).toBe(true);
     expect(hasJwtGuard(OrdersController.prototype, 'byProduct')).toBe(true);
     expect(hasJwtGuard(OrdersController.prototype, 'updateStatus')).toBe(true);
+    expect(hasJwtGuard(OrdersController.prototype, 'business')).toBe(true);
+    expect(hasJwtGuard(OrdersController.prototype, 'updatePayment')).toBe(true);
+    expect(hasJwtGuard(RecipesController.prototype, 'list')).toBe(true);
+    expect(hasJwtGuard(RecipesController.prototype, 'findOne')).toBe(true);
+    expect(hasJwtGuard(IngredientsController.prototype, 'list')).toBe(true);
+    expect(hasJwtGuard(IngredientsController.prototype, 'listAllowedUnitPairs')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(IngredientsController.prototype, 'findOne')).toBe(true);
   });
 
   it('guards the routes of the buyer with a session', () => {

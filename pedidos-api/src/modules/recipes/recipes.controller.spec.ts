@@ -11,8 +11,10 @@ jest.mock('@nestjs/typeorm', () => ({
 }));
 
 /**
- * The recipes hold the cost of what the business sells, so they belong to
- * the owner. The employees still need to read them to answer the customers.
+ * The recipes hold the cost of what the business sells, so writing them
+ * belongs to the owner. The employees need to read them to put a price to a
+ * product, so the readings belong to the staff of the business. The buyer
+ * stays out of both.
  */
 
 const rolesOf = (method: keyof RecipesController): unknown =>
@@ -25,8 +27,8 @@ describe('RecipesController role policy', () => {
     expect(rolesOf('remove')).toEqual(['OWNER']);
   });
 
-  it('leaves the read routes open to any staff', () => {
-    expect(rolesOf('list')).toBeUndefined();
-    expect(rolesOf('findOne')).toBeUndefined();
+  it('lets the owner and the employees read the recipes', () => {
+    expect(rolesOf('list')).toEqual(['OWNER', 'EMPLOYEE']);
+    expect(rolesOf('findOne')).toEqual(['OWNER', 'EMPLOYEE']);
   });
 });

@@ -13,6 +13,7 @@ import type { User } from '../users/user.entity';
 
 const OWNER_PERMISSIONS = {
   canManageStaff: true,
+  canViewCatalog: true,
   canManageCatalog: true,
   canPublishProducts: true,
   canManageOrders: true,
@@ -23,9 +24,12 @@ describe('permissionsForRole', () => {
     expect(permissionsForRole('OWNER')).toEqual(OWNER_PERMISSIONS);
   });
 
-  it('lets the employee publish products and manage orders, but not the catalog nor the staff', () => {
+  it('lets the employee read the catalog and manage orders and products, but not write the catalog nor the staff', () => {
+    // The employee needs the costs of the catalog to put a price to a
+    // product, but writing the catalog stays in the hands of the owner.
     expect(permissionsForRole('EMPLOYEE')).toEqual({
       canManageStaff: false,
+      canViewCatalog: true,
       canManageCatalog: false,
       canPublishProducts: true,
       canManageOrders: true,
@@ -35,6 +39,7 @@ describe('permissionsForRole', () => {
   it('gives the buyer nothing to manage', () => {
     expect(permissionsForRole('BUYER')).toEqual({
       canManageStaff: false,
+      canViewCatalog: false,
       canManageCatalog: false,
       canPublishProducts: false,
       canManageOrders: false,
@@ -147,6 +152,7 @@ describe('buildAuthContext', () => {
     const context = buildAuthContext(userRow({ role: 'EMPLOYEE' }));
 
     expect(context.permissions.canManageCatalog).toBe(false);
+    expect(context.permissions.canViewCatalog).toBe(true);
     expect(context.permissions.canPublishProducts).toBe(true);
   });
 });

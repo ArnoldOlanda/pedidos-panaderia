@@ -3,6 +3,14 @@ import type { User, UserRole } from '../users/user.entity';
 export interface AuthPermissions {
   /** Invite staff and manage the team of the business. */
   canManageStaff: boolean;
+  /**
+   * Read the catalog of the business with its costs.
+   *
+   * The employee needs the recipes and the ingredients to put a price to a
+   * product, so reading them is part of the work of the staff. Writing them
+   * is not: that is `canManageCatalog`.
+   */
+  canViewCatalog: boolean;
   /** Ingredients and recipes: the base catalog of the business. */
   canManageCatalog: boolean;
   /** Publish products to the public catalog. */
@@ -23,6 +31,7 @@ export function permissionsForRole(role: UserRole): AuthPermissions {
   const isStaff = role === 'OWNER' || role === 'EMPLOYEE';
   return {
     canManageStaff: isOwner,
+    canViewCatalog: isStaff,
     canManageCatalog: isOwner,
     canPublishProducts: isStaff,
     canManageOrders: isStaff,
