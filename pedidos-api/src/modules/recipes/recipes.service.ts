@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +10,7 @@ import { RecipeIngredient } from './recipe-ingredient.entity';
 import { Recipe } from './recipe.entity';
 import { CreateRecipeDto, RecipeIngredientDto } from './dto/create-recipe.dto';
 import { UpdateRecipeDto } from './dto/update-recipe.dto';
+import { ProductsService } from '../products/products.service';
 
 interface CostBreakdown {
   costoInsumos: number;
@@ -26,6 +26,7 @@ export class RecipesService {
     @InjectRepository(Recipe) private readonly repo: Repository<Recipe>,
     @InjectRepository(Ingredient)
     private readonly ingredientsRepo: Repository<Ingredient>,
+    private readonly products: ProductsService,
   ) {}
 
   private calculate(
@@ -140,9 +141,9 @@ export class RecipesService {
     dto: UpdateRecipeDto,
   ): Promise<Recipe> {
     const recipe = await this.findOne(id);
-    if (recipe.createdById !== vendorId) {
-      throw new ForbiddenException('only the creator can edit this recipe');
-    }
+    // The catalog belongs to the business, not to the person who wrote it:
+    // any employee of the business edits any recipe. The guard of the route
+    // is what keeps the buyer out.
     // @IsOptional() also skips validation for null, so a null optional field
     // reaches the service at runtime even though the DTO types say otherwise.
     // Normalize every optional field so null always means "not provided": it
@@ -187,6 +188,9 @@ export class RecipesService {
     recipe.manoObra = mergedManoObra;
     recipe.totalCost = costoProd;
     recipe.suggestedPrice = precioVenta;
+    // The price of the products made with this recipe follows the recipe:
+    // the catalog always shows what the recipe costs today.
+    await this.products.repriceByRecipe(recipe.id, precioVenta);
     if (newLines === undefined) {
       return this.repo.save(recipe);
     }
@@ -202,9 +206,7 @@ export class RecipesService {
 
   async remove(id: string, vendorId: string): Promise<void> {
     const recipe = await this.findOne(id);
-    if (recipe.createdById !== vendorId) {
-      throw new ForbiddenException('only the creator can delete this recipe');
-    }
+    // Same as the update: the recipe belongs to the business.
     await this.repo.delete(id);
   }
 

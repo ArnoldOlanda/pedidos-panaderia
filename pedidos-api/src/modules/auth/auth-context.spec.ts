@@ -13,7 +13,6 @@ import type { User } from '../users/user.entity';
 
 const OWNER_PERMISSIONS = {
   canManageStaff: true,
-  canViewCatalog: true,
   canManageCatalog: true,
   canPublishProducts: true,
   canManageOrders: true,
@@ -24,13 +23,12 @@ describe('permissionsForRole', () => {
     expect(permissionsForRole('OWNER')).toEqual(OWNER_PERMISSIONS);
   });
 
-  it('lets the employee read the catalog and manage orders and products, but not write the catalog nor the staff', () => {
-    // The employee needs the costs of the catalog to put a price to a
-    // product, but writing the catalog stays in the hands of the owner.
+  it('lets the employee write the catalog, manage the orders and publish products, but not the staff', () => {
+    // The catalog belongs to the business: the employee writes the recipes,
+    // the ingredients and the products of the business.
     expect(permissionsForRole('EMPLOYEE')).toEqual({
       canManageStaff: false,
-      canViewCatalog: true,
-      canManageCatalog: false,
+      canManageCatalog: true,
       canPublishProducts: true,
       canManageOrders: true,
     });
@@ -39,11 +37,24 @@ describe('permissionsForRole', () => {
   it('gives the buyer nothing to manage', () => {
     expect(permissionsForRole('BUYER')).toEqual({
       canManageStaff: false,
-      canViewCatalog: false,
       canManageCatalog: false,
       canPublishProducts: false,
       canManageOrders: false,
     });
+  });
+
+  it('does not carry the retired canViewCatalog permission', () => {
+    // The permission was removed: it said the same as canManageCatalog and
+    // the two could drift apart. It must not come back by accident.
+    expect(Object.keys(permissionsForRole('OWNER'))).not.toContain(
+      'canViewCatalog',
+    );
+    expect(Object.keys(permissionsForRole('EMPLOYEE'))).not.toContain(
+      'canViewCatalog',
+    );
+    expect(Object.keys(permissionsForRole('BUYER'))).not.toContain(
+      'canViewCatalog',
+    );
   });
 });
 
@@ -151,8 +162,17 @@ describe('buildAuthContext', () => {
   it('derives the permissions from the role of the row', () => {
     const context = buildAuthContext(userRow({ role: 'EMPLOYEE' }));
 
-    expect(context.permissions.canManageCatalog).toBe(false);
-    expect(context.permissions.canViewCatalog).toBe(true);
+    expect(context.permissions.canManageCatalog).toBe(true);
     expect(context.permissions.canPublishProducts).toBe(true);
+    expect(context.permissions.canManageStaff).toBe(false);
+  });
+
+  it('does not carry the retired canViewCatalog permission', () => {
+    // The context is the contract with the frontend: a permission that is
+    // not part of the contract must not travel to the client.
+    const context = buildAuthContext(userRow());
+
+    expect(Object.keys(context.permissions)).not.toContain('canViewCatalog');
+    expect(JSON.stringify(context)).not.toContain('canViewCatalog');
   });
 });

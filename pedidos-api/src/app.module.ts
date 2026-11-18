@@ -27,7 +27,6 @@ import { PushModule } from './modules/push/push.module';
 import { RecipeIngredient } from './modules/recipes/recipe-ingredient.entity';
 import { Recipe } from './modules/recipes/recipe.entity';
 import { RecipesModule } from './modules/recipes/recipes.module';
-import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { User } from './modules/users/user.entity';
 import { UsersModule } from './modules/users/users.module';
 
@@ -135,7 +134,6 @@ function rateLimitNumber(
     IngredientsModule,
     ProductsModule,
     OrdersModule,
-    SchedulerModule,
     PushModule,
   ],
   controllers: [HealthController],

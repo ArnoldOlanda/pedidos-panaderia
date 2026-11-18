@@ -12,20 +12,18 @@ jest.mock('@nestjs/typeorm', () => ({
 
 /**
  * The ingredients are the base catalog of the business: what it buys and
- * what it costs. That is the owner's call, so the write routes are
- * OWNER-only. The employees need the ingredients to put a price to a
- * product, so the read routes belong to the staff of the business, and the
- * buyer stays out of them.
+ * what it costs. The catalog belongs to the business, so the write routes
+ * belong to the whole staff of it. The buyer stays out of them.
  */
 
 const rolesOf = (method: keyof IngredientsController): unknown =>
   Reflect.getMetadata(ROLES_KEY, IngredientsController.prototype[method]);
 
 describe('IngredientsController role policy', () => {
-  it('lets only the owner write the ingredients', () => {
-    expect(rolesOf('create')).toEqual(['OWNER']);
-    expect(rolesOf('update')).toEqual(['OWNER']);
-    expect(rolesOf('remove')).toEqual(['OWNER']);
+  it('lets the owner and the employees write the ingredients', () => {
+    expect(rolesOf('create')).toEqual(['OWNER', 'EMPLOYEE']);
+    expect(rolesOf('update')).toEqual(['OWNER', 'EMPLOYEE']);
+    expect(rolesOf('remove')).toEqual(['OWNER', 'EMPLOYEE']);
   });
 
   it('lets the owner and the employees read the ingredients', () => {

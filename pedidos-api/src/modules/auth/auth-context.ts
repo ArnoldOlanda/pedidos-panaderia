@@ -4,14 +4,12 @@ export interface AuthPermissions {
   /** Invite staff and manage the team of the business. */
   canManageStaff: boolean;
   /**
-   * Read the catalog of the business with its costs.
+   * The catalog of the business: recipes, ingredients and products.
    *
-   * The employee needs the recipes and the ingredients to put a price to a
-   * product, so reading them is part of the work of the staff. Writing them
-   * is not: that is `canManageCatalog`.
+   * The whole staff writes it: the employees need to put a price to a
+   * product and to bring it back to the menu when it comes back. The owner
+   * keeps what is exclusively his: the team and the invitations.
    */
-  canViewCatalog: boolean;
-  /** Ingredients and recipes: the base catalog of the business. */
   canManageCatalog: boolean;
   /** Publish products to the public catalog. */
   canPublishProducts: boolean;
@@ -31,8 +29,7 @@ export function permissionsForRole(role: UserRole): AuthPermissions {
   const isStaff = role === 'OWNER' || role === 'EMPLOYEE';
   return {
     canManageStaff: isOwner,
-    canViewCatalog: isStaff,
-    canManageCatalog: isOwner,
+    canManageCatalog: isStaff,
     canPublishProducts: isStaff,
     canManageOrders: isStaff,
   };

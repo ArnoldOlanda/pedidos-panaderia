@@ -108,15 +108,19 @@ describe('the rate limit of the credential routes', () => {
 
 describe('the roles of the routes', () => {
   it('lets the owner and the employees manage the products', () => {
-    expect(rolesOf(ProductsController.prototype, 'listTodayAll')).toEqual([
-      'OWNER',
-      'EMPLOYEE',
-    ]);
-    expect(rolesOf(ProductsController.prototype, 'listMineToday')).toEqual([
+    expect(rolesOf(ProductsController.prototype, 'listPanel')).toEqual([
       'OWNER',
       'EMPLOYEE',
     ]);
     expect(rolesOf(ProductsController.prototype, 'create')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(ProductsController.prototype, 'rename')).toEqual([
+      'OWNER',
+      'EMPLOYEE',
+    ]);
+    expect(rolesOf(ProductsController.prototype, 'setVisibility')).toEqual([
       'OWNER',
       'EMPLOYEE',
     ]);
@@ -171,10 +175,18 @@ describe('the roles of the routes', () => {
     ]);
   });
 
-  it('leaves the catalog of the business in the hands of the owner', () => {
+  it('lets the owner and the employees write the catalog of the business', () => {
+    // The catalog belongs to the business: the recipes, the ingredients and
+    // the products are written by the whole staff, not only by the owner.
     for (const name of ['create', 'update', 'remove']) {
-      expect(rolesOf(IngredientsController.prototype, name)).toEqual(['OWNER']);
-      expect(rolesOf(RecipesController.prototype, name)).toEqual(['OWNER']);
+      expect(rolesOf(IngredientsController.prototype, name)).toEqual([
+        'OWNER',
+        'EMPLOYEE',
+      ]);
+      expect(rolesOf(RecipesController.prototype, name)).toEqual([
+        'OWNER',
+        'EMPLOYEE',
+      ]);
     }
   });
 
@@ -185,11 +197,23 @@ describe('the roles of the routes', () => {
   });
 
   it('leaves the public routes without a role requirement', () => {
-    expect(rolesOf(ProductsController.prototype, 'listToday')).toBeUndefined();
+    expect(rolesOf(ProductsController.prototype, 'listCatalog')).toBeUndefined();
     expect(rolesOf(ProductsController.prototype, 'findOne')).toBeUndefined();
     expect(rolesOf(OrdersController.prototype, 'create')).toBeUndefined();
     expect(rolesOf(OrdersController.prototype, 'mine')).toBeUndefined();
     expect(rolesOf(AuthController.prototype, 'register')).toBeUndefined();
+  });
+
+  it('does not answer the routes of the catalog of the day anymore', () => {
+    // The catalog is permanent: the routes of the catalog of the day are
+    // gone, and they must not come back by accident.
+    const products = ProductsController.prototype as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(products.listToday).toBeUndefined();
+    expect(products.listTodayAll).toBeUndefined();
+    expect(products.listMineToday).toBeUndefined();
   });
 });
 
@@ -217,24 +241,29 @@ describe('the session guard of the routes', () => {
   });
 
   it('guards the routes of the staff', () => {
-    expect(hasJwtGuard(ProductsController.prototype, 'listTodayAll')).toBe(
-      true,
-    );
-    expect(hasJwtGuard(ProductsController.prototype, 'listMineToday')).toBe(
-      true,
-    );
+    expect(hasJwtGuard(ProductsController.prototype, 'listPanel')).toBe(true);
     expect(hasJwtGuard(ProductsController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(ProductsController.prototype, 'rename')).toBe(true);
+    expect(hasJwtGuard(ProductsController.prototype, 'setVisibility')).toBe(
+      true,
+    );
     expect(hasJwtGuard(OrdersController.prototype, 'byProduct')).toBe(true);
     expect(hasJwtGuard(OrdersController.prototype, 'updateStatus')).toBe(true);
     expect(hasJwtGuard(OrdersController.prototype, 'business')).toBe(true);
     expect(hasJwtGuard(OrdersController.prototype, 'updatePayment')).toBe(true);
     expect(hasJwtGuard(RecipesController.prototype, 'list')).toBe(true);
     expect(hasJwtGuard(RecipesController.prototype, 'findOne')).toBe(true);
+    expect(hasJwtGuard(RecipesController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(RecipesController.prototype, 'update')).toBe(true);
+    expect(hasJwtGuard(RecipesController.prototype, 'remove')).toBe(true);
     expect(hasJwtGuard(IngredientsController.prototype, 'list')).toBe(true);
     expect(hasJwtGuard(IngredientsController.prototype, 'listAllowedUnitPairs')).toBe(
       true,
     );
     expect(hasJwtGuard(IngredientsController.prototype, 'findOne')).toBe(true);
+    expect(hasJwtGuard(IngredientsController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(IngredientsController.prototype, 'update')).toBe(true);
+    expect(hasJwtGuard(IngredientsController.prototype, 'remove')).toBe(true);
   });
 
   it('guards the routes of the buyer with a session', () => {
@@ -260,7 +289,7 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(AuthController.prototype, 'acceptInvitation')).toBe(
       false,
     );
-    expect(hasJwtGuard(ProductsController.prototype, 'listToday')).toBe(false);
+    expect(hasJwtGuard(ProductsController.prototype, 'listCatalog')).toBe(false);
     expect(hasJwtGuard(ProductsController.prototype, 'findOne')).toBe(false);
     // The registration is public: the buyer signs up on their own.
     expect(hasJwtGuard(AuthController.prototype, 'register')).toBe(false);
