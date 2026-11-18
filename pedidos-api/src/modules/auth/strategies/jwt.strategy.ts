@@ -15,6 +15,14 @@ export interface JwtUser {
   sid: string;
   /** The token version of the user at the moment the token was signed. */
   tv: number;
+  /**
+   * Whether the account confirmed its email.
+   *
+   * It comes from the row, not from the token: the confirmation happens
+   * while the session is alive, and the buyer has to be able to order right
+   * after it.
+   */
+  emailVerified: boolean;
 }
 
 interface RawJwtPayload {
@@ -94,6 +102,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       businessId: user.businessId,
       sid: session.id,
       tv: user.tokenVersion,
+      emailVerified: Boolean(user.emailVerifiedAt),
     };
   }
 

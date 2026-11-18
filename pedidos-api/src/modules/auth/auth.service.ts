@@ -16,6 +16,7 @@ import { randomUUID } from 'crypto';
 import type { Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
 import { MAILER, Mailer } from '../mail/mailer';
+import { Business } from '../businesses/business.entity';
 import { User, type UserRole } from '../users/user.entity';
 import { AuthAuditService, type AuthAuditEvent } from './auth-audit.service';
 import {
@@ -28,7 +29,9 @@ import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerificationService } from './email-verification.service';
 import { Invitation } from './invitation.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
 import { PasswordService } from './password.service';
@@ -87,6 +90,8 @@ export const AUTH_EVENTS = {
   TWO_FACTOR_VERIFIED: 'two_factor.verified',
   TWO_FACTOR_FAILED: 'two_factor.failed',
   TWO_FACTOR_CHALLENGE: 'two_factor.challenge',
+  ACCOUNT_REGISTERED: 'account.registered',
+  EMAIL_VERIFIED: 'email.verified',
 } as const;
 
 /**
@@ -143,6 +148,25 @@ export const GENERIC_FORGOT_PASSWORD_MESSAGE =
  */
 export const INVALID_RESET_TOKEN_MESSAGE =
   'El enlace de restablecimiento no es válido o ya venció';
+
+/**
+ * The answer of the resend of the verification email.
+ *
+ * It is always the same one: it does not say whether the address was
+ * confirmed already, because that is not something a stranger has to find
+ * out.
+ */
+export const RESEND_VERIFICATION_MESSAGE =
+  'Si tu correo necesita confirmación, te enviaremos un enlace para verificarlo.';
+
+/**
+ * The business the buyers belong to.
+ *
+ * There is a single business today (the one the seed creates), and the
+ * column of the user is not nullable: a buyer is attached to it like any
+ * other account.
+ */
+const DEFAULT_BUSINESS_SLUG = 'default';
 
 /**
  * A digest that no password matches. It is verified against when the
@@ -221,14 +245,127 @@ export class AuthService {
     private readonly invitations: Repository<Invitation>,
     @InjectRepository(TwoFactorChallenge)
     private readonly challenges: Repository<TwoFactorChallenge>,
+    @InjectRepository(Business)
+    private readonly businesses: Repository<Business>,
     private readonly sessions: SessionService,
     private readonly passwords: PasswordService,
     private readonly twoFactor: TwoFactorService,
     private readonly audit: AuthAuditService,
+    private readonly verification: VerificationService,
     @Inject(MAILER) private readonly mailer: Mailer,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
   ) {}
+
+  /**
+   * Creates the account of a buyer and opens its session.
+   *
+   * The buyer signs up on their own: the staff of the business still joins by
+   * invitation, but the customers are the ones the app is for. The account is
+   * a `BUYER` of the default business, it is active, and it is not verified
+   * yet: the mail of the verification is sent right away, and until it is
+   * answered the buyer can browse the catalog but not order.
+   */
+  async register(
+    dto: RegisterDto,
+    meta: RequestMeta = {},
+  ): Promise<{ user: PublicUser; token: string }> {
+    const email = normalizeEmail(dto.email);
+
+    const existing = await this.findUserByEmail(email);
+    if (existing) {
+      throw new ConflictException('Ese correo ya está registrado');
+    }
+
+    const business = await this.businesses.findOne({
+      where: { slug: DEFAULT_BUSINESS_SLUG },
+    });
+    if (!business) {
+      // The business comes from the migration and from the seed: without it
+      // there is no tenant to attach the account to.
+      throw new ServiceUnavailableException(
+        'El negocio por defecto no está disponible',
+      );
+    }
+
+    const passwordHash = await this.passwords.hash(dto.password);
+
+    const user = this.users.create({
+      name: dto.name,
+      email,
+      passwordHash,
+      role: 'BUYER',
+      businessId: business.id,
+      tokenVersion: 1,
+      isActive: true,
+      emailVerifiedAt: null,
+      phone: dto.phone ?? null,
+      address: dto.address ?? null,
+    });
+
+    let saved: User;
+    try {
+      saved = await this.users.save(user);
+    } catch (err) {
+      // The unique index is on `lower(email)`: a row that arrived between
+      // the check and the insert ends as a violation of the index. That is
+      // a conflict the client understands, not a server error.
+      if (isUniqueViolation(err)) {
+        throw new ConflictException('Ese correo ya está registrado');
+      }
+      throw err;
+    }
+
+    const { token, sessionId } = await this.startSession(saved, meta);
+
+    // The mail of the verification is best effort: the account exists either
+    // way, and the buyer can ask for a new link if the mail did not arrive.
+    try {
+      await this.verification.sendVerificationEmail(saved);
+    } catch (err) {
+      this.logger.error(
+        `Could not deliver the verification message: ${(err as Error).message}`,
+      );
+    }
+
+    await this.recordAudit({
+      userId: saved.id,
+      email,
+      event: AUTH_EVENTS.ACCOUNT_REGISTERED,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { sessionId },
+    });
+
+    return { user: publicUserFields(saved), token };
+  }
+
+  /**
+   * Confirms the email of the account of the session.
+   *
+   * The session is required: the link travels by mail, so anybody could have
+   * it, and only the owner of the account can confirm it.
+   */
+  async verifyEmail(userId: string, token: string): Promise<void> {
+    await this.verification.verify(userId, token);
+
+    await this.recordAudit({
+      userId,
+      event: AUTH_EVENTS.EMAIL_VERIFIED,
+    });
+  }
+
+  /**
+   * Sends a new link of verification for the account of the session.
+   *
+   * The answer is always the same: it does not say whether the address was
+   * confirmed already.
+   */
+  async resendVerification(userId: string): Promise<{ message: string }> {
+    await this.verification.resend(userId);
+
+    return { message: RESEND_VERIFICATION_MESSAGE };
+  }
 
   /**
    * Exchanges an email and a password for a session.
@@ -627,6 +764,9 @@ export class AuthService {
         isActive: true,
         twoFactorSecret: true,
         twoFactorEnabled: true,
+        // The confirmation of the email travels to the client: it is what
+        // tells the frontend whether the notice has to be shown.
+        emailVerifiedAt: true,
         ...(options.withPassword ? { passwordHash: true } : {}),
       },
     });
@@ -826,6 +966,7 @@ export class AuthService {
         isActive: true,
         twoFactorSecret: true,
         twoFactorEnabled: true,
+        emailVerifiedAt: true,
       },
     });
     if (!user) {

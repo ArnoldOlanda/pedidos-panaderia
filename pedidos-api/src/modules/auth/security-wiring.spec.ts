@@ -78,6 +78,17 @@ describe('the rate limit of the credential routes', () => {
     expect(hasAuthRateLimit(AuthController.prototype, 'setupTwoFactor')).toBe(
       true,
     );
+    // The registration takes a password and opens a session: it is a
+    // credential route.
+    expect(hasAuthRateLimit(AuthController.prototype, 'register')).toBe(true);
+    // The verification consumes a token that travels by mail.
+    expect(hasAuthRateLimit(AuthController.prototype, 'verifyEmail')).toBe(
+      true,
+    );
+    // The resend asks for a mail to be sent, again and again.
+    expect(
+      hasAuthRateLimit(AuthController.prototype, 'resendVerification'),
+    ).toBe(true);
   });
 
   it('leaves the routes that do not take a credential alone', () => {
@@ -139,7 +150,8 @@ describe('the roles of the routes', () => {
     expect(rolesOf(ProductsController.prototype, 'listToday')).toBeUndefined();
     expect(rolesOf(ProductsController.prototype, 'findOne')).toBeUndefined();
     expect(rolesOf(OrdersController.prototype, 'create')).toBeUndefined();
-    expect(rolesOf(OrdersController.prototype, 'byDni')).toBeUndefined();
+    expect(rolesOf(OrdersController.prototype, 'mine')).toBeUndefined();
+    expect(rolesOf(AuthController.prototype, 'register')).toBeUndefined();
   });
 });
 
@@ -178,6 +190,22 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(OrdersController.prototype, 'updateStatus')).toBe(true);
   });
 
+  it('guards the routes of the buyer with a session', () => {
+    // The buyer orders with their account, and only their own orders are
+    // visible to them.
+    expect(hasJwtGuard(OrdersController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(OrdersController.prototype, 'mine')).toBe(true);
+  });
+
+  it('guards the routes of the verification with a session', () => {
+    // Verifying requires the session of the buyer: the link alone cannot
+    // verify the account of somebody else.
+    expect(hasJwtGuard(AuthController.prototype, 'verifyEmail')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'resendVerification')).toBe(
+      true,
+    );
+  });
+
   it('leaves the public routes open', () => {
     expect(hasJwtGuard(AuthController.prototype, 'login')).toBe(false);
     expect(hasJwtGuard(AuthController.prototype, 'forgotPassword')).toBe(false);
@@ -187,8 +215,8 @@ describe('the session guard of the routes', () => {
     );
     expect(hasJwtGuard(ProductsController.prototype, 'listToday')).toBe(false);
     expect(hasJwtGuard(ProductsController.prototype, 'findOne')).toBe(false);
-    expect(hasJwtGuard(OrdersController.prototype, 'create')).toBe(false);
-    expect(hasJwtGuard(OrdersController.prototype, 'byDni')).toBe(false);
+    // The registration is public: the buyer signs up on their own.
+    expect(hasJwtGuard(AuthController.prototype, 'register')).toBe(false);
   });
 
   it('leaves the verification of the code open, as the login is', () => {

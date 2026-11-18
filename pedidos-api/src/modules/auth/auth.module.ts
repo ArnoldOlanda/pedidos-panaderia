@@ -4,11 +4,14 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MailModule } from '../mail/mail.module';
+import { Business } from '../businesses/business.entity';
 import { User } from '../users/user.entity';
 import { AuthAuditService } from './auth-audit.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthEvent } from './auth-event.entity';
+import { EmailVerification } from './email-verification.entity';
+import { VerificationService } from './email-verification.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Invitation } from './invitation.entity';
@@ -29,6 +32,8 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       Invitation,
       AuthEvent,
       TwoFactorChallenge,
+      EmailVerification,
+      Business,
     ]),
     MailModule,
     PassportModule,
@@ -50,6 +55,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     PasswordService,
     SessionService,
     TwoFactorService,
+    VerificationService,
     JwtStrategy,
     RolesGuard,
     JwtAuthGuard,

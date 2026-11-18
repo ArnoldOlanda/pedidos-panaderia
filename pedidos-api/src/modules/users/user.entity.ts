@@ -26,6 +26,15 @@ export class User {
   @Column({ type: 'varchar', length: 254, nullable: true })
   email!: string | null;
 
+  // The contact of the buyer. They are the defaults of the order form: the
+  // order itself carries its own snapshot of what the buyer typed that day
+  // (D8), so a change here never rewrites the history.
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  phone!: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  address!: string | null;
+
   // `select: false` keeps the hash out of every default `find()` result, so
   // an endpoint that hands a User straight to the client (`/auth/me`, the
   // login response) cannot leak it. Reading it requires an explicit
@@ -52,6 +61,12 @@ export class User {
 
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
+
+  // When the account confirmed its email. It is null while the account is
+  // not verified: the account exists and can browse the catalog, but it
+  // cannot order until the mail of the verification is answered.
+  @Column({ type: 'timestamptz', nullable: true })
+  emailVerifiedAt!: Date | null;
 
   // The TOTP secret of the second factor, **encrypted** with AES-256-GCM.
   // It cannot be hashed the way the password is: verifying a code needs the

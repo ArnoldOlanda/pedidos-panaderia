@@ -7,7 +7,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -18,7 +17,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
-import { ByDniQueryDto } from './dto/by-dni.query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { Order } from './order.entity';
 
@@ -30,15 +28,35 @@ interface AuthedRequest extends Request {
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
+  /**
+   * The order of the buyer of the session.
+   *
+   * It needs a session: an order belongs to an account, and the account is
+   * what proves it is yours.
+   */
   @Post()
   @HttpCode(201)
-  async create(@Body() dto: CreateOrderDto): Promise<Order> {
-    return this.orders.create(dto);
+  @UseGuards(JwtAuthGuard)
+  async create(
+    @Body() dto: CreateOrderDto,
+    @Req() req: AuthedRequest,
+  ): Promise<Order> {
+    return this.orders.create(dto, {
+      id: req.user.id,
+      emailVerified: req.user.emailVerified,
+    });
   }
 
-  @Get()
-  async byDni(@Query() query: ByDniQueryDto): Promise<Order[]> {
-    return this.orders.listByDni(query.dni);
+  /**
+   * The orders of the buyer of the session, newest first.
+   *
+   * There is no public lookup of orders anymore: nobody sees the orders of
+   * somebody else, with a session or without one.
+   */
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  async mine(@Req() req: AuthedRequest): Promise<Order[]> {
+    return this.orders.listMine(req.user.id);
   }
 
   @Get('by-product/:productId')

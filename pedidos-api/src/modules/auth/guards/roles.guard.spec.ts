@@ -38,6 +38,7 @@ class HeaderAuthGuard implements CanActivate {
         businessId: 'business-1',
         sid: 'session-1',
         tv: 1,
+        emailVerified: true,
       };
     }
     return true;

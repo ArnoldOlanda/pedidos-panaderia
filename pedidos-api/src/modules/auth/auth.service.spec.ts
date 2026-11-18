@@ -228,6 +228,18 @@ function makeService(options: {
     matchStep: jest.fn(options.matchStep ?? jest.fn().mockReturnValue(12345)),
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
+  const businesses = {
+    findOne: jest.fn().mockResolvedValue({
+      id: 'business-1',
+      name: 'Mi negocio',
+      slug: 'default',
+    }),
+  };
+  const verification = {
+    sendVerificationEmail: jest.fn().mockResolvedValue(undefined),
+    verify: jest.fn().mockResolvedValue(undefined),
+    resend: jest.fn().mockResolvedValue(undefined),
+  };
   const jwt = { signAsync: jest.fn().mockResolvedValue('jwt-token') };
   const config = {
     get: jest.fn((key: string) => {
@@ -241,10 +253,12 @@ function makeService(options: {
     resetTokens as never,
     invitations as never,
     challenges as never,
+    businesses as never,
     sessions as never,
     passwords as never,
     twoFactor as never,
     audit as never,
+    verification as never,
     mailer as never,
     jwt as never,
     config as never,
@@ -256,10 +270,12 @@ function makeService(options: {
     resetTokens,
     invitations,
     challenges,
+    businesses,
     sessions,
     passwords,
     twoFactor,
     audit,
+    verification,
     mailer,
     jwt,
   };
@@ -374,6 +390,9 @@ describe('AuthService.login', () => {
       email: 'ana@example.com',
       role: 'EMPLOYEE',
       businessId: 'business-1',
+      emailVerified: false,
+      phone: null,
+      address: null,
     });
     // The row carries more columns; none of them travels to the client.
     expect(result.user).not.toHaveProperty('passwordHash');
@@ -381,6 +400,28 @@ describe('AuthService.login', () => {
     expect(result.user).not.toHaveProperty('pushSub');
     expect(result.user).not.toHaveProperty('tokenVersion');
     expect(result.user).not.toHaveProperty('isActive');
+  });
+
+  it('says whether the email of the account was confirmed', async () => {
+    // The frontend shows the notice of "confirm your email" with this flag,
+    // and it is the account itself that answers it: the login does not have
+    // to ask for it.
+    const verified = makeService({
+      user: user({ emailVerifiedAt: new Date('2026-01-02') }),
+    });
+    const unverified = makeService({ user: user({ emailVerifiedAt: null }) });
+
+    const confirmed = await verified.service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+    const notConfirmed = await unverified.service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(confirmed.user.emailVerified).toBe(true);
+    expect(notConfirmed.user.emailVerified).toBe(false);
   });
 
   it('lets the login through when the audit trail cannot be written', async () => {
@@ -805,6 +846,9 @@ describe('AuthService.getMe', () => {
       email: 'ana@example.com',
       role: 'OWNER',
       businessId: 'business-1',
+      emailVerified: false,
+      phone: null,
+      address: null,
     });
     expect(context.business).toEqual({
       id: 'business-1',

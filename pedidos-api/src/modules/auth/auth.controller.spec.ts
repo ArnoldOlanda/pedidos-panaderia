@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthController } from './auth.controller';
+import { RESEND_VERIFICATION_MESSAGE } from './auth.service';
 import type { JwtUser } from './strategies/jwt.strategy';
 
 // @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The service
@@ -20,6 +22,7 @@ const USER: JwtUser = {
   businessId: 'business-1',
   sid: 'session-1',
   tv: 1,
+  emailVerified: true,
 };
 
 const request = { user: USER } as never;
@@ -55,6 +58,14 @@ function makeController(overrides: Record<string, unknown> = {}) {
       user: { id: 'user-1' },
       token: 'jwt-token',
     }),
+    register: jest.fn().mockResolvedValue({
+      user: { id: 'user-1' },
+      token: 'jwt-token',
+    }),
+    verifyEmail: jest.fn().mockResolvedValue(undefined),
+    resendVerification: jest
+      .fn()
+      .mockResolvedValue({ message: RESEND_VERIFICATION_MESSAGE }),
     ...overrides,
   };
   const config = { get: jest.fn().mockReturnValue(undefined) };
@@ -134,6 +145,84 @@ describe('AuthController.me', () => {
       UnauthorizedException,
     );
     expect(auth.clearCookie).toHaveBeenCalledWith(res);
+  });
+});
+
+describe('AuthController.register', () => {
+  it('opens the session of the new buyer and answers with the account', async () => {
+    const { controller, auth } = makeController({
+      register: jest.fn().mockResolvedValue({
+        user: { id: 'user-1', emailVerified: false },
+        token: 'jwt-token',
+      }),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    const result = await controller.register(
+      {
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: 'a-very-long-password',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      } as never,
+      { headers: {} } as never,
+      res as never,
+    );
+
+    expect(res.cookie).toHaveBeenCalled();
+    expect(result).toEqual({ user: { id: 'user-1', emailVerified: false } });
+  });
+
+  it('does not open a session when the registration is refused', async () => {
+    const { controller } = makeController({
+      register: jest
+        .fn()
+        .mockRejectedValue(new ConflictException('Ese correo ya está registrado')),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    await expect(
+      controller.register(
+        {
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: 'a-very-long-password',
+          phone: '999888777',
+          address: 'Av. Siempre Viva 742',
+        } as never,
+        { headers: {} } as never,
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(res.cookie).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthController.verifyEmail', () => {
+  it('consumes the token of the account of the session', async () => {
+    const { controller, auth } = makeController({
+      verifyEmail: jest.fn().mockResolvedValue(undefined),
+    });
+
+    await controller.verifyEmail(request, { token: 'the-token' } as never);
+
+    expect(auth.verifyEmail).toHaveBeenCalledWith('user-1', 'the-token');
+  });
+});
+
+describe('AuthController.resendVerification', () => {
+  it('asks for a new link and answers with the same message', async () => {
+    const { controller, auth } = makeController({
+      resendVerification: jest
+        .fn()
+        .mockResolvedValue({ message: RESEND_VERIFICATION_MESSAGE }),
+    });
+
+    const result = await controller.resendVerification(request);
+
+    expect(auth.resendVerification).toHaveBeenCalledWith('user-1');
+    expect(result).toEqual({ message: RESEND_VERIFICATION_MESSAGE });
   });
 });
 

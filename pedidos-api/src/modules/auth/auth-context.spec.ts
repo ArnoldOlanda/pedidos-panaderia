@@ -60,6 +60,7 @@ const userRow = (over: Partial<User> = {}): User =>
     role: 'OWNER' as const,
     tokenVersion: 1,
     isActive: true,
+    emailVerifiedAt: new Date('2026-01-01'),
     lastLoginAt: null,
     pushSub: null,
     createdAt: new Date('2026-01-01'),
@@ -78,6 +79,9 @@ describe('publicUserFields', () => {
       email: 'ana@example.com',
       role: 'OWNER',
       businessId: 'business-1',
+      emailVerified: true,
+      phone: null,
+      address: null,
     });
     expect(fields).not.toHaveProperty('passwordHash');
     expect(fields).not.toHaveProperty('dni');
@@ -97,6 +101,9 @@ describe('buildAuthContext', () => {
       email: 'ana@example.com',
       role: 'OWNER',
       businessId: 'business-1',
+      emailVerified: true,
+      phone: null,
+      address: null,
     });
     expect(context.business).toEqual(business);
     expect(context.permissions).toEqual(OWNER_PERMISSIONS);
@@ -121,6 +128,19 @@ describe('buildAuthContext', () => {
     expect(context.business.id).toBe('business-1');
     expect(context.business.name).toBe('');
     expect(context.business.slug).toBe('');
+  });
+
+  it('tells the client whether the email of the account was confirmed', () => {
+    // The frontend shows the notice of "confirm your email" with this flag,
+    // and the API refuses the order of an unverified account.
+    expect(
+      buildAuthContext(userRow({ emailVerifiedAt: null })).user.emailVerified,
+    ).toBe(false);
+    expect(
+      buildAuthContext(
+        userRow({ emailVerifiedAt: new Date('2026-01-01') }),
+      ).user.emailVerified,
+    ).toBe(true);
   });
 
   it('derives the permissions from the role of the row', () => {

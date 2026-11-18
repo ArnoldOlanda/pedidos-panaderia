@@ -10,6 +10,7 @@ import { postgresSslOption } from './config/database-url';
 import { validateEnv } from './config/validate-env';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuthEvent } from './modules/auth/auth-event.entity';
+import { EmailVerification } from './modules/auth/email-verification.entity';
 import { Invitation } from './modules/auth/invitation.entity';
 import { TwoFactorChallenge } from './modules/auth/two-factor-challenge.entity';
 import { PasswordResetToken } from './modules/auth/password-reset-token.entity';
@@ -94,6 +95,7 @@ function rateLimitNumber(
           Invitation,
           AuthEvent,
           TwoFactorChallenge,
+          EmailVerification,
         ],
         synchronize: false,
         migrations: ['dist/database/migrations/*.js'],

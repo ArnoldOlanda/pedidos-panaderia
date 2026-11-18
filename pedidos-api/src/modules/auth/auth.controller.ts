@@ -25,7 +25,9 @@ import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import {
   DisableTwoFactorDto,
   EnableTwoFactorDto,
@@ -76,6 +78,63 @@ export class AuthController {
       return SEVEN_DAYS_MS;
     }
     return seconds * 1000;
+  }
+
+  /**
+   * The registration of a buyer.
+   *
+   * It is public: the buyer signs up on their own, and the session is opened
+   * right away, so the app behaves as with any other signed-in person. The
+   * email still has to be confirmed before ordering.
+   */
+  @Post('register')
+  @HttpCode(201)
+  @AuthRateLimit()
+  async register(
+    @Body() dto: RegisterDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ user: unknown }> {
+    const { user, token } = await this.auth.register(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+
+    this.setAuthCookie(res, token);
+    return { user };
+  }
+
+  /**
+   * Confirms the email of the account.
+   *
+   * The session is required on purpose: the link travels by mail, so
+   * anybody could have it, and only the owner of the account can confirm it.
+   */
+  @Post('verify-email')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  @AuthRateLimit()
+  async verifyEmail(
+    @Req() req: AuthedRequest,
+    @Body() dto: VerifyEmailDto,
+  ): Promise<void> {
+    await this.auth.verifyEmail(req.user.id, dto.token);
+  }
+
+  /**
+   * Sends the verification mail again.
+   *
+   * The answer is always the same: it does not say whether the address was
+   * confirmed already.
+   */
+  @Post('resend-verification')
+  @HttpCode(202)
+  @UseGuards(JwtAuthGuard)
+  @AuthRateLimit()
+  async resendVerification(
+    @Req() req: AuthedRequest,
+  ): Promise<{ message: string }> {
+    return this.auth.resendVerification(req.user.id);
   }
 
   @Post('login')

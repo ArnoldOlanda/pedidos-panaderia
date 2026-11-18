@@ -43,6 +43,21 @@ export interface PublicUserFields {
   email: string | null;
   role: UserRole;
   businessId: string;
+  /**
+   * Whether the account confirmed its email.
+   *
+   * The frontend shows the notice of "confirm your email" with it, and the
+   * API refuses the order of an account that did not confirm it.
+   */
+  emailVerified: boolean;
+  /**
+   * The contact of the buyer: the defaults of the order form.
+   *
+   * The order carries its own snapshot of what the buyer typed that day, so
+   * a change here never rewrites the history.
+   */
+  phone: string | null;
+  address: string | null;
 }
 
 /**
@@ -58,6 +73,9 @@ export function publicUserFields(user: User): PublicUserFields {
     email: user.email,
     role: user.role,
     businessId: user.businessId,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    phone: user.phone ?? null,
+    address: user.address ?? null,
   };
 }
 

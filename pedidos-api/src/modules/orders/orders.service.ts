@@ -12,6 +12,19 @@ import { Product } from '../products/product.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { WebpushService } from '../push/webpush.service';
 
+/**
+ * The buyer of the session.
+ *
+ * The account comes from the guard, not from the body: the buyer cannot ask
+ * for an order in the name of somebody else.
+ */
+export interface BuyerIdentity {
+  /** The id of the account of the session. */
+  id: string;
+  /** Whether the account confirmed its email. */
+  emailVerified: boolean;
+}
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -21,33 +34,52 @@ export class OrdersService {
     private readonly webpush: WebpushService,
   ) {}
 
-  async create(dto: CreateOrderDto): Promise<Order> {
+  /**
+   * Places the order of the buyer of the session.
+   *
+   * The snapshot of the buyer is what the request carried, not the profile of
+   * the account: the order is a record of what was asked for that day.
+   */
+  async create(dto: CreateOrderDto, buyer: BuyerIdentity): Promise<Order> {
+    // A confirmed email is what keeps the accounts of rubbish out: the
+    // buyer can browse the catalog without it, but ordering needs it.
+    if (!buyer.emailVerified) {
+      throw new ForbiddenException('Confirma tu correo para poder pedir');
+    }
+
     const product = await this.products.findOne({ where: { id: dto.productId } });
     if (!product) {
-      throw new NotFoundException(`product ${dto.productId} not found`);
+      throw new NotFoundException('El producto no existe');
     }
     if (product.closed) {
-      throw new BadRequestException('product is closed');
+      throw new BadRequestException('Este producto ya está cerrado');
     }
     if (product.closesAt.getTime() <= Date.now()) {
-      throw new BadRequestException('product window has closed');
+      throw new BadRequestException('El pedido de este producto ya cerró');
     }
     const order = this.orders.create({
       productId: dto.productId,
-      buyerDni: dto.buyerDni,
-      buyerName: dto.buyerName,
-      buyerApellidos: dto.buyerApellidos,
-      buyerCarrera: dto.buyerCarrera,
-      buyerDeviceId: dto.buyerDeviceId,
+      buyerId: buyer.id,
+      buyerName: dto.name,
+      buyerPhone: dto.phone,
+      buyerAddress: dto.address,
+      buyerNote: dto.note ?? null,
+      buyerDeviceId: dto.buyerDeviceId ?? null,
       quantity: dto.quantity,
       status: 'PENDIENTE',
     });
     return this.orders.save(order);
   }
 
-  async listByDni(dni: string): Promise<Order[]> {
+  /**
+   * The orders of the buyer of the session, newest first.
+   *
+   * The filter is the account of the request: nobody sees the orders of
+   * somebody else.
+   */
+  async listMine(buyerId: string): Promise<Order[]> {
     return this.orders.find({
-      where: { buyerDni: dni },
+      where: { buyerId },
       order: { createdAt: 'DESC' },
       relations: { product: true },
     });
@@ -104,7 +136,7 @@ export class OrdersService {
     order.status = requested;
     const saved = await this.orders.save(order);
 
-    if (saved.status === 'LISTO') {
+    if (saved.status === 'LISTO' && saved.buyerDeviceId) {
       try {
         await this.webpush.sendToDevice(
           saved.buyerDeviceId,
