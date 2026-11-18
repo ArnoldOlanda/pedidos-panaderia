@@ -113,6 +113,16 @@ Hoy la gestión de pedidos cuelga del producto: `GET /orders/by-product/:product
 - **D7 — `GET /orders/by-product/:productId` se conserva**: la vista por producto sigue sirviendo (es la que usa el frontend para el detalle), pero su autorización pasa a ser por negocio, para que cualquier empleado del negocio pueda verla.
 - **D8 — El tablero nuevo no reemplaza al selector de producto en la UI**: el frontend pasa a listar todos los pedidos del negocio con filtros (estado, pago, canal, fecha), que es lo que pide S7.
 
+### L9 — 2026-11-18 — S8 cambió después del cierre (anotación, no reescritura)
+
+El usuario corrigió la política de escritura del catálogo base el 2026-11-18: *"la recete puede ser editada por cualquier empleado o dueno con acceso"* y, ante la pregunta del alcance, *"Todo el catálogo base y los productos"*.
+
+**Lo que queda como está**: S8 sigue siendo cierto en su mitad de lectura — el empleado **ve** los costos del catálogo base (lecturas en `@Roles('OWNER','EMPLOYEE')`, el `BUYER` fuera) y el dueño conserva la gestión del equipo y las invitaciones.
+
+**Lo que S8 dejó de decir**: que "las escrituras siguen siendo solo del dueño". A partir de la feature `catalogo-permanente` (`odd/tasks/catalogo-permanente.md`, commit de la tarea T6), las escrituras de recetas, insumos y productos las puede hacer cualquier empleado o dueño. Consecuencias: `canManageCatalog` pasa a ser de todo el personal, `canViewCatalog` se elimina del contrato de `/auth/me` (redundante), las escrituras de recetas e insumos pasan a `@Roles('OWNER','EMPLOYEE')` y `RecipesService.update/remove` dejan de exigir que quien edita sea el creador de la receta.
+
+Esta anotación **no reescribe** S8: deja registro de qué cambió, cuándo y por qué.
+
 ### L5 — 2026-11-18 — la entrega, task por task
 
 **Cómo se hizo**: el backend (T2-T5) lo escribió el parent y sus specs un subagente; el frontend (T6-web, T7, T8) lo escribió un subagente. El parent revisó los diffs.
