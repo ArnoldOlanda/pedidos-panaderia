@@ -39,9 +39,9 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 - [x] **T2** — Esquema y migración: `users.twoFactorSecret` (cifrado, nullable), `users.twoFactorEnabled`, tabla `two_factor_challenges` (hash del token, `expiresAt`, `usedAt`) — Spec: S1, S7 — route: inline — commit: `14edb22`
 - [x] **T3** — Servicio de segundo factor: generar el secreto, cifrarlo y descifrarlo (AES-256-GCM), construir el URI `otpauth://`, verificar el código (TOTP, ±1 paso) y verificar el secreto cifrado contra el código — Spec: S1, S7 — route: inline — commit: `34fa08e`
 - [x] **T4** — Endpoints: `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/verify`, el paso de challenge del login, rate limit del verify, reset de contraseña que desactiva el 2FA, auditoría de los eventos — Spec: S1-S3 — route: inline — commit: `f706981`
-- [ ] **T5** — Frontend: paso del código en el login, pantalla de cuenta para activar/desactivar (con QR y secreto manual), copy en español neutral — Spec: S2, S5 — route: subagente — commit: `feat(web): two factor challenge and account screen`
-- [ ] **T6** — Cierre: suite verde, typecheck, build, runbook (qué variable hay que setear y qué pasa si falta), y cierre de la entrega 2 — Spec: S1-S7 — route: inline — commit: `chore(api): two factor runbook and delivery close`
-- [ ] **T7** — Correcciones de la verificación independiente de seguridad: anti-replay del código TOTP, contraseña para activar el 2FA, mensaje uniforme cuando el descifrado falla, límite estricto en `enable`, rastro en la auditoría de un challenge inválido, filtro de metadata y filtro del timing de la ventana — Spec: S1, S3, S7 — route: subagente — commit: `fix(api): close the two factor findings of the security review`
+- [x] **T5** — Frontend: paso del código en el login, pantalla de cuenta para activar/desactivar (con QR y secreto manual), copy en español neutral — Spec: S2, S5 — route: subagente — commit: `49eddef`
+- [x] **T6** — Cierre: suite verde, typecheck, build, runbook (qué variable hay que setear y qué pasa si falta), y cierre de la entrega 2 — Spec: S1-S7 — route: inline — commit: `chore(odd): close the two factor delivery`
+- [x] **T7** — Correcciones de la verificación independiente de seguridad: anti-replay del código TOTP, contraseña para activar el 2FA, mensaje uniforme cuando el descifrado falla, límite estricto en `enable`, rastro en la auditoría de un challenge inválido, filtro de metadata y filtro del timing de la ventana — Spec: S1, S3, S7 — route: subagente — commit: `cb528e0`
 
 ## Log
 
@@ -129,3 +129,35 @@ El trabajo de T7 ya está en el working tree (sin commit: la entrega sigue pendi
 - **L9**: el `@Index('IDX_two_factor_challenges_userId')` de `userId` queda declarado en la entidad.
 
 **Verificación**: 36 suites / 401 tests en verde y typecheck limpio (`npx tsc --noEmit`).
+
+### L7 — 2026-11-18 — T5 y T7 cerradas, y un bug que las specs no veían
+
+**T5 (frontend)**: login en dos pasos, pantalla de cuenta con QR y secreto manual, rutas tipadas y `/auth/2fa/verify` en `ENDPOINTS_WITHOUT_SESSION` (sin eso, un 401 por código equivocado vaciaba la sesión y dejaba la pantalla en blanco). El mismo interceptor pasaba por `POST /auth/2fa/disable`: una contraseña mal escrita cerraba la sesión del usuario. Los dos endpoints quedaron fuera de esa regla.
+
+**T7 (backend)**: los hallazgos de la verificación independiente, cerrados con RED primero (7 suites en rojo antes de implementar). 37 suites / 403 tests en verde, typecheck y build limpios.
+
+**El bug que las specs con repos mockeados no podían ver**: `TwoFactorChallenge` estaba registrada en el data source de la CLI (`data-source.ts`, la que corre las migraciones) pero **no** en el de Nest (`app.module.ts`, la que corre la aplicación). La inyección del repositorio funcionaba y el fallo aparecía en runtime, en el primer login con segundo factor: un 500 con `No metadata for "TwoFactorChallenge" was found`. Se encontró con una prueba end-to-end contra la base real, no con la suite.
+
+La corrección es una línea en `app.module.ts` más una spec de guarda, `src/app.module.spec.ts`, que lee las entidades del repositorio y verifica que ninguna falte en ninguna de las dos listas de entidades. Es la clase de bug que ningún test con repos mockeados detecta.
+
+**Prueba end-to-end contra la base real** (el repo no tiene suite contra una base; esta corrida es la evidencia):
+
+| Paso | Resultado |
+|---|---|
+| login sin segundo factor | `200` con el usuario |
+| `GET /auth/2fa` | `{ enabled: false }` |
+| `POST /auth/2fa/setup` | devuelve el secreto (32 caracteres base32) y el URI `otpauth://` |
+| `enable` con contraseña incorrecta | `401`, el flag sigue apagado |
+| `enable` con código y contraseña correctos | `200`, `{ enabled: true }` |
+| login con el segundo factor activo | `{ mfaRequired: true, challengeToken }`, **sin cookie** |
+| `verify` con código incorrecto | `401` |
+| `verify` con el código correcto | `200` y cookie de sesión |
+| replay del mismo challenge | `401` |
+| replay del mismo código con un challenge nuevo | `401` (el anti-replay funciona) |
+| `disable` con contraseña incorrecta | `401` "La contraseña no es correcta" |
+| `disable` con la contraseña correcta | `200`, `{ enabled: false }` |
+| login de nuevo | `200` con el usuario, ya sin código |
+
+Las dos migraciones (`1700000010000-TwoFactorAuth` y `1700000011000-TwoFactorAntiReplay`) se aplicaron sin errores en la base de desarrollo.
+
+**Estado al cerrar la entrega 2**: 37 suites / 403 tests verdes, typecheck y build limpios en backend y frontend, working tree limpio. La entrega **no** está mergeada, pusheada ni desplegada (S3, decisión del usuario). La entrega 1 sigue en la misma rama, sin mergear.
