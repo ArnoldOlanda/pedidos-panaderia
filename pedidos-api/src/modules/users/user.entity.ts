@@ -67,6 +67,16 @@ export class User {
   @Column({ type: 'boolean', default: false })
   twoFactorEnabled!: boolean;
 
+  // The last step of the TOTP that was accepted for this user.
+  //
+  // A code of the authenticator app is valid for thirty seconds, and the
+  // window of tolerance covers one step on each side: without remembering
+  // the step, the same code could be used twice inside that window. The
+  // step is claimed with a conditional update, so the same step is never
+  // accepted twice, not even in parallel.
+  @Column({ type: 'integer', nullable: true })
+  twoFactorLastStep!: number | null;
+
   @Column({ type: 'timestamp', nullable: true })
   lastLoginAt!: Date | null;
 

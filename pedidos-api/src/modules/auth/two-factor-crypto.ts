@@ -119,40 +119,52 @@ export function generateTotpCode(
 }
 
 /**
- * Whether a code matches the secret.
+ * The step of the TOTP that a code belongs to.
+ *
+ * The step is the counter of the RFC 4226 that the code was computed with:
+ * the number of periods of thirty seconds since the epoch. It is what
+ * makes a code single-use: the server remembers the last step it accepted
+ * and refuses to accept the same one again.
  *
  * The comparison is constant time, and the window covers the neighbouring
  * steps: the clock of a phone drifts, and a person typing the code at the
  * boundary of a step would otherwise be told that the code is wrong.
  *
+ * The three steps of the window are always calculated and compared, with
+ * no early return: the time of the answer must not tell which step
+ * matched. When more than one step produces the same code (it is
+ * practically impossible, but it does happen), the oldest one wins, so a
+ * phone whose clock is ahead does not have to wait for the next code.
+ *
  * The secret is expected in base32 and the code in digits; anything else is
  * a wrong code, never an error.
  */
-export function verifyTotpCode(
+export function matchTotpStep(
   secret: string,
   code: string,
   options: { window?: number; timestamp?: number } = {},
-): boolean {
+): number | null {
   const window = options.window ?? 1;
   const timestamp = options.timestamp ?? Date.now();
 
   const normalized = String(code ?? '').replace(/[\s-]/g, '');
   if (!/^\d{6}$/.test(normalized)) {
-    return false;
+    return null;
   }
 
   let key: Buffer;
   try {
     key = base32Decode(secret);
   } catch {
-    return false;
+    return null;
   }
   if (key.length === 0) {
-    return false;
+    return null;
   }
 
   const step = Math.floor(timestamp / 1000 / STEP_SECONDS);
   const expected = Buffer.from(normalized, 'utf8');
+  let matched: number | null = null;
 
   for (let offset = -window; offset <= window; offset += 1) {
     const counter = step + offset;
@@ -173,13 +185,29 @@ export function verifyTotpCode(
 
     if (
       candidate.length === expected.length &&
-      timingSafeEqual(candidate, expected)
+      timingSafeEqual(candidate, expected) &&
+      (matched === null || counter < matched)
     ) {
-      return true;
+      matched = counter;
     }
   }
 
-  return false;
+  return matched;
+}
+
+/**
+ * Whether a code matches the secret.
+ *
+ * It is the wrapper of `matchTotpStep`: the step is what the service
+ * needs to make the code single-use, and the boolean is what the callers
+ * that only ask "is it right?" need.
+ */
+export function verifyTotpCode(
+  secret: string,
+  code: string,
+  options: { window?: number; timestamp?: number } = {},
+): boolean {
+  return matchTotpStep(secret, code, options) !== null;
 }
 
 /**

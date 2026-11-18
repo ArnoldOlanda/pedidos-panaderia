@@ -28,6 +28,13 @@ const FORBIDDEN_METADATA_KEYS = new Set([
   'hash',
   'credential',
   'authorization',
+  // The vocabulary of the second factor: the code of the app, the token
+  // of the challenge and the secret are all credentials.
+  'code',
+  'challengetoken',
+  'twofactorsecret',
+  'otpauth',
+  'totpsecret',
 ]);
 
 const REDACTED = '[redacted]';

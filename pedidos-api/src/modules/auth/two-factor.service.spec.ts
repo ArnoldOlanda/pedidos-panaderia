@@ -100,4 +100,26 @@ describe('the two factor service', () => {
     expect(service.verifyCode(clear, code)).toBe(true);
     expect(service.verifyCode(clear, '000000')).toBe(false);
   });
+
+  it('says which step of the TOTP a code belongs to', () => {
+    // The step is what makes the code single-use: the server remembers the
+    // last accepted step and refuses to accept the same one again.
+    const service = new TwoFactorService(
+      config({ TWO_FACTOR_ENCRYPTION_KEY: KEY }),
+    );
+    const secret = service.generateSecret();
+    const now = Date.now();
+    const code = generateTotpCode(secret, now);
+
+    expect(service.matchStep(secret, code)).toBe(Math.floor(now / 1000 / 30));
+  });
+
+  it('has no step for a code that does not match', () => {
+    const service = new TwoFactorService(
+      config({ TWO_FACTOR_ENCRYPTION_KEY: KEY }),
+    );
+    const secret = service.generateSecret();
+
+    expect(service.matchStep(secret, '000000')).toBeNull();
+  });
 });

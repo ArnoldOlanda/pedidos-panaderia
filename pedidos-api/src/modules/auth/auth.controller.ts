@@ -113,21 +113,29 @@ export class AuthController {
   @Post('2fa/setup')
   @HttpCode(200)
   @UseGuards(JwtAuthGuard)
+  @AuthRateLimit()
   async setupTwoFactor(
     @Req() req: AuthedRequest,
   ): Promise<{ secret: string; otpauthUri: string }> {
-    return this.auth.setupTwoFactor(req.user.id);
+    return this.auth.setupTwoFactor(req.user.id, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
   }
 
-  /** Confirms the enrollment: the code of the app has to match. */
+  /**
+   * Confirms the enrollment: the code of the app has to match, and the
+   * password of the account has to be the right one.
+   */
   @Post('2fa/enable')
   @HttpCode(200)
   @UseGuards(JwtAuthGuard)
+  @AuthRateLimit()
   async enableTwoFactor(
     @Req() req: AuthedRequest,
     @Body() dto: EnableTwoFactorDto,
   ): Promise<{ enabled: boolean }> {
-    return this.auth.enableTwoFactor(req.user.id, dto.code);
+    return this.auth.enableTwoFactor(req.user.id, dto.code, dto.password);
   }
 
   /** Turns the second factor off. The password is required. */

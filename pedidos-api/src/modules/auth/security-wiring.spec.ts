@@ -69,6 +69,15 @@ describe('the rate limit of the credential routes', () => {
     expect(hasAuthRateLimit(AuthController.prototype, 'verifyTwoFactor')).toBe(
       true,
     );
+    // The enrollment is a credential route too: it hands out a secret and
+    // it activates a secret, and both have to be protected against a
+    // stolen session.
+    expect(hasAuthRateLimit(AuthController.prototype, 'enableTwoFactor')).toBe(
+      true,
+    );
+    expect(hasAuthRateLimit(AuthController.prototype, 'setupTwoFactor')).toBe(
+      true,
+    );
   });
 
   it('leaves the routes that do not take a credential alone', () => {

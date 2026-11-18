@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -58,31 +59,65 @@ interface Repo {
  * by a case-insensitive comparison, and an equality on the column misses it.
  */
 function usersRepo(result: unknown, storedEmail?: string): Repo {
-  const state = { where: '' };
-  const queryBuilder: {
-    addSelect: jest.Mock;
-    where: jest.Mock;
-    andWhere: jest.Mock;
-    getOne: jest.Mock;
-  } = {
-    addSelect: jest.fn().mockReturnThis(),
-    where: jest.fn((clause: string) => {
-      state.where = clause;
-      return queryBuilder;
-    }),
-    andWhere: jest.fn().mockReturnThis(),
-    getOne: jest.fn(async () => {
-      if (storedEmail && !/lower\(/i.test(state.where)) return null;
-      return result;
-    }),
+  const state = { where: '', lastStep: null as number | null };
+
+  /**
+   * The query builder of the claim of the step of the TOTP.
+   *
+   * It mimics the conditional update of the database: the claim only wins
+   * when the step is newer than the last one that was accepted, so the
+   * same code cannot be used twice.
+   */
+  const makeQueryBuilder = () => {
+    let isUpdate = false;
+    const builder: {
+      addSelect: jest.Mock;
+      where: jest.Mock;
+      andWhere: jest.Mock;
+      getOne: jest.Mock;
+      update: jest.Mock;
+      set: jest.Mock;
+      execute: jest.Mock;
+    } = {
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn((clause: string) => {
+        if (!isUpdate) state.where = clause;
+        return builder;
+      }),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn(async () => {
+        if (storedEmail && !/lower\(/i.test(state.where)) return null;
+        return result;
+      }),
+      update: jest.fn(() => {
+        isUpdate = true;
+        return builder;
+      }),
+      set: jest.fn().mockReturnThis(),
+      execute: jest.fn(async () => {
+        const calls = builder.set.mock.calls;
+        const values = calls[calls.length - 1][0] as {
+          twoFactorLastStep?: number;
+        };
+        const step = values.twoFactorLastStep;
+        if (typeof step !== 'number') return { affected: 0 };
+        if (state.lastStep === null || state.lastStep < step) {
+          state.lastStep = step;
+          return { affected: 1 };
+        }
+        return { affected: 0 };
+      }),
+    };
+    return builder;
   };
+
   return {
     create: jest.fn((data: unknown) => data),
     save: jest.fn(async (row: unknown) => row),
     findOne: jest.fn().mockResolvedValue(result),
     find: jest.fn().mockResolvedValue([]),
-    update: jest.fn().mockResolvedValue({}),
-    createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    createQueryBuilder: jest.fn(() => makeQueryBuilder()),
   };
 }
 
@@ -91,8 +126,10 @@ function makeService(options: {
   resetToken?: unknown;
   invitation?: unknown;
   challenge?: unknown;
+  challenges?: Array<Record<string, unknown>>;
   verify?: jest.Mock;
   verifyCode?: jest.Mock;
+  matchStep?: jest.Mock;
   storedEmail?: string;
 } = {}) {
   const users = usersRepo(options.user ?? null, options.storedEmail);
@@ -128,17 +165,28 @@ function makeService(options: {
     }),
     createQueryBuilder: jest.fn(),
   };
-  const challengeRow = options.challenge as Record<string, unknown> | null;
+  const challengeRows: Array<Record<string, unknown>> = [
+    ...(options.challenges ?? []),
+    ...(options.challenge
+      ? [options.challenge as Record<string, unknown>]
+      : []),
+  ];
   const challenges: Repo = {
     create: jest.fn((data: unknown) => data),
     save: jest.fn(async (row: unknown) => row),
-    findOne: jest.fn().mockResolvedValue(options.challenge ?? null),
+    // The pending challenge is the first one that was not used yet: two
+    // logins can be alive at the same time.
+    findOne: jest.fn(
+      async () => challengeRows.find((row) => !row.usedAt) ?? null,
+    ),
     find: jest.fn().mockResolvedValue([]),
     // Mimics the database: a challenge that was already used cannot be
     // consumed again, so the conditional update affects nothing.
-    update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
-      if (challengeRow && challengeRow.usedAt === null && 'usedAt' in patch) {
-        challengeRow.usedAt = patch.usedAt;
+    update: jest.fn(async (criteria: unknown, patch: Record<string, unknown>) => {
+      const id = (criteria as { id?: string }).id;
+      const row = challengeRows.find((r) => r.id === id && r.usedAt === null);
+      if (row && 'usedAt' in patch) {
+        row.usedAt = patch.usedAt;
         return { affected: 1 };
       }
       return { affected: 0 };
@@ -175,6 +223,9 @@ function makeService(options: {
         `otpauth://totp/${params.accountName}?secret=${params.secret}`,
     ),
     verifyCode: jest.fn(options.verifyCode ?? jest.fn().mockReturnValue(true)),
+    // The step of the TOTP that the code belongs to. It is what makes a
+    // code single-use: the server remembers the last accepted step.
+    matchStep: jest.fn(options.matchStep ?? jest.fn().mockReturnValue(12345)),
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const jwt = { signAsync: jest.fn().mockResolvedValue('jwt-token') };
@@ -1202,18 +1253,56 @@ describe('the setup of the second factor', () => {
       expect.objectContaining({ event: 'two_factor.setup', userId: 'user-1' }),
     );
   });
+
+  it('writes the setup in the audit trail with the ip and the user agent', async () => {
+    // The rest of the events of the trail carry them: the setup is not
+    // different just because it hands out a secret.
+    const { service, audit } = makeService({ user: user() });
+
+    await service.setupTwoFactor('user-1', META);
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'two_factor.setup',
+        ip: META.ip,
+        userAgent: META.userAgent,
+      }),
+    );
+  });
 });
 
 describe('the activation of the second factor', () => {
-  it('activates it when the code matches', async () => {
-    const { service, users } = makeService({
+  it('activates it when the code matches and the password is right', async () => {
+    const { service, users, passwords } = makeService({
       user: user({ twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' }),
     });
 
-    const result = await service.enableTwoFactor('user-1', '123456');
+    const result = await service.enableTwoFactor('user-1', '123456', 'x');
 
     expect(result.enabled).toBe(true);
+    expect(passwords.verify).toHaveBeenCalledWith('stored-hash', 'x');
     expect(updateWith(users, 'twoFactorEnabled').twoFactorEnabled).toBe(true);
+  });
+
+  it('refuses without the right password and does not activate it', async () => {
+    // A stolen session must not be able to attach a secret of its own to
+    // the account: the password is what proves that the person is there.
+    const { service, users, passwords } = makeService({
+      user: user({ twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' }),
+      verify: jest.fn().mockResolvedValue(false),
+    });
+
+    const err = await captureError(
+      service.enableTwoFactor('user-1', '123456', 'wrong'),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).getResponse()).toEqual(
+      expect.objectContaining({ message: 'La contraseña no es correcta' }),
+    );
+    expect(passwords.verify).toHaveBeenCalledWith('stored-hash', 'wrong');
+    // Nothing changed: the second factor is still off.
+    expect(users.update).not.toHaveBeenCalled();
   });
 
   it('refuses a wrong code and leaves the account without the second factor', async () => {
@@ -1222,7 +1311,9 @@ describe('the activation of the second factor', () => {
       verifyCode: jest.fn().mockReturnValue(false),
     });
 
-    const err = await captureError(service.enableTwoFactor('user-1', '000000'));
+    const err = await captureError(
+      service.enableTwoFactor('user-1', '000000', 'x'),
+    );
 
     expect(err).toBeInstanceOf(UnauthorizedException);
     expect(users.update).not.toHaveBeenCalled();
@@ -1234,9 +1325,24 @@ describe('the activation of the second factor', () => {
   it('refuses to activate it when there is no setup', async () => {
     const { service } = makeService({ user: user() });
 
-    const err = await captureError(service.enableTwoFactor('user-1', '123456'));
+    const err = await captureError(
+      service.enableTwoFactor('user-1', '123456', 'x'),
+    );
 
     expect(err).toBeInstanceOf(BadRequestException);
+  });
+
+  it('does not claim the step of the code, so the next login works', async () => {
+    // The enrollment is not a login: if the step were claimed here, the
+    // login that follows with the same code would be refused and the
+    // person would have to wait thirty seconds for a new code.
+    const { service, users } = makeService({
+      user: user({ twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' }),
+    });
+
+    await service.enableTwoFactor('user-1', '123456', 'x');
+
+    expect(users.createQueryBuilder).not.toHaveBeenCalled();
   });
 });
 
@@ -1338,7 +1444,7 @@ describe('the verification of the code', () => {
         twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
       }),
       challenge: challenge(),
-      verifyCode: jest.fn().mockReturnValue(false),
+      matchStep: jest.fn().mockReturnValue(null),
     });
 
     const err = await captureError(
@@ -1398,6 +1504,151 @@ describe('the verification of the code', () => {
     );
 
     expect(err).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('leaves a trace when the challenge is unknown', async () => {
+    // An unknown, expired or already used challenge is the sign of
+    // somebody who is guessing the codes: it has to be in the trail.
+    const { service, audit } = makeService({
+      user: user({ twoFactorEnabled: true }),
+      challenge: null,
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'unknown', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.failed', userId: null }),
+    );
+  });
+
+  it('answers the same 401 when the secret cannot be decrypted', async () => {
+    // A rotated key or a corrupted row is not a server error: it is the
+    // same answer as a wrong code, so nothing leaks about the state of
+    // the account.
+    const { service, twoFactor } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+    });
+    twoFactor.decryptSecret.mockImplementation(() => {
+      throw new Error('the key does not open the secret');
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).getResponse()).toEqual(
+      expect.objectContaining({ message: 'El código no es válido' }),
+    );
+  });
+
+  it('keeps the answer of a server without the key of the environment', async () => {
+    // The missing key is a configuration problem, not a refused code: it
+    // has to say so, or the person would think the code is wrong.
+    const { service, twoFactor } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+    });
+    twoFactor.decryptSecret.mockImplementation(() => {
+      throw new ServiceUnavailableException(
+        'La verificación en dos pasos no está configurada en este servidor',
+      );
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+  });
+});
+
+describe('the anti-replay of the code', () => {
+  const challenge = (over: Record<string, unknown> = {}) => ({
+    id: 'challenge-1',
+    userId: 'user-1',
+    tokenHash: 'hash',
+    createdAt: new Date('2026-01-01'),
+    expiresAt: new Date(Date.now() + 60000),
+    usedAt: null,
+    ip: null,
+    userAgent: null,
+    ...over,
+  });
+
+  const withTwoFactor = () =>
+    user({
+      twoFactorEnabled: true,
+      twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+    });
+
+  it('refuses the same code twice', async () => {
+    // The code of the app is valid for thirty seconds: without remembering
+    // the step that was accepted, the same code would open two sessions.
+    const { service, sessions, audit } = makeService({
+      user: withTwoFactor(),
+      challenges: [challenge(), challenge({ id: 'challenge-2' })],
+    });
+
+    const first = await service.verifyTwoFactor(
+      { challengeToken: 'token', code: '123456' },
+      META,
+    );
+    expect(first.token).toBe('jwt-token');
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.failed' }),
+    );
+  });
+
+  it('claims the step with a conditional update', async () => {
+    // The claim only wins when the step is newer than the last accepted
+    // one: that is what makes the code single-use, even in parallel.
+    const { service, users } = makeService({
+      user: withTwoFactor(),
+      challenge: challenge(),
+    });
+
+    await service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META);
+
+    const builder = users.createQueryBuilder.mock.results[0].value;
+    expect(builder.update).toHaveBeenCalled();
+    expect(builder.set).toHaveBeenCalledWith({ twoFactorLastStep: 12345 });
+    expect(builder.where).toHaveBeenCalledWith('id = :id', { id: 'user-1' });
+    expect(builder.andWhere).toHaveBeenCalledWith(
+      '(twoFactorLastStep IS NULL OR twoFactorLastStep < :step)',
+      { step: 12345 },
+    );
+  });
+
+  it('does not claim the step when the code does not match', async () => {
+    const { service, users } = makeService({
+      user: withTwoFactor(),
+      challenge: challenge(),
+      matchStep: jest.fn().mockReturnValue(null),
+    });
+
+    await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '000000' }, META),
+    );
+
+    expect(users.createQueryBuilder).not.toHaveBeenCalled();
   });
 });
 

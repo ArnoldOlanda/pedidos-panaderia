@@ -79,6 +79,32 @@ describe('AuthAuditService', () => {
     expect(String(error.mock.calls[0][0])).toContain('login.success');
   });
 
+  it('never writes the code, the challenge or the secret of the second factor', async () => {
+    const repo = makeRepo();
+    const service = new AuthAuditService(repo as never);
+
+    await service.record({
+      event: 'two_factor.failed',
+      metadata: {
+        code: '123456',
+        challengeToken: 'challenge-token',
+        twoFactorSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        otpauth: 'otpauth://totp/x',
+        totpSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      },
+    });
+
+    const written = repo.create.mock.calls[0][0] as {
+      metadata: Record<string, unknown>;
+    };
+    const serialized = JSON.stringify(written.metadata);
+
+    expect(serialized).not.toContain('123456');
+    expect(serialized).not.toContain('challenge-token');
+    expect(serialized).not.toContain('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
+    expect(serialized).not.toContain('otpauth://totp/x');
+  });
+
   it('never writes a password, a hash or a token, whatever the caller passes', async () => {
     const repo = makeRepo();
     const service = new AuthAuditService(repo as never);

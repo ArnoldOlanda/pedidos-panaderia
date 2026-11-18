@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
@@ -23,6 +24,10 @@ export class TwoFactorChallenge {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  // The challenges of a user are looked up by this column: the index that
+  // the migration creates has to be declared here too, or the next
+  // generated migration would drop it.
+  @Index('IDX_two_factor_challenges_userId')
   @Column({ type: 'uuid' })
   userId!: string;
 

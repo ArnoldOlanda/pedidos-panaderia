@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -324,6 +325,7 @@ export class AuthService {
    */
   async setupTwoFactor(
     userId: string,
+    meta: RequestMeta = {},
   ): Promise<{ secret: string; otpauthUri: string }> {
     const user = await this.findUserWithTwoFactor(userId);
     if (!user) {
@@ -350,6 +352,8 @@ export class AuthService {
       userId: user.id,
       email: user.email,
       event: AUTH_EVENTS.TWO_FACTOR_SETUP,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
     });
 
     return {
@@ -365,12 +369,19 @@ export class AuthService {
   /**
    * Activates the second factor: the person proves that the code of the
    * app matches the secret that was just generated.
+   *
+   * The password is required, the same way it is required to turn the
+   * second factor off: a stolen session must not be able to attach a
+   * secret of its own to the account.
    */
   async enableTwoFactor(
     userId: string,
     code: string,
+    password: string,
   ): Promise<{ enabled: true }> {
-    const user = await this.findUserWithTwoFactor(userId);
+    const user = await this.findUserWithTwoFactor(userId, {
+      withPassword: true,
+    });
     if (!user) {
       throw new NotFoundException(`User ${userId} not found`);
     }
@@ -380,7 +391,29 @@ export class AuthService {
       );
     }
 
-    const secret = this.twoFactor.decryptSecret(user.twoFactorSecret);
+    const matches = user.passwordHash
+      ? await this.passwords.verify(user.passwordHash, password)
+      : false;
+    if (!matches) {
+      await this.recordAudit({
+        userId: user.id,
+        email: user.email,
+        event: AUTH_EVENTS.TWO_FACTOR_FAILED,
+        metadata: { action: 'enable', reason: 'password' },
+      });
+      throw new UnauthorizedException('La contraseña no es correcta');
+    }
+
+    const secret = this.decryptTwoFactorSecret(user);
+    if (secret === null) {
+      await this.recordAudit({
+        userId: user.id,
+        email: user.email,
+        event: AUTH_EVENTS.TWO_FACTOR_FAILED,
+        metadata: { action: 'enable' },
+      });
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
     if (!this.twoFactor.verifyCode(secret, code)) {
       await this.recordAudit({
         userId: user.id,
@@ -391,6 +424,9 @@ export class AuthService {
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
     }
 
+    // The step of the code is not claimed here: the enrollment is not a
+    // login. If it were, the login that follows with the same code would
+    // be refused and the person would have to wait for the next code.
     await this.users.update({ id: user.id }, { twoFactorEnabled: true });
 
     await this.recordAudit({
@@ -461,6 +497,10 @@ export class AuthService {
    * The challenge is consumed with a conditional update: only the request
    * that finds the row still unused wins, so the same code cannot open two
    * sessions.
+   *
+   * The step of the TOTP is claimed too, with a conditional update of its
+   * own: a code of the app is valid for thirty seconds, and without the
+   * claim the same code could be used twice inside that window.
    */
   async verifyTwoFactor(
     dto: { challengeToken: string; code: string },
@@ -475,6 +515,9 @@ export class AuthService {
       challenge.usedAt ||
       challenge.expiresAt.getTime() <= Date.now()
     ) {
+      // An unknown, expired or already used challenge is the sign of
+      // somebody who is guessing the codes: it has to be in the trail.
+      await this.recordTwoFactorFailure(null, meta, 'challenge');
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
     }
 
@@ -485,17 +528,29 @@ export class AuthService {
       !user.twoFactorEnabled ||
       !user.twoFactorSecret
     ) {
+      await this.recordTwoFactorFailure(challenge.userId, meta, 'verify');
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
     }
 
-    const secret = this.twoFactor.decryptSecret(user.twoFactorSecret);
-    if (!this.twoFactor.verifyCode(secret, dto.code)) {
-      await this.recordAudit({
-        userId: user.id,
-        email: user.email,
-        event: AUTH_EVENTS.TWO_FACTOR_FAILED,
-        metadata: { action: 'verify' },
-      });
+    const secret = this.decryptTwoFactorSecret(user);
+    if (secret === null) {
+      await this.recordTwoFactorFailure(user.id, meta, 'verify', user.email);
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+    // The step of the TOTP that the code belongs to: it is what makes the
+    // code single-use.
+    const step = this.twoFactor.matchStep(secret, dto.code);
+    if (step === null) {
+      await this.recordTwoFactorFailure(user.id, meta, 'verify', user.email);
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    // The step is claimed with a conditional update: only the request that
+    // finds a newer step wins, so the same code is never accepted twice,
+    // not even in parallel.
+    const claimed = await this.claimTwoFactorStep(user.id, step);
+    if (!claimed) {
+      await this.recordTwoFactorFailure(user.id, meta, 'replay', user.email);
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
     }
 
@@ -504,6 +559,7 @@ export class AuthService {
       { usedAt: new Date() },
     );
     if (consumed.affected !== 1) {
+      await this.recordTwoFactorFailure(user.id, meta, 'challenge', user.email);
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
     }
     challenge.usedAt = new Date();
@@ -577,7 +633,74 @@ export class AuthService {
     return user ?? null;
   }
 
-  /** Ends the session the request belongs to. */
+  /**
+   * The secret of the user in clear, or null when it cannot be opened.
+   *
+   * A rotated key or a corrupted row is not a server error: it is the same
+   * answer as a wrong code, so nothing leaks about the state of the
+   * account. The missing key of the environment is a different thing: that
+   * one is a configuration problem and keeps its own answer.
+   */
+  private decryptTwoFactorSecret(user: User): string | null {
+    try {
+      return this.twoFactor.decryptSecret(user.twoFactorSecret as string);
+    } catch (err) {
+      if (err instanceof ServiceUnavailableException) {
+        throw err;
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Claims the step of the TOTP that was accepted for a user.
+   *
+   * The update is conditional: it only wins when the step is newer than
+   * the last one that was accepted, so the same code cannot be used twice,
+   * not even in parallel.
+   */
+  private async claimTwoFactorStep(
+    userId: string,
+    step: number,
+  ): Promise<boolean> {
+    const claimed = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set({ twoFactorLastStep: step })
+      .where('id = :id', { id: userId })
+      .andWhere('(twoFactorLastStep IS NULL OR twoFactorLastStep < :step)', {
+        step,
+      })
+      .execute();
+
+    return claimed.affected === 1;
+  }
+
+  /**
+   * Writes the failure of a second factor in the audit trail.
+   *
+   * The user is unknown when the challenge itself was unknown: the trail
+   * says that a second factor failed, and not who it was for.
+   */
+  private async recordTwoFactorFailure(
+    userId: string | null,
+    meta: RequestMeta,
+    action: string,
+    email?: string | null,
+  ): Promise<void> {
+    await this.recordAudit({
+      userId: userId ?? null,
+      email: email ?? null,
+      event: AUTH_EVENTS.TWO_FACTOR_FAILED,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { action },
+    });
+  }
+
+  /**
+   * Ends the session the request belongs to.
+   */
   async logout(sessionId: string, userId?: string): Promise<void> {
     await this.sessions.revoke(sessionId);
     await this.recordAudit({

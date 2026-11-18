@@ -291,8 +291,15 @@ If the key is lost, the same thing happens.
 | `POST /auth/2fa/verify` | no | Body `{ challengeToken, code }`. Opens the session and consumes the challenge. It carries the strict rate limit of the credential routes. |
 | `GET /auth/2fa` | yes | `{ enabled }`: whether the second factor of the account is active. |
 | `POST /auth/2fa/setup` | yes | Generates a secret and returns it, once, with the `otpauth://` URI. It does not activate anything yet. |
-| `POST /auth/2fa/enable` | yes | Body `{ code }`. Activates the second factor once the code matches. |
+| `POST /auth/2fa/enable` | yes | Body `{ code, password }`. Activates the second factor once the code matches. The password is required: a stolen session must not be able to attach a secret of its own. |
 | `POST /auth/2fa/disable` | yes | Body `{ password }`. Turns it off. The password is required, so a stolen session is not enough. |
+
+**A code of the app is single-use.** The server remembers the last step of
+the TOTP that it accepted for the account (`users.twoFactorLastStep`) and
+claims it with a conditional update, so a code that was intercepted cannot
+be used twice inside its thirty seconds of validity, not even in parallel.
+A person whose phone clock runs ahead may have to wait for the next code
+after correcting it.
 
 **A challenge lives five minutes and is used once.** Only its hash is
 stored, and it is consumed with a conditional update, so the same code
@@ -309,4 +316,5 @@ password was accepted and the second factor is still pending, which is what
 makes a brute force against the password of a protected account visible.
 
 The schema of the second factor lives in the migration
-`1700000010000-TwoFactorAuth.ts`.
+`1700000010000-TwoFactorAuth.ts`, and the column that makes a code
+single-use lives in `1700000011000-TwoFactorAntiReplay.ts`.

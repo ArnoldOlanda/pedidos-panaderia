@@ -24,6 +24,14 @@ const USER: JwtUser = {
 
 const request = { user: USER } as never;
 
+/** The same request, with the address and the agent of the browser. */
+const withIp = (req: unknown): never =>
+  ({
+    ...(req as { user: JwtUser }),
+    ip: '127.0.0.1',
+    headers: { 'user-agent': 'jest-agent' },
+  }) as never;
+
 function makeController(overrides: Record<string, unknown> = {}) {
   const auth = {
     getMe: jest.fn().mockResolvedValue({ user: { id: 'user-1' } }),
@@ -184,20 +192,26 @@ describe('AuthController.twoFactor', () => {
         .mockResolvedValue({ secret: 'ABC', otpauthUri: 'otpauth://totp/x' }),
     });
 
-    const result = await controller.setupTwoFactor(request);
+    const result = await controller.setupTwoFactor(withIp(request));
 
-    expect(auth.setupTwoFactor).toHaveBeenCalledWith('user-1');
+    expect(auth.setupTwoFactor).toHaveBeenCalledWith('user-1', {
+      ip: '127.0.0.1',
+      userAgent: 'jest-agent',
+    });
     expect(result).toEqual({ secret: 'ABC', otpauthUri: 'otpauth://totp/x' });
   });
 
-  it('activates the second factor with the code', async () => {
+  it('activates the second factor with the code and the password', async () => {
     const { controller, auth } = makeController({
       enableTwoFactor: jest.fn().mockResolvedValue({ enabled: true }),
     });
 
-    await controller.enableTwoFactor(request, { code: '123456' } as never);
+    await controller.enableTwoFactor(request, {
+      code: '123456',
+      password: 'x',
+    } as never);
 
-    expect(auth.enableTwoFactor).toHaveBeenCalledWith('user-1', '123456');
+    expect(auth.enableTwoFactor).toHaveBeenCalledWith('user-1', '123456', 'x');
   });
 
   it('deactivates the second factor with the password', async () => {

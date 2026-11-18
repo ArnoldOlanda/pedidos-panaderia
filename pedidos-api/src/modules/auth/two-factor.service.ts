@@ -4,6 +4,7 @@ import {
   decryptSecret,
   encryptSecret,
   generateTotpSecret,
+  matchTotpStep,
   verifyTotpCode,
 } from './two-factor-crypto';
 
@@ -83,6 +84,17 @@ export class TwoFactorService {
    */
   verifyCode(secret: string, code: string): boolean {
     return verifyTotpCode(secret, code, { window: CODE_WINDOW });
+  }
+
+  /**
+   * The step of the TOTP that a code belongs to, or null when the code
+   * does not match.
+   *
+   * The step is what makes the code single-use: the login remembers the
+   * last step it accepted for the user and refuses to accept it again.
+   */
+  matchStep(secret: string, code: string): number | null {
+    return matchTotpStep(secret, code, { window: CODE_WINDOW });
   }
 
   /**

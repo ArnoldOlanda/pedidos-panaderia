@@ -11,6 +11,7 @@ import { validateEnv } from './config/validate-env';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuthEvent } from './modules/auth/auth-event.entity';
 import { Invitation } from './modules/auth/invitation.entity';
+import { TwoFactorChallenge } from './modules/auth/two-factor-challenge.entity';
 import { PasswordResetToken } from './modules/auth/password-reset-token.entity';
 import { Session } from './modules/auth/session.entity';
 import { Business } from './modules/businesses/business.entity';
@@ -92,6 +93,7 @@ function rateLimitNumber(
           PasswordResetToken,
           Invitation,
           AuthEvent,
+          TwoFactorChallenge,
         ],
         synchronize: false,
         migrations: ['dist/database/migrations/*.js'],
