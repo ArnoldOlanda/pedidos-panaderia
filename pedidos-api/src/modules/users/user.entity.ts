@@ -53,6 +53,20 @@ export class User {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
+  // The TOTP secret of the second factor, **encrypted** with AES-256-GCM.
+  // It cannot be hashed the way the password is: verifying a code needs the
+  // secret in clear. It is `select: false` for the same reason the password
+  // hash is: it never travels in a default query, and it is never part of
+  // the answer of an endpoint.
+  @Column({ type: 'varchar', length: 512, nullable: true, select: false })
+  twoFactorSecret!: string | null;
+
+  // Whether the login has to ask for the code of the authenticator app. A
+  // user can have a pending secret (a setup that was never confirmed) and
+  // still have this flag off.
+  @Column({ type: 'boolean', default: false })
+  twoFactorEnabled!: boolean;
+
   @Column({ type: 'timestamp', nullable: true })
   lastLoginAt!: Date | null;
 

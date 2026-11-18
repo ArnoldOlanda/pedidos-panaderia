@@ -11,6 +11,7 @@ import { AuthEvent } from '../modules/auth/auth-event.entity';
 import { Invitation } from '../modules/auth/invitation.entity';
 import { PasswordResetToken } from '../modules/auth/password-reset-token.entity';
 import { Session } from '../modules/auth/session.entity';
+import { TwoFactorChallenge } from '../modules/auth/two-factor-challenge.entity';
 import { Business } from '../modules/businesses/business.entity';
 import { Ingredient } from '../modules/ingredients/ingredient.entity';
 import { Order } from '../modules/orders/order.entity';
@@ -48,6 +49,7 @@ export default new DataSource({
     PasswordResetToken,
     Invitation,
     AuthEvent,
+    TwoFactorChallenge,
   ],
   // Anchored to this module rather than to the process cwd, so the same
   // patterns resolve under ts-node (src/database/migrations/*.ts) and under the
