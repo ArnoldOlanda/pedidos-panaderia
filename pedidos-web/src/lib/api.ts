@@ -16,13 +16,26 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 /**
  * The endpoints that answer 401 without meaning "your session is gone":
- * they are the ones a visitor uses before having a session at all.
+ * either the visitor uses them before having a session at all, or the 401
+ * answers something else (a wrong code, a wrong password).
  */
 const ENDPOINTS_WITHOUT_SESSION = [
   '/auth/login',
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/invitations/accept',
+  // The code of the authenticator app can simply be wrong: a 401 here means
+  // "the code did not match", not "your session is gone". Without this the
+  // login screen would be wiped on every mistyped digit.
+  '/auth/2fa/verify',
+  // Activating the second factor asks for the password: a 401 here means
+  // "that password did not match", so the person has to be able to read the
+  // message and try again instead of being thrown back to the login screen.
+  '/auth/2fa/enable',
+  // Turning the second factor off asks for the password: same as above, a
+  // 401 here means "that password did not match", not "your session is
+  // gone". Without this, a typo in the password would log the person out.
+  '/auth/2fa/disable',
 ];
 
 /**

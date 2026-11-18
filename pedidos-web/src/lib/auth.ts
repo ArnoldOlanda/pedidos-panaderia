@@ -35,13 +35,92 @@ export interface Invitation {
 }
 
 /**
+ * What the login endpoint answers.
+ *
+ * The session is open, or the account has a second factor and the client has
+ * to confirm the code of the authenticator app: in that case no cookie was
+ * set yet and the challenge token travels to the verify endpoint.
+ */
+export interface LoginResult {
+  mfaRequired: boolean;
+  challengeToken: string | null;
+}
+
+/**
  * Starts a session.
  *
  * The session lives in a httpOnly cookie that the server sets: the client
  * never reads it, it only asks the server for the context afterwards.
+ *
+ * When the account has the second factor active, there is no session yet:
+ * the answer carries the challenge token for the second step.
  */
-export async function loginRequest(email: string, password: string): Promise<void> {
-  await api.post('/auth/login', { email, password });
+export async function loginRequest(
+  email: string,
+  password: string,
+): Promise<LoginResult> {
+  const { data } = await api.post<{
+    mfaRequired?: boolean;
+    challengeToken?: string;
+  }>('/auth/login', { email, password });
+  return {
+    mfaRequired: Boolean(data.mfaRequired),
+    challengeToken: data.challengeToken ?? null,
+  };
+}
+
+/**
+ * The second step of the login: the code of the authenticator app opens the
+ * session. The challenge token is single use and short lived.
+ */
+export async function verifyTwoFactorRequest(
+  challengeToken: string,
+  code: string,
+): Promise<void> {
+  await api.post('/auth/2fa/verify', { challengeToken, code });
+}
+
+/**
+ * The enrollment of the authenticator app: the secret and the `otpauth://`
+ * URI that the QR encodes.
+ *
+ * The secret comes back only once: after the enrollment the server keeps an
+ * encrypted copy and never shows it again.
+ */
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+}
+
+/** Whether the account has the second factor active. */
+export async function twoFactorStatusRequest(): Promise<boolean> {
+  const { data } = await api.get<{ enabled: boolean }>('/auth/2fa');
+  return data.enabled;
+}
+
+/** Starts the enrollment of the authenticator app. */
+export async function setupTwoFactorRequest(): Promise<TwoFactorSetup> {
+  const { data } = await api.post<TwoFactorSetup>('/auth/2fa/setup');
+  return data;
+}
+
+/**
+ * Confirms the enrollment: the code of the app has to match.
+ *
+ * The password comes along on purpose: with only an open session, whoever
+ * hijacks it could set up their own secret and leave a second factor the
+ * owner of the account can never use.
+ */
+export async function enableTwoFactorRequest(
+  code: string,
+  password: string,
+): Promise<void> {
+  await api.post('/auth/2fa/enable', { code, password });
+}
+
+/** Turns the second factor off. The password is required. */
+export async function disableTwoFactorRequest(password: string): Promise<void> {
+  await api.post('/auth/2fa/disable', { password });
 }
 
 /** The context of the current session: user, business and permissions. */

@@ -215,6 +215,9 @@ export function Layout() {
               <NavLink to="/sessions" className={navLinkClassName}>
                 Mis sesiones
               </NavLink>
+              <NavLink to="/two-factor" className={navLinkClassName}>
+                Verificación en dos pasos
+              </NavLink>
               <NavLink to="/forgot-password" className={navLinkClassName}>
                 Cambiar contraseña
               </NavLink>

@@ -6,6 +6,7 @@ import { ForgotPasswordPage } from './pages/forgot-password';
 import { ResetPasswordPage } from './pages/reset-password';
 import { AcceptInvitationPage } from './pages/accept-invitation';
 import { SessionsPage } from './pages/sessions';
+import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
 import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
@@ -36,6 +37,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <SessionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'two-factor',
+        element: (
+          <ProtectedRoute>
+            <TwoFactorPage />
           </ProtectedRoute>
         ),
       },
