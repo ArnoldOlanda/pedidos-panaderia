@@ -43,11 +43,11 @@ El usuario decidió (2026-11-18) **no implementar todavía Google OAuth** y, en 
 ## Tareas
 
 - [x] **T1** — Tracker + rama `feat/buyer-account` + espejo Engram + memoria de decisiones — Spec: S1-S5 — route: inline
-- [ ] **T2** — Schema: `users.emailVerifiedAt`, tabla `email_verifications` (hash del token, `expiresAt`, `usedAt`, `email`), `orders.buyerId` (uuid nullable, FK `ON DELETE SET NULL`, índice), `orders.buyerPhone`/`buyerAddress`/`buyerNote`, `buyerDni`/`buyerCarrera` nullable + migración — Spec: S5, S6, S9 — route: subagente — commit: `feat(api): buyer accounts, email verification and order ownership`
-- [ ] **T3** — Verificación de email: servicio que genera el token y lo hashea, envío por el mailer (Resend), `POST /auth/verify-email` (exige sesión), reenvío con rate limit, `POST /auth/register` (público: email + contraseña + nombre + teléfono + dirección → `BUYER` no verificado + correo de verificación) — Spec: S3, S4, S6, S9 — route: subagente — commit: `feat(api): buyer registration and email verification`
-- [ ] **T4** — Pedidos: `POST /orders` exige sesión y guarda `buyerId` + snapshot; `GET /orders/mine`; **eliminar** `GET /orders?dni=`; `GET /orders/by-product/:id` sin cambios; auditoría y rate limit según corresponda — Spec: S7, S8 — route: subagente — commit: `feat(api): orders owned by the buyer account`
-- [ ] **T5** — Frontend: pantalla de registro del comprador con verificación por correo, pantalla "Mis pedidos" autenticada (reemplaza la búsqueda por DNI), formulario de pedido con nombre/teléfono/dirección/nota, copy en español neutral — Spec: S4, S5, S9 — route: subagente — commit: `feat(web): buyer registration and my orders`
-- [ ] **T6** — Cierre: suite verde, typecheck, build, e2e contra la base real, runbook (qué pasa con los pedidos históricos y con la verificación), cierre de T9 en `odd/tasks/secure-auth.md` y de esta feature — Spec: S1-S9 — route: inline — commit: `chore(odd): close the buyer account feature`
+- [x] **T2** — Schema: `users.emailVerifiedAt`, tabla `email_verifications` (hash del token, `expiresAt`, `usedAt`, `email`), `orders.buyerId` (uuid nullable, FK `ON DELETE SET NULL`, índice), `orders.buyerPhone`/`buyerAddress`/`buyerNote`, `buyerDni`/`buyerCarrera` nullable + migración — Spec: S5, S6, S9 — route: subagente — commit: `cb4d2e4`
+- [x] **T3** — Verificación de email: servicio que genera el token y lo hashea, envío por el mailer (Resend), `POST /auth/verify-email` (exige sesión), reenvío con rate limit, `POST /auth/register` (público: email + contraseña + nombre + teléfono + dirección → `BUYER` no verificado + correo de verificación) — Spec: S3, S4, S6, S9 — route: subagente — commit: `cb4d2e4`
+- [x] **T4** — Pedidos: `POST /orders` exige sesión y guarda `buyerId` + snapshot; `GET /orders/mine`; **eliminar** `GET /orders?dni=`; `GET /orders/by-product/:id` sin cambios; auditoría y rate limit según corresponda — Spec: S7, S8 — route: subagente — commit: `cb4d2e4`
+- [x] **T5** — Frontend: pantalla de registro del comprador con verificación por correo, pantalla "Mis pedidos" autenticada (reemplaza la búsqueda por DNI), formulario de pedido con nombre/teléfono/dirección/nota, copy en español neutral — Spec: S4, S5, S9 — route: subagente — commit: `1de2bf3`
+- [x] **T6** — Cierre: suite verde, typecheck, build, e2e contra la base real, runbook (qué pasa con los pedidos históricos y con la verificación), cierre de T9 en `odd/tasks/secure-auth.md` y de esta feature — Spec: S1-S9 — route: inline — commit: `chore(odd): close the buyer account feature`
 
 ## Log
 
@@ -84,3 +84,36 @@ El usuario decidió (2026-11-18) **no implementar todavía Google OAuth** y, en 
 - La política de visibilidad del catálogo base (**T10**: el empleado puede ver los costos).
 - **Google OAuth** como método de acceso adicional para el comprador (parked, no implementado).
 - El merge, el push y el deploy de todo esto (decisión del usuario, S2).
+
+### L6 — 2026-11-18 — T2-T6 cerradas: el comprador tiene cuenta y sus pedidos son suyos
+
+**Cómo se hizo**: T2-T4 (backend) y T5 (frontend) en dos subagentes con superficies disjuntas (`pedidos-api/**` y `pedidos-web/**`), y T6 (cierre) en el parent, que revisó el diff, corrigió lo que los workers dejaron inconsistencies y corrió la verificación.
+
+**Lo que entró**:
+- **T2**: `users.emailVerifiedAt`, `users.phone`, `users.address`; tabla `email_verifications` (hash sha256 del token, TTL 24 h, `usedAt`, FK `ON DELETE CASCADE`); `orders.buyerId` (FK `ON DELETE SET NULL`), `buyerPhone`, `buyerAddress`, `buyerNote`; `buyerDni`, `buyerApellidos` y `buyerCarrera` pasan a nullable (**no se borran**: la historia queda intacta); `buyerDeviceId` pasa a nullable; se dropea el índice muerto de `buyerDni`. Migración `1700000012000-BuyerAccount`, **aplicada y verificada** en la base de desarrollo.
+- **T3**: `VerificationService` (token hasheado con `hashSecret`, el link anterior se invalida al reenviar, consumo condicional `usedAt IS NULL`), `POST /auth/register` (público, crea `BUYER` del negocio `default`, argon2id, **abre sesión**, 409 con email repetido, auditoría `account.registered`), `POST /auth/verify-email` (exige sesión, 204; un único mensaje para inválido/vencido/usado/ajeno), `POST /auth/resend-verification` (202, mensaje siempre igual, rate limit estricto), `GET /auth/me` con `user.emailVerified`.
+- **T4**: `POST /orders` exige sesión, guarda `buyerId` y el snapshot de lo que mandó el pedido, 403 si el correo no está verificado, mensajes en español; `GET /orders/mine`; **`GET /orders?dni=` eliminado** (ruta, `listByDni`, DTO y spec) → 404.
+- **T5**: `/register` (nombre, email, contraseña, teléfono, dirección), `/verify-email` (con reenvío), `/orders` pasa a ser "Mis pedidos" (exige sesión; fuera el `localStorage` del DNI), `order-new` con nombre/teléfono/dirección/nota y aviso de cuenta sin verificar, link a "Crear una cuenta" en el login, aviso discreto en el layout cuando falta la verificación.
+
+**Corrección del parent (no la hizo el worker)**: el registro **validaba** teléfono y dirección y los **descartaba**: el formulario preguntaba datos que el servidor tiraba a la basura. Ahora `users.phone` y `users.address` los guardan, vuelven en los campos públicos del usuario y el formulario de pedido se **prellena** con ellos (el snapshot del pedido sigue siendo lo que el comprador escribió ese día, D8). La migración `1700000012000` los incluye.
+
+**Verificación**:
+- Suite del backend: **40 suites / 439 tests** en verde; typecheck limpio; build del frontend y `tsc -b --noEmit` limpios.
+- **e2e contra la base real** (el repo no tiene suite contra Postgres):
+
+| Paso | Resultado |
+|---|---|
+| `GET /orders?dni=11111111` | **404** (T9 cerrado) |
+| `POST /orders` sin sesión | 401 |
+| `POST /auth/register` | 201 + cookie de sesión, `role: BUYER`, `emailVerified: false`, teléfono y dirección guardados |
+| `GET /auth/me` | `emailVerified` + contacto |
+| `POST /orders` sin verificar | 403 "Confirma tu correo para poder pedir" |
+| `POST /auth/verify-email` | 204; el mismo token otra vez → 400 |
+| `POST /orders` verificado | 201 con `buyerId` y el snapshot; `buyerDni`/`buyerApellidos`/`buyerCarrera` en null |
+| `GET /orders/mine` | el pedido del comprador; sin sesión → 401 |
+| `POST /auth/register` repetido | 409 |
+| `GET /orders/by-product/:id` (dueño) | el pedido con su snapshot |
+
+**Estado al cerrar**: `feat/buyer-account` con 4 commits sobre `feat/secure-auth`. **Sin merge, sin push y sin deploy** (S2: decisión del usuario). La entrega 1 y la 2 siguen en `feat/secure-auth`, también sin mergear.
+
+**Pendiente que se dejó a propósito**: la limpieza programada de `email_verifications` vencidas (misma política que falta para `auth_audit_log` y `two_factor_challenges`).
