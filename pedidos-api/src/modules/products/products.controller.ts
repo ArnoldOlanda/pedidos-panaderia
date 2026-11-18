@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -15,9 +16,10 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { ProductsService } from './products.service';
-import type { VendorTodayProduct } from './products.service';
+import type { CatalogProduct, PanelProduct } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
-import { Product } from './product.entity';
+import { RenameProductDto } from './dto/rename-product.dto';
+import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
 
 interface AuthedRequest extends Request {
   user: JwtUser;
@@ -27,30 +29,39 @@ interface AuthedRequest extends Request {
 export class ProductsController {
   constructor(private readonly service: ProductsService) {}
 
-  @Get('today')
-  listToday(): Promise<unknown[]> {
-    return this.service.listTodayPublic();
+  /**
+   * The public catalog: the permanent entries of the menu.
+   *
+   * The exhausted ones are in it, marked as such; the hidden ones are out.
+   */
+  @Get('catalog')
+  listCatalog(): Promise<CatalogProduct[]> {
+    return this.service.listCatalog();
   }
 
-  @Get('today/all')
+  /**
+   * The catalog of the business, for the panel.
+   *
+   * Every employee of the business sees the whole catalog with its numbers
+   * (cost, price and profit) and can move the products in and out of it.
+   */
+  @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('OWNER', 'EMPLOYEE')
-  listTodayAll(): Promise<VendorTodayProduct[]> {
-    return this.service.listTodayAll();
-  }
-
-  @Get('mine/today')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
-  listMineToday(@Req() req: AuthedRequest): Promise<unknown[]> {
-    return this.service.listMineToday(req.user.id);
+  listPanel(): Promise<PanelProduct[]> {
+    return this.service.listPanel();
   }
 
   @Get(':id')
-  findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<unknown> {
+  findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<CatalogProduct> {
     return this.service.findOnePublic(id);
   }
 
+  /**
+   * Publishes a product.
+   *
+   * The price comes from the recipe: the client does not send it.
+   */
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('OWNER', 'EMPLOYEE')
@@ -58,7 +69,35 @@ export class ProductsController {
   create(
     @Body() dto: CreateProductDto,
     @Req() req: AuthedRequest,
-  ): Promise<Product> {
+  ): Promise<PanelProduct> {
     return this.service.create(dto, req.user.id);
+  }
+
+  /**
+   * Renames a product.
+   */
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  @HttpCode(200)
+  rename(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: RenameProductDto,
+  ): Promise<PanelProduct> {
+    return this.service.rename(id, dto);
+  }
+
+  /**
+   * Moves a product in the catalog: visible, hidden or exhausted.
+   */
+  @Patch(':id/visibility')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  @HttpCode(200)
+  setVisibility(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateProductVisibilityDto,
+  ): Promise<PanelProduct> {
+    return this.service.setVisibility(id, dto);
   }
 }
