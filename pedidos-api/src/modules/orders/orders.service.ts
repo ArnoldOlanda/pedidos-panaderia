@@ -109,16 +109,19 @@ export class OrdersService {
     // it later.
     const product = await this.products.findOne({
       where: { id: dto.productId },
-      relations: { createdBy: true },
+      relations: { createdBy: true, recipe: true },
     });
     if (!product) {
       throw new NotFoundException('El producto no existe');
     }
-    if (product.closed) {
-      throw new BadRequestException('Este producto ya está cerrado');
+
+    // A hidden product is not in the menu and an exhausted one is sold out:
+    // neither of them can be ordered.
+    if (product.visibility === 'HIDDEN') {
+      throw new NotFoundException('El producto no existe');
     }
-    if (product.closesAt.getTime() <= Date.now()) {
-      throw new BadRequestException('El pedido de este producto ya cerró');
+    if (product.visibility === 'SOLD_OUT') {
+      throw new BadRequestException('Este producto está agotado');
     }
 
     const deliveryChannel: DeliveryChannel = dto.deliveryChannel ?? 'DELIVERY';
@@ -149,6 +152,10 @@ export class OrdersService {
       paymentMethod,
       paymentStatus: 'PENDING',
       paidAt: null,
+      // The snapshot of what the buyer was offered: the catalog price moves
+      // with the recipe, but the price of an order already placed does not.
+      unitPrice: product.price,
+      productName: product.name,
     });
     return this.orders.save(order);
   }

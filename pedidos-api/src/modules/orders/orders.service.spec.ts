@@ -19,19 +19,19 @@ const OTHER_BUSINESS_ID = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 const product = (o: Partial<{
   id: string;
   name: string;
+  price: number;
+  visibility: 'VISIBLE' | 'HIDDEN' | 'SOLD_OUT';
   createdById: string;
   createdBy: { id: string; businessId: string };
-  closed: boolean;
-  closesAt: Date;
 }> = {}) => ({
   id: PRODUCT_ID,
   name: 'Pan de chocolate',
+  price: 35,
+  visibility: 'VISIBLE' as const,
   createdById: VENDOR,
   // The creator of the product carries the business of the product: it is
   // the business the order belongs to.
   createdBy: { id: VENDOR, businessId: BUSINESS_ID },
-  closed: false,
-  closesAt: new Date(Date.now() + 60 * 60 * 1000),
   ...o,
 });
 
@@ -131,7 +131,7 @@ describe('OrdersService', () => {
 
       expect(products.findOne).toHaveBeenCalledWith({
         where: { id: dto.productId },
-        relations: { createdBy: true },
+        relations: { createdBy: true, recipe: true },
       });
       expect(orders.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -152,6 +152,28 @@ describe('OrdersService', () => {
       expect(saved.buyerNote).toBe(dto.note);
       expect(saved.buyerDeviceId).toBe(dto.buyerDeviceId);
       expect(saved.buyerId).toBe(BUYER_ID);
+    });
+
+    it('keeps a snapshot of the price and the name of the product', async () => {
+      // The price of the catalog moves with the recipe, but the price of an
+      // order already placed does not: the order carries its own snapshot.
+      const dto = baseDto();
+      products.findOne.mockResolvedValue(
+        product({ name: 'Torta de chocolate', price: 35 }),
+      );
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(orders.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          unitPrice: 35,
+          productName: 'Torta de chocolate',
+        }),
+      );
+      expect(saved.unitPrice).toBe(35);
+      expect(saved.productName).toBe('Torta de chocolate');
     });
 
     it('belongs to the business of the creator of the product, with the default channel and payment', async () => {
@@ -257,30 +279,25 @@ describe('OrdersService', () => {
       expect(orders.save).not.toHaveBeenCalled();
     });
 
-    it('refuses a product that is closed', async () => {
+    it('refuses a hidden product: it is not in the menu', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product({ closed: true }));
+      products.findOne.mockResolvedValue(product({ visibility: 'HIDDEN' }));
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
-      await expect(svc.create(dto, buyer())).rejects.toThrow(
-        'Este producto ya está cerrado',
+        NotFoundException,
       );
       expect(orders.save).not.toHaveBeenCalled();
     });
 
-    it('refuses a product whose closing time already passed', async () => {
+    it('refuses an exhausted product', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(
-        product({ closesAt: new Date(Date.now() - 1000) }),
-      );
+      products.findOne.mockResolvedValue(product({ visibility: 'SOLD_OUT' }));
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         BadRequestException,
       );
       await expect(svc.create(dto, buyer())).rejects.toThrow(
-        'El pedido de este producto ya cerró',
+        'Este producto está agotado',
       );
       expect(orders.save).not.toHaveBeenCalled();
     });

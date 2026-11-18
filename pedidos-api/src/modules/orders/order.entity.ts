@@ -126,6 +126,24 @@ export class Order {
   @Column({ type: 'int' })
   quantity!: number;
 
+  /**
+   * The price of one unit, the way the buyer saw it.
+   *
+   * It is a snapshot: the catalog price moves with the recipe, but the price
+   * of an order already placed does not change.
+   */
+  @Column({ type: 'float' })
+  unitPrice!: number;
+
+  /**
+   * The name of the product, the way the buyer saw it.
+   *
+   * It is a snapshot for the same reason as the price: the product can be
+   * renamed later and the order keeps the name it was made with.
+   */
+  @Column({ type: 'varchar', length: 200 })
+  productName!: string;
+
   @Column({
     type: 'enum',
     enum: ['PENDIENTE', 'LISTO', 'ENTREGADO'],
