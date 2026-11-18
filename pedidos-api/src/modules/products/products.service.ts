@@ -117,14 +117,14 @@ export class ProductsService {
   /**
    * The numbers of a product, taken from its recipe.
    *
-   * The price is the one the recipe computed (cost of the ingredients, IGV,
-   * labour and utility) and the profit is what is left after the production
-   * cost.
+   * The price is the one the product carries, which is the price the buyer
+   * is charged: it comes from the recipe and it is refreshed every time the
+   * recipe changes. The profit is what is left after the production cost.
    */
   private toPanelProduct(p: Product): PanelProduct {
     const recipe = p.recipe;
     const cost = recipe?.totalCost ?? 0;
-    const price = recipe?.suggestedPrice ?? p.price;
+    const price = p.price;
     return {
       id: p.id,
       name: p.name,

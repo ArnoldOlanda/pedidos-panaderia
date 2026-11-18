@@ -221,6 +221,30 @@ describe('ProductsService', () => {
       expect(item.createdByName).toBe('Empleado E2E');
     });
 
+    it('shows the price the buyer is charged, not the one the recipe suggests', async () => {
+      // The price of the product is the one it carries: it comes from the
+      // recipe when the product is published and it is refreshed when the
+      // recipe changes. The panel must show that same price, or the panel
+      // and the public catalog would tell two different stories.
+      repo.find.mockImplementation(
+        findWithFilter([
+          productRow({
+            price: 30,
+            recipe: recipe({
+              totalCost: 17.5,
+              suggestedPrice: 35,
+              utilidad: 100,
+            }),
+          }),
+        ]),
+      );
+
+      const [item] = await svc.listPanel();
+
+      expect(item.price).toBe(30);
+      expect(item.profit).toBeCloseTo(12.5, 5);
+    });
+
     it('loads the recipe and the author of the product', async () => {
       repo.find.mockImplementation(findWithFilter([]));
 

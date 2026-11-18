@@ -116,15 +116,15 @@ El total del pedido se calcula **con `unitPrice`**, nunca con `product.price`.
 
 ## Tareas
 
-- [ ] **T1** — Tracker + rama `feat/catalogo-permanente` + espejo Engram + anotación del cambio de requisito en `odd/tasks/operacion-del-negocio.md` y `odd/tasks/secure-auth.md` — Spec: S1-S11 — route: inline — commit: `chore(odd): track the permanent catalog feature`
-- [ ] **T2** — Migración `PermanentCatalog`: `products` sin `availableDate`/`closesAt`/`closed` + `visibility`; `orders` con `unitPrice` y `productName` (con backfill) — Spec: S5, S6 — route: inline — commit: `feat(api): the permanent catalog schema`
-- [ ] **T3** — API del catálogo: el precio del producto se deriva de la receta (`products.price` se recalcula al guardar la receta de origen), se expone costo/precio/ganancia/margen, `GET /products` (panel), `GET /products/catalog` (público, sólo `VISIBLE` y `SOLD_OUT`), `PATCH /products/:id/visibility`, `PATCH /products/:id` (renombrar), `POST /products` sin `price` — Spec: S3, S4, S5, S6, S7 — route: inline + subagente (specs) — commit: `feat(api): the permanent product catalog`
-- [ ] **T4** — El snapshot del pedido: `POST /orders` guarda `unitPrice` y `productName`, y rechaza el pedido de un producto `HIDDEN` o `SOLD_OUT` — Spec: S5, S8 — route: inline + subagente (specs) — commit: `feat(api): the price snapshot on the order`
-- [ ] **T5** — Se elimina el cierre diario: se borran `AutoCloseService`, su spec y el `SchedulerModule`, y `ScheduleModule.forRoot()` sale de `app.module.ts` — Spec: S6 — route: inline — commit: `chore(api): remove the daily close of the products`
-- [ ] **T6** — Los permisos del catálogo: `canManageCatalog` pasa a ser de todo el personal y `canViewCatalog` se elimina; las escrituras de recetas e insumos (`POST`/`PATCH`/`DELETE`) pasan a `@Roles('OWNER','EMPLOYEE')`, y la recipes service deja de exigir que el que edita sea el creador — Spec: S2 — route: inline + subagente (specs) — commit: `feat(api): let the staff write the catalog`
-- [ ] **T7** — Frontend del catálogo: el catálogo público muestra los productos permanentes (con los agotados marcados y sin botón de pedir), el detalle del producto pierde la fecha de cierre, y el panel de administración permite mostrar/ocultar/marcar agotado, con costo, precio y ganancia — Spec: S3, S4, S6, S7, S8 — route: subagente — commit: `feat(web): the permanent catalog and its panel`
-- [ ] **T8** — Frontend del pedido: el formulario de publicación ya no pide precio ni fecha de cierre (el precio sale de la receta y se muestra con la ganancia), y "Mis pedidos" y el tablero calculan el total con `unitPrice` — Spec: S3, S5 — route: subagente — commit: `feat(web): the product price comes from the recipe`
-- [ ] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (publicar producto, ver precio y ganancia, ocultar y agotar, rechazo del pedido agotado, snapshot del precio, empleado escribiendo recetas e insumos, `BUYER` sin acceso al catálogo) — Spec: S10 — route: inline — commit: `chore(odd): verify the permanent catalog delivery`
+- [x] **T1** — Tracker + rama `feat/catalogo-permanente` + espejo Engram + anotación del cambio de requisito en `odd/tasks/operacion-del-negocio.md` y `odd/tasks/secure-auth.md` — Spec: S1-S11 — route: inline — commit: `001c018`
+- [x] **T2** — Migración `PermanentCatalog`: `products` sin `availableDate`/`closesAt`/`closed` + `visibility`; `orders` con `unitPrice` y `productName` (con backfill) — Spec: S5, S6 — route: inline — commit: `d55f7c8`
+- [x] **T3** — API del catálogo: el precio del producto se deriva de la receta (`products.price` se recalcula al guardar la receta de origen), se expone costo/precio/ganancia/margen, `GET /products` (panel), `GET /products/catalog` (público, sólo `VISIBLE` y `SOLD_OUT`), `PATCH /products/:id/visibility`, `PATCH /products/:id` (renombrar), `POST /products` sin `price` — Spec: S3, S4, S5, S6, S7 — route: inline + subagente (specs) — commit: `d55f7c8`
+- [x] **T4** — El snapshot del pedido: `POST /orders` guarda `unitPrice` y `productName`, y rechaza el pedido de un producto `HIDDEN` o `SOLD_OUT` — Spec: S5, S8 — route: inline + subagente (specs) — commit: `6d0829f`
+- [x] **T5** — Se elimina el cierre diario: se borran `AutoCloseService`, su spec y el `SchedulerModule`, `ScheduleModule.forRoot()` sale de `app.module.ts` y se desinstala `@nestjs/schedule` — Spec: S6 — route: inline + subagente — commits: `37140f9` (servicio), `b328d73` (dependencia)
+- [x] **T6** — Los permisos del catálogo: `canManageCatalog` pasa a ser de todo el personal y `canViewCatalog` se elimina; las escrituras de recetas e insumos (`POST`/`PATCH`/`DELETE`) pasan a `@Roles('OWNER','EMPLOYEE')`, y la recipes service deja de exigir que el que edita sea el creador — Spec: S2 — route: inline + subagente (specs) — commit: `37140f9`
+- [x] **T7** — Frontend del catálogo: el catálogo público muestra los productos permanentes (con los agotados marcados y sin botón de pedir), el detalle del producto pierde la fecha de cierre, y el panel de administración permite mostrar/ocultar/marcar agotado, con costo, precio y ganancia — Spec: S3, S4, S6, S7, S8 — route: subagente — commit: `43ed79b`
+- [x] **T8** — Frontend del pedido: el formulario de publicación ya no pide precio ni fecha de cierre (el precio sale de la receta y se muestra con la ganancia), y "Mis pedidos" y el tablero calculan el total con `unitPrice` — Spec: S3, S5 — route: subagente — commit: `43ed79b`
+- [x] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (publicar producto, ver precio y ganancia, ocultar y agotar, rechazo del pedido agotado, snapshot del precio, empleado escribiendo recetas e insumos, `BUYER` sin acceso al catálogo) — Spec: S10 — route: inline — commit: `chore(odd): verify the permanent catalog delivery`
 - [ ] **T10** — Cierre: trackers anteriores anotados con el cambio de requisito, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the permanent catalog feature`
 
 ## Log
@@ -152,3 +152,66 @@ Consecuencias de este cambio, que hay que registrar en los trackers anteriores:
 5. `T10` de `odd/tasks/secure-auth.md` y `S8` de `odd/tasks/operacion-del-negocio.md` quedan anotados con el cambio (no se reescriben: la anotación dice qué cambió y por qué).
 
 Lo que **no** cambia: la gestión del equipo (`canManageStaff`) y las invitaciones siguen siendo exclusivas del dueño, y el `BUYER` sigue sin ver el catálogo base.
+
+### L4 — 2026-11-18 — la entrega del catálogo permanente, task por task
+
+**Cómo se hizo**: el backend (T2-T6) lo escribió el parent y sus specs un subagente; el frontend (T7, T8) lo escribió otro subagente. El parent revisó los diffs y encontró un defecto que ningún test señalaba (ver L5).
+
+| Tarea | Commit | Qué entró |
+|---|---|---|
+| T1 | `001c018` | tracker + rama `feat/catalogo-permanente` + anotación del cambio de requisito en los dos trackers anteriores |
+| T2, T3 | `d55f7c8` | migración `PermanentCatalog`, entity de `Product`, `ProductsService` (catálogo, panel, visibilidad, repricing), controller, DTOs, 36 specs |
+| T4 | `6d0829f` | `unitPrice` y `productName` en el pedido, rechazo de `SOLD_OUT` y `HIDDEN` |
+| T6 | `37140f9` | `canManageCatalog` para todo el personal, `canViewCatalog` eliminado, escrituras de recetas e insumos abiertas al personal, `RecipesService` sin la exigencia de ser el creador |
+| T5 | `37140f9`, `b328d73` | `AutoCloseService`, su spec y el `SchedulerModule` borrados; `@nestjs/schedule` desinstalada |
+| T7, T8 | `43ed79b` | catálogo público permanente, panel con costo/ganancia/margen y las tres acciones de visibilidad, publicación sin precio ni fecha, totales con `unitPrice` |
+| T9 | `chore(odd): verify the permanent catalog delivery` | verificación (abajo) |
+
+**Frontera de slice**: `d55f7c8` suma ~560 líneas authored y `43ed79b` ~690. Los dos pasan la guía de ~400: son unidades atómicas (el contrato del producto y el del frontend). La rama completa lleva ~19.100 líneas desde `origin/main` porque apila las cuatro entregas anteriores.
+
+### L5 — 2026-11-18 — el defecto que encontró la revisión del parent (y los specs no veían)
+
+El panel derivaba el precio de la **receta** (`recipe.suggestedPrice`) y el catálogo público usaba la **columna** (`products.price`). Con los dos en su lugar, el panel y el catálogo contaban dos historias distintas: el e2e lo mostró con un producto cuyo precio en la columna era 12 y la receta sugería 0,011 — el panel decía 0,011 y el catálogo público decía 12.
+
+**La regla que quedó**: el producto lleva **un** precio, el que se cobra, y todo lo demás lo deriva. El panel muestra `products.price` (la columna, que `repriceByRecipe` mantiene al día cuando cambia la receta), el costo sale de `recipe.totalCost` y la ganancia es `price − cost`. El `products.price` sigue siendo una **copia** de `recipe.suggestedPrice`, refrescada en cada guardado de la receta: es la caché que permite listar el catálogo sin hacer join, y el pedido toma el snapshot de ahí.
+
+**Cómo se fijó**: hay un test que dice que el panel muestra el precio que el comprador paga y no el que la receta sugiere (`products.service.spec.ts`, "shows the price the buyer is charged, not the one the recipe suggests"). Los specs que el subagente escribió fijaban la regla equivocada (derivar de la receta), así que el test nuevo la contradice a propósito.
+
+### L6 — 2026-11-18 — verificación observada (T9)
+
+**Migración** (Postgres 17 local, `127.0.0.1:5433/pedidos`): aplicada con `npm run migration:run`. `products` quedó con `visibility` (enum `VISIBLE,HIDDEN,SOLD_OUT`, NOT NULL) y sin `availableDate`/`closesAt`/`closed`; `orders` quedó con `unitPrice` y `productName` NOT NULL y el backfill puesto (el pedido histórico existente tiene `unitPrice=12` y `productName='Pan'`). La migración aborta si algún pedido queda sin snapshot.
+
+**Suite y compilación**: API **41 suites / 508 tests** en verde; `npx tsc --noEmit` del API en 0; `npm run build` del API y `npm run typecheck` + `npm run build` del web en verde.
+
+**e2e con `curl` contra la API real** (dueño, empleado invitado y aceptado, comprador registrado y verificado):
+
+| Prueba | Resultado |
+|---|---|
+| `POST /products` con `{recipeId, name}` | **201**, `price` = el de la receta, `cost`/`profit`/`margin` calculados, `visibility: VISIBLE` |
+| `POST /products` con `price` en el cuerpo | **400** "El precio no se envía: sale de la receta" |
+| `GET /products` (panel del dueño) | **200** con costo, precio, ganancia y margen de cada producto |
+| `GET /products/catalog` (público, sin sesión) | **200** sólo con `VISIBLE` y `SOLD_OUT`, sin costo ni ganancia |
+| `PATCH /products/:id/visibility` a `SOLD_OUT` | **200**, el catálogo público lo sigue mostrando con `soldOut: true` |
+| `PATCH /products/:id/visibility` a `HIDDEN` | **200**, el catálogo público lo saca y `GET /products/:id` responde **404** |
+| `GET /products` como `BUYER` | **403** |
+| `POST /orders` de un producto `SOLD_OUT` | **400** "Este producto está agotado" |
+| `POST /orders` de un producto `HIDDEN` | **404** "El producto no existe" |
+| `POST /orders` de un producto `VISIBLE` | **201** con `unitPrice` y `productName` (el snapshot) |
+| la receta sube su utilidad a 200 | el **catálogo** mueve el precio del producto (repricing) y el **pedido** conserva el suyo |
+| `GET /auth/me` del `EMPLOYEE` | `canManageCatalog: true` y `canViewCatalog` **ausente** del contrato |
+| `POST /ingredients`, `POST /recipes` como `EMPLOYEE` | **201** (escribe el catálogo base) |
+| `PATCH /recipes/:id` de una receta del dueño, como `EMPLOYEE` | **200** (ya no exige ser el creador) |
+| `POST /products` y `PATCH /products/:id/visibility` como `EMPLOYEE` | **201** y **200** |
+| `POST /recipes`, `POST /products`, `GET /products`, `GET /recipes` como `BUYER` | **403** en las cuatro |
+| `GET /products/today`, `/products/today/all`, `/products/mine/today` | **404** (las rutas del catálogo del día ya no existen) |
+
+Los datos de prueba se borraron al terminar; la base local quedó como estaba antes.
+
+### L7 — 2026-11-18 — riesgos y pendientes que deja esta entrega
+
+- **Riesgo item 1 (datos)**: la migración borra tres columnas de `products` y agrega dos a `orders`. El `down` es best-effort y **no se probó** el rollback.
+- **Riesgo item 3 (contrato compartido)**: `POST /products` ya no acepta `price`, `GET /products` cambió de forma, `GET /auth/me` perdió `canViewCatalog` y el pedido ganó `unitPrice`/`productName`. Todo lo que consume la API es de este repo.
+- **El precio se guarda dos veces**: `recipe.suggestedPrice` y `products.price` son el mismo número en dos lugares, y `repriceByRecipe` los mantiene juntos. Si esa pieza se rompe, el panel y el catálogo cuentan historias distintas (es lo que pasó en L5). La regla de una sola verdad está fijada por un test.
+- **Un `PATCH /products/:id` (renombrar) no toca el precio**: el precio se refresca sólo cuando se guarda la receta. Si mañana el dueño quiere ajustar el precio de un producto sin tocar la receta, hace falta otra regla.
+- **Pendiente de housekeeping** (de entregas anteriores, no de esta): jobs de retención para `auth_audit_log`, `two_factor_challenges` y `email_verifications`, y decidir si activar el 2FA revoca las sesiones abiertas.
+- **No se corrió differential check contra el commit base**: los contratos de `products` y de `orders` cambiaron de forma y sus consumidores se adaptaron en el mismo diff. La cobertura viene de la suite (508 tests) y del e2e.
