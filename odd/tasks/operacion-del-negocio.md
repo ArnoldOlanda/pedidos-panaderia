@@ -71,15 +71,15 @@ Hoy la gestión de pedidos cuelga del producto: `GET /orders/by-product/:product
 
 ## Tareas
 
-- [ ] **T1** — Tracker + rama `feat/operacion-del-negocio` + espejo Engram — Spec: S1-S11 — route: inline — commit: `chore(odd): track the business operation feature`
-- [ ] **T2** — Schema: migración `OrderLifecycle` con `businessId` (backfill), `deliveryChannel`, `paymentMethod`, `paymentStatus`, `paidAt` + índices; entidad `Order` — Spec: S2, S5, S6, S7 — route: inline — commit: `feat(api): the order lifecycle schema`
-- [ ] **T3** — API del pedido: `POST /orders` acepta canal y medio de pago, la dirección es obligatoria sólo con `DELIVERY` — Spec: S5, S6 — route: inline — commit: `feat(api): the delivery channel and the payment method on the order`
-- [ ] **T4** — Tablero del negocio: `GET /orders/business` con filtros por estado, pago, canal y fechas; la autorización pasa a ser por **negocio** (se va el `403` por `createdById` del producto), también en `by-product` y en `PATCH /orders/:id/status` — Spec: S7 — route: inline — commit: `feat(api): the business order board`
-- [ ] **T5** — Pago manual: `PATCH /orders/:id/payment` para que el personal confirme el pago (`PENDING`/`PAID`, con `paidAt`) — Spec: S3, S6 — route: inline — commit: `feat(api): confirm the payment of an order`
-- [ ] **T6** — Cierra T10: las lecturas de recetas e insumos pasan a `@Roles('OWNER','EMPLOYEE')` (el `BUYER` queda fuera), aparece el permiso `canViewCatalog` y la UI habilita las pantallas de catálogo al empleado ocultando crear/editar/borrar — Spec: S8 — route: inline — commit: `feat(api): let the employee read the catalog costs`
-- [ ] **T7** — Frontend del comprador: el formulario de pedido ofrece canal (delivery / recojo en tienda) y medio de pago (Yape / efectivo), la dirección se exige sólo con delivery, y "Mis pedidos" muestra canal y estado de pago — Spec: S5, S6 — route: subagente — commit: `feat(web): the delivery channel and the payment method`
-- [ ] **T8** — Frontend del negocio: el tablero pasa a listar **todos** los pedidos del negocio con filtros, con las acciones de marcar listo, entregado y pagado — Spec: S3, S7 — route: subagente — commit: `feat(web): the business order board`
-- [ ] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (crear pedido con canal y pago, listado del tablero, confirmación del pago, permisos del `BUYER` y del `EMPLOYEE`) — Spec: S10 — route: inline — commit: `chore(odd): verify the business operation delivery`
+- [x] **T1** — Tracker + rama `feat/operacion-del-negocio` + espejo Engram — Spec: S1-S11 — route: inline — commit: `5a26cfc`
+- [x] **T2** — Schema: migración `OrderLifecycle` con `businessId` (backfill), `deliveryChannel`, `paymentMethod`, `paymentStatus`, `paidAt` + índices; entidad `Order` — Spec: S2, S5, S6, S7 — route: inline + subagente (specs) — commit: `c7a5724`
+- [x] **T3** — API del pedido: `POST /orders` acepta canal y medio de pago, la dirección es obligatoria sólo con `DELIVERY` — Spec: S5, S6 — route: inline + subagente (specs) — commit: `c7a5724`
+- [x] **T4** — Tablero del negocio: `GET /orders/business` con filtros por estado, pago, canal y fechas; la autorización pasa a ser por **negocio** (se va el `403` por `createdById` del producto), también en `by-product` y en `PATCH /orders/:id/status` — Spec: S7 — route: inline + subagente (specs) — commit: `c7a5724`
+- [x] **T5** — Pago manual: `PATCH /orders/:id/payment` para que el personal confirme el pago (`PENDING`/`PAID`, con `paidAt`) — Spec: S3, S6 — route: inline + subagente (specs) — commit: `c7a5724`
+- [x] **T6** — Cierra T10: las lecturas de recetas e insumos pasan a `@Roles('OWNER','EMPLOYEE')` (el `BUYER` queda fuera), aparece el permiso `canViewCatalog` y la UI habilita las pantallas de catálogo al empleado ocultando crear/editar/borrar — Spec: S8 — route: inline + subagente — commits: `02f3900` (API), `e57a57d` (web)
+- [x] **T7** — Frontend del comprador: el formulario de pedido ofrece canal (delivery / recojo en tienda) y medio de pago (Yape / efectivo), la dirección se exige sólo con delivery, y "Mis pedidos" muestra canal y estado de pago — Spec: S5, S6 — route: subagente — commit: `e57a57d`
+- [x] **T8** — Frontend del negocio: el tablero pasa a listar **todos** los pedidos del negocio con filtros, con las acciones de marcar listo, entregado y pagado — Spec: S3, S7 — route: subagente — commit: `e57a57d`
+- [x] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (crear pedido con canal y pago, listado del tablero, confirmación del pago, permisos del `BUYER` y del `EMPLOYEE`) — Spec: S10 — route: inline — commit: `chore(odd): verify the business operation delivery`
 - [ ] **T10** — Cierre: T10 de `odd/tasks/secure-auth.md` marcado como cerrado con este commit, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the business operation feature`
 
 ## Log
@@ -112,3 +112,55 @@ Hoy la gestión de pedidos cuelga del producto: `GET /orders/by-product/:product
 - **D6 — `canViewCatalog` es un permiso nuevo, no un cambio de `canManageCatalog`**: `canManageCatalog` sigue siendo "escribo el catálogo" (sólo el dueño) y el nuevo `canViewCatalog` es "leo el catálogo con costos" (dueño y empleado). El frontend usa `canViewCatalog` para abrir las pantallas y `canManageCatalog` para mostrar los botones de escritura.
 - **D7 — `GET /orders/by-product/:productId` se conserva**: la vista por producto sigue sirviendo (es la que usa el frontend para el detalle), pero su autorización pasa a ser por negocio, para que cualquier empleado del negocio pueda verla.
 - **D8 — El tablero nuevo no reemplaza al selector de producto en la UI**: el frontend pasa a listar todos los pedidos del negocio con filtros (estado, pago, canal, fecha), que es lo que pide S7.
+
+### L5 — 2026-11-18 — la entrega, task por task
+
+**Cómo se hizo**: el backend (T2-T5) lo escribió el parent y sus specs un subagente; el frontend (T6-web, T7, T8) lo escribió un subagente. El parent revisó los diffs.
+
+| Tarea | Commit | Qué entró |
+|---|---|---|
+| T1 | `5a26cfc` | tracker + rama `feat/operacion-del-negocio` |
+| T2-T5 | `c7a5724` | migración `OrderLifecycle`, entidad, DTOs, `create` con canal y pago, `GET /orders/business`, `PATCH /orders/:id/payment`, autorización por negocio, 40 suites / 469 tests |
+| T6 (API) | `02f3900` | lecturas de recetas e insumos en `@Roles('OWNER','EMPLOYEE')`, permiso `canViewCatalog`, asserts de wiring |
+| T6 (web), T7, T8 | `e57a57d` | `canViewCatalog` en el frontend, formulario del comprador con canal y medio de pago, "Mis pedidos" con canal y pago, tablero del negocio con filtros y acciones |
+| T9 | `chore(odd): verify the business operation delivery` | verificación (abajo) |
+
+**Frontera de slice**: `c7a5724` suma ~995 líneas authored y `e57a57d` ~688. Los dos commits pasan la guía de ~400: son unidades atómicas (el contrato del pedido y el tablero), y partir el contrato de la API lo dejaría inconsistent. La rama completa lleva ~16.300 líneas desde `origin/main` porque apila las entregas 1, 2 y 3 de `secure-auth` más esta: el orden natural de lectura para la revisión es `feat/secure-auth` → `feat/buyer-account` → `feat/operacion-del-negocio`.
+
+### L6 — 2026-11-18 — verificación observada (T9)
+
+**Migración** (Postgres 17 local, `127.0.0.1:5433/pedidos`): aplicada con `npm run migration:run`. `businessId` quedó `NOT NULL` con su FK y los dos índices (`IDX_orders_businessId_createdAt`, `IDX_orders_businessId_paymentStatus`); los pedidos existentes quedaron con `deliveryChannel='DELIVERY'`, `paymentMethod='CASH'`, `paymentStatus='PENDING'`, `paidAt IS NULL`. El backfill no dejó huérfanos (la migración aborta si los hay).
+
+**Suite y compilación**: API **40 suites / 469 tests** en verde; `npx tsc --noEmit` del API en 0; `npm run typecheck` y `npm run build` del web en verde.
+
+**e2e con `curl` contra la API real** (dueño, empleado invitado y aceptado, comprador registrado y verificado, producto de hoy):
+
+| Prueba | Resultado |
+|---|---|
+| `POST /orders` con `DELIVERY` sin dirección | **400** "La dirección es obligatoria para la entrega a domicilio" |
+| `POST /orders` con `PICKUP` sin dirección | **201**, `deliveryChannel=PICKUP`, `buyerAddress=""`, `paymentMethod=YAPE`, `paymentStatus=PENDING` |
+| `POST /orders` con `DELIVERY` y dirección | **201**, `buyerAddress` con la dirección |
+| `POST /orders` con canal inválido | **400** "El canal de entrega debe ser DELIVERY o PICKUP" |
+| `GET /orders/business` (empleado) | **200** con los pedidos **de todo el negocio**, incluidos los de otros autores |
+| `GET /orders/business?deliveryChannel=PICKUP` | **200** filtrado |
+| `GET /orders/business?paymentStatus=PAID` | **200** vacío antes de confirmar, con el pedido pagado después |
+| `GET /orders/business?from=&to=` (hoy) | **200** con los pedidos del día |
+| `GET /orders/business` como `BUYER` | **403** |
+| `PATCH /orders/:id/payment` (empleado) | **200**, `paymentStatus=PAID` con `paidAt` sellado |
+| `PATCH /orders/:id/status` (empleado, pedido de otro autor) | **200** en `LISTO` y en `ENTREGADO` |
+| `GET /orders/mine` (comprador) | **200** con canal, medio de pago y estado de pago |
+| `GET /recipes`, `/ingredients`, `/ingredients/units` como `EMPLOYEE` | **200** (el empleado lee los costos) |
+| los mismos tres como `BUYER` | **403** (el comprador no ve los costos) |
+| `POST /recipes`, `POST /ingredients` como `EMPLOYEE` | **403** (las escrituras siguen siendo del dueño) |
+| `GET /auth/me` | el `EMPLOYEE` recibe `canViewCatalog: true` y `canManageCatalog: false` |
+
+Los datos de prueba (dueño de prueba, empleado, comprador, producto y pedidos) se borraron al terminar; la base local quedó con el pedido histórico que ya estaba.
+
+### L7 — 2026-11-18 — riesgos y pendientes que deja esta entrega
+
+- **Riesgo item 1 (datos)**: la migración reescribe `orders` (columnas nuevas + backfill de `businessId`). La migración **aborta** si algún pedido queda sin negocio, y el `down` es best-effort: no se probó el rollback.
+- **Riesgo item 3 (contrato compartido)**: `POST /orders` cambió de forma (`address` pasó a opcional, `deliveryChannel` y `paymentMethod` son nuevos) y `GET /auth/me` devolvió un permiso nuevo. El frontend y el backend se actualizaron en la misma rama; **nadie más consume esta API fuera del repo**.
+- **Riesgo item 6**: los errores en inglés del service (`not a member of this business`, `order already delivered`) siguen en inglés; no los cotiza ninguna spec y el usuario no los ve (el backend responde con el status, y el frontend muestra su propio copy).
+- **Inconsistencia menor a la vista**: el backend exige que sólo el **creador** de una receta la edite (`only the creator can edit this recipe`), pero la UI muestra el botón de edición a todo `OWNER`. Con un único dueño por negocio es equivalente; con dos dueños, el botón aparecería donde el API responde 403.
+- **Pendiente de housekeeping** (de entregas anteriores, no de esta): jobs de retención para `auth_audit_log`, `two_factor_challenges` y `email_verifications`, y decidir si activar el 2FA revoca las sesiones abiertas.
+- **No se corrió differential check contra el commit base**: las firmas de `listByProduct`/`updateStatus` cambiaron y sus llamadores se adaptaron en el mismo diff. La cobertura viene de la suite completa (469 tests) y del e2e, no de una comparación con el árbol previo.
