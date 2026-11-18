@@ -17,6 +17,7 @@ import { PasswordService } from './password.service';
 import { Session } from './session.entity';
 import { SessionService } from './session.service';
 import { TwoFactorChallenge } from './two-factor-challenge.entity';
+import { TwoFactorService } from './two-factor.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
@@ -48,6 +49,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     AuthAuditService,
     PasswordService,
     SessionService,
+    TwoFactorService,
     JwtStrategy,
     RolesGuard,
     JwtAuthGuard,

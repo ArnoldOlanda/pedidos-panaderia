@@ -157,6 +157,14 @@ export class EnvSchema {
   @IsString()
   INVITATION_TTL_SECONDS?: string;
 
+  // The key that encrypts the secrets of the second factor: 32 bytes in
+  // base64. Optional at boot, so a deployment without it keeps running for
+  // the accounts that do not use the second factor, but mandatory to
+  // activate it: without the key the activation fails with a clear message.
+  @IsOptional()
+  @IsString()
+  TWO_FACTOR_ENCRYPTION_KEY?: string;
+
   // The first account of the business: the owner. The seed creates it from
   // these values; without them it creates nobody and says so.
   @IsOptional()
