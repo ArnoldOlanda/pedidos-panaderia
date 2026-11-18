@@ -33,6 +33,8 @@ const user = (over: Record<string, unknown> = {}) => ({
   isActive: true,
   lastLoginAt: null,
   pushSub: null,
+  twoFactorSecret: null,
+  twoFactorEnabled: false,
   createdAt: new Date('2026-01-01'),
   ...over,
 });
@@ -88,7 +90,9 @@ function makeService(options: {
   user?: unknown;
   resetToken?: unknown;
   invitation?: unknown;
+  challenge?: unknown;
   verify?: jest.Mock;
+  verifyCode?: jest.Mock;
   storedEmail?: string;
 } = {}) {
   const users = usersRepo(options.user ?? null, options.storedEmail);
@@ -124,6 +128,23 @@ function makeService(options: {
     }),
     createQueryBuilder: jest.fn(),
   };
+  const challengeRow = options.challenge as Record<string, unknown> | null;
+  const challenges: Repo = {
+    create: jest.fn((data: unknown) => data),
+    save: jest.fn(async (row: unknown) => row),
+    findOne: jest.fn().mockResolvedValue(options.challenge ?? null),
+    find: jest.fn().mockResolvedValue([]),
+    // Mimics the database: a challenge that was already used cannot be
+    // consumed again, so the conditional update affects nothing.
+    update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
+      if (challengeRow && challengeRow.usedAt === null && 'usedAt' in patch) {
+        challengeRow.usedAt = patch.usedAt;
+        return { affected: 1 };
+      }
+      return { affected: 0 };
+    }),
+    createQueryBuilder: jest.fn(),
+  };
   const sessions = {
     create: jest.fn(async (userId: string, opts: unknown) => ({
       session: { id: 'session-1', userId, ...(opts as object) },
@@ -142,6 +163,19 @@ function makeService(options: {
     needsRehash: jest.fn().mockReturnValue(false),
   };
   const mailer = { send: jest.fn().mockResolvedValue(undefined) };
+  const twoFactor = {
+    isConfigured: jest.fn().mockReturnValue(true),
+    generateSecret: jest
+      .fn()
+      .mockReturnValue('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'),
+    encryptSecret: jest.fn((secret: string) => `enc:${secret}`),
+    decryptSecret: jest.fn((payload: string) => payload.replace(/^enc:/, '')),
+    buildOtpAuthUri: jest.fn(
+      (params: { accountName: string; secret: string }) =>
+        `otpauth://totp/${params.accountName}?secret=${params.secret}`,
+    ),
+    verifyCode: jest.fn(options.verifyCode ?? jest.fn().mockReturnValue(true)),
+  };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const jwt = { signAsync: jest.fn().mockResolvedValue('jwt-token') };
   const config = {
@@ -155,8 +189,10 @@ function makeService(options: {
     users as never,
     resetTokens as never,
     invitations as never,
+    challenges as never,
     sessions as never,
     passwords as never,
+    twoFactor as never,
     audit as never,
     mailer as never,
     jwt as never,
@@ -168,8 +204,10 @@ function makeService(options: {
     users,
     resetTokens,
     invitations,
+    challenges,
     sessions,
     passwords,
+    twoFactor,
     audit,
     mailer,
     jwt,
@@ -472,6 +510,31 @@ describe('AuthService.resetPassword', () => {
     expect(sessions.revokeAllForUser).toHaveBeenCalledWith('user-1');
     expect(sessions.create).toHaveBeenCalledTimes(1);
     expect(result.user).not.toHaveProperty('passwordHash');
+  });
+
+  it('turns the second factor off', async () => {
+    // The reset is the way back in when the authenticator app is gone, so
+    // it cannot leave the second factor active.
+    const token = makeToken();
+    const { service, users, audit } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      resetToken: token,
+    });
+
+    await service.resetPassword(
+      { token: 'raw-token', password: 'a-very-long-password' },
+      META,
+    );
+
+    const patch = updateWith(users, 'twoFactorEnabled');
+    expect(patch.twoFactorEnabled).toBe(false);
+    expect(patch.twoFactorSecret).toBeNull();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.disabled' }),
+    );
   });
 
   it('does not reactivate a deactivated account', async () => {
@@ -1040,5 +1103,312 @@ describe('the audit trail of the authentication events', () => {
         email: 'nuevo@example.com',
       }),
     );
+  });
+});
+
+describe('the second factor of the login', () => {
+  it('asks for the code when the account has the second factor active', async () => {
+    const { service, sessions } = makeService({
+      user: user({ twoFactorEnabled: true }),
+    });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(result.mfaRequired).toBe(true);
+    expect(typeof result.challengeToken).toBe('string');
+    expect(result.token).toBeNull();
+    // No session is opened before the code is confirmed.
+    expect(sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('does not ask for the code when the account does not have it', async () => {
+    const { service } = makeService({ user: user() });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    expect(result.mfaRequired).toBe(false);
+    expect(result.challengeToken).toBeNull();
+    expect(result.token).toBe('jwt-token');
+  });
+
+  it('stores only the hash of the challenge', async () => {
+    const { service, challenges } = makeService({
+      user: user({ twoFactorEnabled: true }),
+    });
+
+    const result = await service.login(
+      { email: 'ana@example.com', password: 'x' },
+      META,
+    );
+
+    const [row] = challenges.save.mock.calls[0];
+    expect(row.tokenHash).not.toBe(result.challengeToken);
+    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.userId).toBe('user-1');
+  });
+
+  it('gives the challenge a short life', async () => {
+    const { service, challenges } = makeService({
+      user: user({ twoFactorEnabled: true }),
+    });
+
+    await service.login({ email: 'ana@example.com', password: 'x' }, META);
+
+    const [row] = challenges.save.mock.calls[0];
+    const minutes = (row.expiresAt.getTime() - Date.now()) / 60000;
+    expect(minutes).toBeGreaterThan(0);
+    expect(minutes).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('the setup of the second factor', () => {
+  it('returns the secret and the uri, and stores the secret encrypted', async () => {
+    const { service, users } = makeService({ user: user() });
+
+    const result = await service.setupTwoFactor('user-1');
+
+    expect(result.secret).toBe('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
+    expect(result.otpauthUri).toContain('otpauth://totp/');
+    const patch = updateWith(users, 'twoFactorSecret');
+    expect(patch.twoFactorSecret).toBe(
+      'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+    );
+    // The setup alone does not activate anything.
+    expect(patch.twoFactorEnabled).toBe(false);
+  });
+
+  it('refuses to start a new setup when the second factor is already active', async () => {
+    const { service } = makeService({
+      user: user({ twoFactorEnabled: true }),
+    });
+
+    const err = await captureError(service.setupTwoFactor('user-1'));
+
+    expect(err).toBeInstanceOf(BadRequestException);
+  });
+
+  it('writes the setup in the audit trail', async () => {
+    const { service, audit } = makeService({ user: user() });
+
+    await service.setupTwoFactor('user-1');
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.setup', userId: 'user-1' }),
+    );
+  });
+});
+
+describe('the activation of the second factor', () => {
+  it('activates it when the code matches', async () => {
+    const { service, users } = makeService({
+      user: user({ twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' }),
+    });
+
+    const result = await service.enableTwoFactor('user-1', '123456');
+
+    expect(result.enabled).toBe(true);
+    expect(updateWith(users, 'twoFactorEnabled').twoFactorEnabled).toBe(true);
+  });
+
+  it('refuses a wrong code and leaves the account without the second factor', async () => {
+    const { service, users, audit } = makeService({
+      user: user({ twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' }),
+      verifyCode: jest.fn().mockReturnValue(false),
+    });
+
+    const err = await captureError(service.enableTwoFactor('user-1', '000000'));
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(users.update).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.failed' }),
+    );
+  });
+
+  it('refuses to activate it when there is no setup', async () => {
+    const { service } = makeService({ user: user() });
+
+    const err = await captureError(service.enableTwoFactor('user-1', '123456'));
+
+    expect(err).toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('the deactivation of the second factor', () => {
+  it('refuses without the right password', async () => {
+    const { service, users, passwords } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      verify: jest.fn().mockResolvedValue(false),
+    });
+
+    const err = await captureError(
+      service.disableTwoFactor('user-1', 'wrong'),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(passwords.verify).toHaveBeenCalled();
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('clears the secret and the flag with the right password', async () => {
+    const { service, users, audit } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+    });
+
+    const result = await service.disableTwoFactor('user-1', 'x');
+
+    expect(result.enabled).toBe(false);
+    const patch = updateWith(users, 'twoFactorEnabled');
+    expect(patch.twoFactorEnabled).toBe(false);
+    expect(patch.twoFactorSecret).toBeNull();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.disabled' }),
+    );
+  });
+});
+
+describe('the verification of the code', () => {
+  const challenge = (over: Record<string, unknown> = {}) => ({
+    id: 'challenge-1',
+    userId: 'user-1',
+    tokenHash: 'hash',
+    createdAt: new Date('2026-01-01'),
+    expiresAt: new Date(Date.now() + 60000),
+    usedAt: null,
+    ip: null,
+    userAgent: null,
+    ...over,
+  });
+
+  it('opens the session when the code matches', async () => {
+    const { service, sessions, audit } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+    });
+
+    const result = await service.verifyTwoFactor(
+      { challengeToken: 'token', code: '123456' },
+      META,
+    );
+
+    expect(result.token).toBe('jwt-token');
+    expect(result.user.email).toBe('ana@example.com');
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.verified' }),
+    );
+  });
+
+  it('consumes the challenge so it cannot be used again', async () => {
+    const { service, challenges } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+    });
+
+    await service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META);
+
+    expect(challenges.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'challenge-1' }),
+      expect.objectContaining({ usedAt: expect.any(Date) }),
+    );
+  });
+
+  it('refuses a wrong code without consuming the challenge', async () => {
+    const { service, challenges, sessions, audit } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+      verifyCode: jest.fn().mockReturnValue(false),
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '000000' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(challenges.update).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'two_factor.failed' }),
+    );
+  });
+
+  it('refuses an expired challenge', async () => {
+    const { service } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge({
+        expiresAt: new Date(Date.now() - 1000),
+      }),
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('refuses a challenge that was already used', async () => {
+    const { service } = makeService({
+      user: user({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge({ usedAt: new Date('2026-01-01') }),
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('refuses when the second factor was turned off meanwhile', async () => {
+    const { service } = makeService({
+      user: user({ twoFactorEnabled: false }),
+      challenge: challenge(),
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+  });
+});
+
+describe('the status of the second factor', () => {
+  it('says whether it is active', async () => {
+    const { service } = makeService({
+      user: user({ twoFactorEnabled: true }),
+    });
+
+    await expect(service.twoFactorStatus('user-1')).resolves.toEqual({
+      enabled: true,
+    });
   });
 });

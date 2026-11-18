@@ -30,6 +30,23 @@ function makeController(overrides: Record<string, unknown> = {}) {
     listSessions: jest.fn().mockResolvedValue([]),
     revokeSession: jest.fn().mockResolvedValue(undefined),
     clearCookie: jest.fn(),
+    login: jest.fn().mockResolvedValue({
+      user: { id: 'user-1' },
+      token: 'jwt-token',
+      mfaRequired: false,
+      challengeToken: null,
+    }),
+    setupTwoFactor: jest.fn().mockResolvedValue({
+      secret: 'ABC',
+      otpauthUri: 'otpauth://totp/x',
+    }),
+    enableTwoFactor: jest.fn().mockResolvedValue({ enabled: true }),
+    disableTwoFactor: jest.fn().mockResolvedValue({ enabled: false }),
+    twoFactorStatus: jest.fn().mockResolvedValue({ enabled: true }),
+    verifyTwoFactor: jest.fn().mockResolvedValue({
+      user: { id: 'user-1' },
+      token: 'jwt-token',
+    }),
     ...overrides,
   };
   const config = { get: jest.fn().mockReturnValue(undefined) };
@@ -109,5 +126,135 @@ describe('AuthController.me', () => {
       UnauthorizedException,
     );
     expect(auth.clearCookie).toHaveBeenCalledWith(res);
+  });
+});
+
+describe('AuthController.login', () => {
+  it('opens the session when the account does not have the second factor', async () => {
+    const { controller } = makeController({
+      login: jest.fn().mockResolvedValue({
+        user: { id: 'user-1' },
+        token: 'jwt-token',
+        mfaRequired: false,
+        challengeToken: null,
+      }),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    const result = await controller.login(
+      { email: 'ana@example.com', password: 'x' } as never,
+      { headers: {} } as never,
+      res as never,
+    );
+
+    expect(res.cookie).toHaveBeenCalled();
+    expect(result).toEqual({ user: { id: 'user-1' } });
+  });
+
+  it('does not open a session when the second factor has to be confirmed', async () => {
+    const { controller } = makeController({
+      login: jest.fn().mockResolvedValue({
+        user: { id: 'user-1' },
+        token: null,
+        mfaRequired: true,
+        challengeToken: 'challenge-token',
+      }),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    const result = await controller.login(
+      { email: 'ana@example.com', password: 'x' } as never,
+      { headers: {} } as never,
+      res as never,
+    );
+
+    expect(res.cookie).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      mfaRequired: true,
+      challengeToken: 'challenge-token',
+    });
+  });
+});
+
+describe('AuthController.twoFactor', () => {
+  it('starts the setup of the second factor for the user of the request', async () => {
+    const { controller, auth } = makeController({
+      setupTwoFactor: jest
+        .fn()
+        .mockResolvedValue({ secret: 'ABC', otpauthUri: 'otpauth://totp/x' }),
+    });
+
+    const result = await controller.setupTwoFactor(request);
+
+    expect(auth.setupTwoFactor).toHaveBeenCalledWith('user-1');
+    expect(result).toEqual({ secret: 'ABC', otpauthUri: 'otpauth://totp/x' });
+  });
+
+  it('activates the second factor with the code', async () => {
+    const { controller, auth } = makeController({
+      enableTwoFactor: jest.fn().mockResolvedValue({ enabled: true }),
+    });
+
+    await controller.enableTwoFactor(request, { code: '123456' } as never);
+
+    expect(auth.enableTwoFactor).toHaveBeenCalledWith('user-1', '123456');
+  });
+
+  it('deactivates the second factor with the password', async () => {
+    const { controller, auth } = makeController({
+      disableTwoFactor: jest.fn().mockResolvedValue({ enabled: false }),
+    });
+
+    await controller.disableTwoFactor(request, { password: 'x' } as never);
+
+    expect(auth.disableTwoFactor).toHaveBeenCalledWith('user-1', 'x');
+  });
+
+  it('says whether the second factor is active', async () => {
+    const { controller, auth } = makeController({
+      twoFactorStatus: jest.fn().mockResolvedValue({ enabled: true }),
+    });
+
+    await expect(controller.twoFactorStatus(request)).resolves.toEqual({
+      enabled: true,
+    });
+    expect(auth.twoFactorStatus).toHaveBeenCalledWith('user-1');
+  });
+
+  it('opens the session when the code is confirmed', async () => {
+    const { controller } = makeController({
+      verifyTwoFactor: jest.fn().mockResolvedValue({
+        user: { id: 'user-1' },
+        token: 'jwt-token',
+      }),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    const result = await controller.verifyTwoFactor(
+      { challengeToken: 'token', code: '123456' } as never,
+      { headers: {} } as never,
+      res as never,
+    );
+
+    expect(res.cookie).toHaveBeenCalled();
+    expect(result).toEqual({ user: { id: 'user-1' } });
+  });
+
+  it('does not open a session when the code is refused', async () => {
+    const { controller } = makeController({
+      verifyTwoFactor: jest
+        .fn()
+        .mockRejectedValue(new UnauthorizedException('El código no es válido')),
+    });
+    const res = { cookie: jest.fn(), clearCookie: jest.fn() };
+
+    await expect(
+      controller.verifyTwoFactor(
+        { challengeToken: 'token', code: '000000' } as never,
+        { headers: {} } as never,
+        res as never,
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(res.cookie).not.toHaveBeenCalled();
   });
 });

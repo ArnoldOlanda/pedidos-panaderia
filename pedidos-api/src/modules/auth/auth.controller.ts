@@ -26,6 +26,11 @@ import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import {
+  DisableTwoFactorDto,
+  EnableTwoFactorDto,
+  VerifyTwoFactorDto,
+} from './dto/two-factor.dto';
 import { Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
@@ -80,8 +85,84 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+  ): Promise<{ user: unknown } | { mfaRequired: true; challengeToken: string }> {
+    const outcome = await this.auth.login(dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+
+    // The second factor is pending: no cookie is set, and the client has
+    // to confirm the code of the authenticator app.
+    if (outcome.mfaRequired) {
+      return {
+        mfaRequired: true,
+        challengeToken: outcome.challengeToken as string,
+      };
+    }
+
+    this.setAuthCookie(res, outcome.token as string);
+    return { user: outcome.user };
+  }
+
+  /**
+   * Starts the enrollment of the authenticator app.
+   *
+   * The secret is returned in clear and only once: the server keeps an
+   * encrypted copy and never gives it back.
+   */
+  @Post('2fa/setup')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  async setupTwoFactor(
+    @Req() req: AuthedRequest,
+  ): Promise<{ secret: string; otpauthUri: string }> {
+    return this.auth.setupTwoFactor(req.user.id);
+  }
+
+  /** Confirms the enrollment: the code of the app has to match. */
+  @Post('2fa/enable')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  async enableTwoFactor(
+    @Req() req: AuthedRequest,
+    @Body() dto: EnableTwoFactorDto,
+  ): Promise<{ enabled: boolean }> {
+    return this.auth.enableTwoFactor(req.user.id, dto.code);
+  }
+
+  /** Turns the second factor off. The password is required. */
+  @Post('2fa/disable')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  async disableTwoFactor(
+    @Req() req: AuthedRequest,
+    @Body() dto: DisableTwoFactorDto,
+  ): Promise<{ enabled: boolean }> {
+    return this.auth.disableTwoFactor(req.user.id, dto.password);
+  }
+
+  /** Whether the second factor of the account is active. */
+  @Get('2fa')
+  @UseGuards(JwtAuthGuard)
+  async twoFactorStatus(
+    @Req() req: AuthedRequest,
+  ): Promise<{ enabled: boolean }> {
+    return this.auth.twoFactorStatus(req.user.id);
+  }
+
+  /**
+   * The second step of the login: the code of the authenticator app opens
+   * the session.
+   */
+  @Post('2fa/verify')
+  @HttpCode(200)
+  @AuthRateLimit()
+  async verifyTwoFactor(
+    @Body() dto: VerifyTwoFactorDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<{ user: unknown }> {
-    const { user, token } = await this.auth.login(dto, {
+    const { user, token } = await this.auth.verifyTwoFactor(dto, {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
     });

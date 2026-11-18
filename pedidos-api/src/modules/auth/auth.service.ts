@@ -33,6 +33,8 @@ import { PasswordResetToken } from './password-reset-token.entity';
 import { PasswordService } from './password.service';
 import { generateSecret, hashSecret } from './secret';
 import { SessionService } from './session.service';
+import { TwoFactorChallenge } from './two-factor-challenge.entity';
+import { TwoFactorService } from './two-factor.service';
 
 /**
  * A session as the "my sessions" screen shows it: enough to recognize a
@@ -78,7 +80,44 @@ export const AUTH_EVENTS = {
   INVITATION_CREATED: 'invitation.created',
   INVITATION_ACCEPTED: 'invitation.accepted',
   SESSION_REVOKED: 'session.revoked',
+  TWO_FACTOR_SETUP: 'two_factor.setup',
+  TWO_FACTOR_ENABLED: 'two_factor.enabled',
+  TWO_FACTOR_DISABLED: 'two_factor.disabled',
+  TWO_FACTOR_VERIFIED: 'two_factor.verified',
+  TWO_FACTOR_FAILED: 'two_factor.failed',
+  TWO_FACTOR_CHALLENGE: 'two_factor.challenge',
 } as const;
+
+/**
+ * The answer of every refused second factor.
+ *
+ * It is the same one for an unknown challenge, an expired one, an already
+ * used one and a wrong code: a different message would tell an attacker
+ * which of them he got right.
+ */
+export const INVALID_TWO_FACTOR_MESSAGE = 'El código no es válido';
+
+/**
+ * The answer of a login that has to wait for the second factor.
+ *
+ * The session is not opened yet: the client sends the code of the
+ * authenticator app to `POST /auth/2fa/verify`.
+ */
+export interface LoginResult {
+  user: PublicUser;
+  /** The session token, or null when the second factor is still pending. */
+  token: string | null;
+  /** Whether the login has to be confirmed with a code. */
+  mfaRequired: boolean;
+  /** The token of the pending step, when there is one. */
+  challengeToken: string | null;
+}
+
+/** The lifetime of a pending second factor step, in seconds. */
+const TWO_FACTOR_CHALLENGE_TTL_SECONDS = 5 * 60;
+
+/** The name that the authenticator app shows as the issuer. */
+const TWO_FACTOR_ISSUER = 'Pedidos Panadería';
 
 /**
  * The one answer every failed login gets. An unknown email, an inactive
@@ -179,8 +218,11 @@ export class AuthService {
     private readonly resetTokens: Repository<PasswordResetToken>,
     @InjectRepository(Invitation)
     private readonly invitations: Repository<Invitation>,
+    @InjectRepository(TwoFactorChallenge)
+    private readonly challenges: Repository<TwoFactorChallenge>,
     private readonly sessions: SessionService,
     private readonly passwords: PasswordService,
+    private readonly twoFactor: TwoFactorService,
     private readonly audit: AuthAuditService,
     @Inject(MAILER) private readonly mailer: Mailer,
     private readonly jwt: JwtService,
@@ -197,7 +239,7 @@ export class AuthService {
   async login(
     dto: LoginDto,
     meta: RequestMeta = {},
-  ): Promise<{ user: PublicUser; token: string }> {
+  ): Promise<LoginResult> {
     const email = normalizeEmail(dto.email);
     // There is a single business today, so the email identifies the account
     // on its own. When the model becomes multi-tenant, the lookup has to
@@ -218,6 +260,25 @@ export class AuthService {
     if (!user.isActive || !passwordMatches) {
       await this.recordLoginFailure(email, meta, user.id);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    // The password is only the first factor: when the account has the
+    // second one active, no session is opened until the code arrives.
+    if (user.twoFactorEnabled) {
+      const challengeToken = await this.issueTwoFactorChallenge(user, meta);
+      await this.recordAudit({
+        userId: user.id,
+        email,
+        event: AUTH_EVENTS.TWO_FACTOR_CHALLENGE,
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent ?? null,
+      });
+      return {
+        user: publicUserFields(user),
+        token: null,
+        mfaRequired: true,
+        challengeToken,
+      };
     }
 
     const { token, sessionId } = await this.startSession(user, meta);
@@ -243,7 +304,277 @@ export class AuthService {
       metadata: { sessionId },
     });
 
+    return {
+      user: publicUserFields(user),
+      token,
+      mfaRequired: false,
+      challengeToken: null,
+    };
+  }
+
+  /**
+   * Starts the enrollment of the authenticator app.
+   *
+   * It returns the secret in clear and the URI that the app reads. The
+   * secret is shown once: the stored copy is encrypted, and this is the
+   * only moment in which the person can copy it.
+   *
+   * The setup alone does not activate anything: the second factor is active
+   * only after the person proves that the app works, with `enableTwoFactor`.
+   */
+  async setupTwoFactor(
+    userId: string,
+  ): Promise<{ secret: string; otpauthUri: string }> {
+    const user = await this.findUserWithTwoFactor(userId);
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+    if (user.twoFactorEnabled) {
+      throw new BadRequestException(
+        'La verificación en dos pasos ya está activada',
+      );
+    }
+
+    const secret = this.twoFactor.generateSecret();
+    // The encryption needs the key of the environment. When it is missing,
+    // the service refuses with a clear message instead of letting the
+    // feature be quietly disabled.
+    const encrypted = this.twoFactor.encryptSecret(secret);
+
+    await this.users.update(
+      { id: user.id },
+      { twoFactorSecret: encrypted, twoFactorEnabled: false },
+    );
+
+    await this.recordAudit({
+      userId: user.id,
+      email: user.email,
+      event: AUTH_EVENTS.TWO_FACTOR_SETUP,
+    });
+
+    return {
+      secret,
+      otpauthUri: this.twoFactor.buildOtpAuthUri({
+        accountName: user.email ?? user.id,
+        issuer: TWO_FACTOR_ISSUER,
+        secret,
+      }),
+    };
+  }
+
+  /**
+   * Activates the second factor: the person proves that the code of the
+   * app matches the secret that was just generated.
+   */
+  async enableTwoFactor(
+    userId: string,
+    code: string,
+  ): Promise<{ enabled: true }> {
+    const user = await this.findUserWithTwoFactor(userId);
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+    if (!user.twoFactorSecret) {
+      throw new BadRequestException(
+        'Primero genera el código de verificación en tu cuenta',
+      );
+    }
+
+    const secret = this.twoFactor.decryptSecret(user.twoFactorSecret);
+    if (!this.twoFactor.verifyCode(secret, code)) {
+      await this.recordAudit({
+        userId: user.id,
+        email: user.email,
+        event: AUTH_EVENTS.TWO_FACTOR_FAILED,
+        metadata: { action: 'enable' },
+      });
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    await this.users.update({ id: user.id }, { twoFactorEnabled: true });
+
+    await this.recordAudit({
+      userId: user.id,
+      email: user.email,
+      event: AUTH_EVENTS.TWO_FACTOR_ENABLED,
+    });
+
+    return { enabled: true };
+  }
+
+  /**
+   * Turns the second factor off.
+   *
+   * The password is required: a session alone is not enough, or somebody
+   * who takes over a session would be able to leave the second factor
+   * aside.
+   */
+  async disableTwoFactor(
+    userId: string,
+    password: string,
+  ): Promise<{ enabled: false }> {
+    const user = await this.findUserWithTwoFactor(userId, {
+      withPassword: true,
+    });
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+
+    if (!user.twoFactorEnabled && !user.twoFactorSecret) {
+      return { enabled: false };
+    }
+
+    const matches = user.passwordHash
+      ? await this.passwords.verify(user.passwordHash, password)
+      : false;
+    if (!matches) {
+      throw new UnauthorizedException('La contraseña no es correcta');
+    }
+
+    await this.users.update(
+      { id: user.id },
+      { twoFactorEnabled: false, twoFactorSecret: null },
+    );
+
+    await this.recordAudit({
+      userId: user.id,
+      email: user.email,
+      event: AUTH_EVENTS.TWO_FACTOR_DISABLED,
+      metadata: { reason: 'password' },
+    });
+
+    return { enabled: false };
+  }
+
+  /** Whether the second factor of the account is active. */
+  async twoFactorStatus(userId: string): Promise<{ enabled: boolean }> {
+    const user = await this.findUserWithTwoFactor(userId);
+    if (!user) {
+      throw new NotFoundException(`User ${userId} not found`);
+    }
+    return { enabled: user.twoFactorEnabled };
+  }
+
+  /**
+   * Confirms the second factor of a pending login and opens the session.
+   *
+   * The challenge is consumed with a conditional update: only the request
+   * that finds the row still unused wins, so the same code cannot open two
+   * sessions.
+   */
+  async verifyTwoFactor(
+    dto: { challengeToken: string; code: string },
+    meta: RequestMeta = {},
+  ): Promise<{ user: PublicUser; token: string }> {
+    const challenge = await this.challenges.findOne({
+      where: { tokenHash: hashSecret(dto.challengeToken) },
+    });
+
+    if (
+      !challenge ||
+      challenge.usedAt ||
+      challenge.expiresAt.getTime() <= Date.now()
+    ) {
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    const user = await this.findUserWithTwoFactor(challenge.userId);
+    if (
+      !user ||
+      !user.isActive ||
+      !user.twoFactorEnabled ||
+      !user.twoFactorSecret
+    ) {
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    const secret = this.twoFactor.decryptSecret(user.twoFactorSecret);
+    if (!this.twoFactor.verifyCode(secret, dto.code)) {
+      await this.recordAudit({
+        userId: user.id,
+        email: user.email,
+        event: AUTH_EVENTS.TWO_FACTOR_FAILED,
+        metadata: { action: 'verify' },
+      });
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    const consumed = await this.challenges.update(
+      { id: challenge.id, usedAt: IsNull() },
+      { usedAt: new Date() },
+    );
+    if (consumed.affected !== 1) {
+      throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+    challenge.usedAt = new Date();
+
+    const { token, sessionId } = await this.startSession(user, meta);
+    await this.users.update({ id: user.id }, { lastLoginAt: new Date() });
+
+    await this.recordAudit({
+      userId: user.id,
+      email: user.email,
+      event: AUTH_EVENTS.TWO_FACTOR_VERIFIED,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: { sessionId },
+    });
+
     return { user: publicUserFields(user), token };
+  }
+
+  /**
+   * Creates the pending step of a two-step login.
+   *
+   * Only the hash of the token is stored, so a leaked database row cannot
+   * be turned into a working challenge.
+   */
+  private async issueTwoFactorChallenge(
+    user: User,
+    meta: RequestMeta,
+  ): Promise<string> {
+    const token = generateSecret();
+    const challenge = this.challenges.create({
+      userId: user.id,
+      tokenHash: hashSecret(token),
+      expiresAt: new Date(
+        Date.now() + TWO_FACTOR_CHALLENGE_TTL_SECONDS * 1000,
+      ),
+      usedAt: null,
+      ip: meta.ip ?? null,
+      userAgent: meta.userAgent ?? null,
+    });
+    await this.challenges.save(challenge);
+    return token;
+  }
+
+  /**
+   * Looks a user up with the columns of the second factor.
+   *
+   * The secret is `select: false`, so it has to be asked for explicitly: a
+   * default query would not bring it, and the code would read an undefined
+   * secret instead of failing loudly.
+   */
+  private async findUserWithTwoFactor(
+    userId: string,
+    options: { withPassword?: boolean } = {},
+  ): Promise<User | null> {
+    const user = await this.users.findOne({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        businessId: true,
+        tokenVersion: true,
+        isActive: true,
+        twoFactorSecret: true,
+        twoFactorEnabled: true,
+        ...(options.withPassword ? { passwordHash: true } : {}),
+      },
+    });
+    return user ?? null;
   }
 
   /** Ends the session the request belongs to. */
@@ -360,7 +691,20 @@ export class AuthService {
       throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
     }
 
-    const user = await this.users.findOne({ where: { id: resetToken.userId } });
+    const user = await this.users.findOne({
+      where: { id: resetToken.userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        businessId: true,
+        tokenVersion: true,
+        isActive: true,
+        twoFactorSecret: true,
+        twoFactorEnabled: true,
+      },
+    });
     if (!user) {
       throw new BadRequestException(INVALID_RESET_TOKEN_MESSAGE);
     }
@@ -395,6 +739,23 @@ export class AuthService {
     // A password change ends every session: the old ones were opened with
     // the old password.
     await this.sessions.revokeAllForUser(user.id);
+
+    // The reset is the way back in when the authenticator app is gone, so
+    // it cannot leave the second factor active: whoever has the email can
+    // take the account, and that is the same trust level as the reset
+    // itself.
+    if (user.twoFactorEnabled || user.twoFactorSecret) {
+      await this.users.update(
+        { id: user.id },
+        { twoFactorEnabled: false, twoFactorSecret: null },
+      );
+      await this.recordAudit({
+        userId: user.id,
+        email: user.email,
+        event: AUTH_EVENTS.TWO_FACTOR_DISABLED,
+        metadata: { reason: 'password_reset' },
+      });
+    }
 
     const { token, sessionId } = await this.startSession(user, meta);
     await this.recordAudit({

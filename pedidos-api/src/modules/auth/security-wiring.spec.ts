@@ -64,6 +64,11 @@ describe('the rate limit of the credential routes', () => {
     expect(
       hasAuthRateLimit(AuthController.prototype, 'acceptInvitation'),
     ).toBe(true);
+    // The second factor is a credential too: the code is a guessable
+    // secret and this is the route that consumes it.
+    expect(hasAuthRateLimit(AuthController.prototype, 'verifyTwoFactor')).toBe(
+      true,
+    );
   });
 
   it('leaves the routes that do not take a credential alone', () => {
@@ -141,6 +146,17 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(AuthController.prototype, 'logoutAll')).toBe(true);
   });
 
+  it('guards the routes of the second factor with a session', () => {
+    expect(hasJwtGuard(AuthController.prototype, 'setupTwoFactor')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'enableTwoFactor')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(AuthController.prototype, 'disableTwoFactor')).toBe(
+      true,
+    );
+    expect(hasJwtGuard(AuthController.prototype, 'twoFactorStatus')).toBe(true);
+  });
+
   it('guards the routes of the staff', () => {
     expect(hasJwtGuard(ProductsController.prototype, 'listTodayAll')).toBe(
       true,
@@ -164,5 +180,11 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(ProductsController.prototype, 'findOne')).toBe(false);
     expect(hasJwtGuard(OrdersController.prototype, 'create')).toBe(false);
     expect(hasJwtGuard(OrdersController.prototype, 'byDni')).toBe(false);
+  });
+
+  it('leaves the verification of the code open, as the login is', () => {
+    // The verification happens before there is a session: it is the step
+    // that opens it.
+    expect(hasJwtGuard(AuthController.prototype, 'verifyTwoFactor')).toBe(false);
   });
 });

@@ -116,6 +116,8 @@ describe('auth cookie flags', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
       { get: jest.fn().mockReturnValue('production') } as unknown as ConfigService,
     );
     service.clearCookie(res);
