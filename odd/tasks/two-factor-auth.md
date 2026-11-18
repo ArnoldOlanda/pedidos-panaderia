@@ -26,7 +26,7 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 - **D2 — Login en dos pasos**: con 2FA activo, `POST /auth/login` **no** devuelve sesión: devuelve `{ mfaRequired: true, challengeToken }` y el cliente manda el código a `POST /auth/2fa/verify`, que sí devuelve la sesión.
 - **D3 — El challenge es de un solo uso y expira**: fila en `two_factor_challenges` con el **hash** del token (sha256, igual que el resto de los tokens del proyecto), `expiresAt` de 5 minutos y `usedAt`. Se consume con un update condicional (`WHERE usedAt IS NULL`), que es el patrón que ya usan el reset de contraseña y las invitaciones.
 - **D4 — Ventana de tolerancia ±1 paso** (30 segundos), que es lo estándar para tolerar la deriva del reloj del teléfono.
-- **D5 — El código se valida con trabajo constante**: un código de 6 dígitos son un millón de combinaciones, así que `POST /auth/2fa/verify` lleva el límite estricto de 5 intentos por minuto y por dirección (el mismo `@AuthRateLimit()` que el login). La respuesta de un código inválido es siempre la misma.
+- **D5 — El código se valida con trabajo constante**: un código de 6 dígitos son un millón de combinaciones, así que `POST /auth/2fa/verify` lleva el límite de las rutas de credencial, que es el mismo del login: **10 intentos por minuto y por dirección** (`AUTH_RATE_LIMIT_MAX`, configurable desde el environment). El límite es más alto que el clásico "5 por minuto" a propósito: el contador es la dirección, y un negocio chico comparte una sola salida detrás del router, así que un límite más bajo dejaría fuera a los empleados de una misma oficina. La respuesta de un código inválido es siempre la misma.
 - **D6 — Desactivar el 2FA pide la contraseña**: con solo una sesión abierta no alcanza; si alguien se apodera de una sesión, no puede dejar el segundo factor de lado.
 - **D7 — El reset de contraseña desactiva el 2FA**: es el camino de recuperación. Quien tiene el correo puede tomar la cuenta, que es el mismo nivel de confianza que el propio reset.
 - **D8 — El secreto se devuelve una sola vez**: en el setup (con su `otpauth://` URI). Después nunca más: ni la API lo devuelve ni el frontend lo guarda.
@@ -41,6 +41,7 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 - [x] **T4** — Endpoints: `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/verify`, el paso de challenge del login, rate limit del verify, reset de contraseña que desactiva el 2FA, auditoría de los eventos — Spec: S1-S3 — route: inline — commit: `f706981`
 - [ ] **T5** — Frontend: paso del código en el login, pantalla de cuenta para activar/desactivar (con QR y secreto manual), copy en español neutral — Spec: S2, S5 — route: subagente — commit: `feat(web): two factor challenge and account screen`
 - [ ] **T6** — Cierre: suite verde, typecheck, build, runbook (qué variable hay que setear y qué pasa si falta), y cierre de la entrega 2 — Spec: S1-S7 — route: inline — commit: `chore(api): two factor runbook and delivery close`
+- [ ] **T7** — Correcciones de la verificación independiente de seguridad: anti-replay del código TOTP, contraseña para activar el 2FA, mensaje uniforme cuando el descifrado falla, límite estricto en `enable`, rastro en la auditoría de un challenge inválido, filtro de metadata y filtro del timing de la ventana — Spec: S1, S3, S7 — route: subagente — commit: `fix(api): close the two factor findings of the security review`
 
 ## Log
 
@@ -89,3 +90,42 @@ El usuario pidió: *"sigamos con la entrega 2 pero guarda en engram para seguir 
 **Estrategia de entrega (slice)**: la rama `feat/secure-auth` ya carga la entrega 1 completa (sin mergear, por decisión del usuario). La entrega 2 va en **un commit por tarea**, para que se pueda revisar y entregar como una porción aparte, apilada sobre la entrega 1. No se mergea, no se pushea y no se despliega sin que el usuario lo diga (S3).
 
 **Verificación hasta acá**: 34 suites / 366 tests en verde, typecheck limpio. Los endpoints nuevos tienen su wiring fijado en `security-wiring.spec.ts` (guard de sesión en setup/enable/disable/status, rate limit estricto en verify).
+
+### L6 — 2026-11-18 — la verificación independiente de seguridad encontró dos huecos graves (T7)
+
+La verificación independiente (subagente `gentle-ai-verify`, read-only, sobre `14edb22`, `34fa08e` y `f706981`) confirmó que el secreto nunca viaja en claro, que no hay IDOR, que el TOTP es correcto contra los vectores de RFC 6238 y que el challenge es de un solo uso. Pero encontró dos huecos que hay que cerrar antes de dar la entrega por terminada:
+
+- **M1 — el código TOTP se podía reutilizar dentro de la ventana**: no se recordaba el último paso aceptado, así que un código interceptado servía dos veces en 90 segundos, y con dos challenges vivos abría dos sesiones. Se cierra con `users.twoFactorLastStep`: el paso aceptado se reclama con un update condicional (`WHERE twoFactorLastStep IS NULL OR twoFactorLastStep < :step`), así que el mismo paso no se puede reclamar dos veces ni en paralelo.
+- **M2 — `setup` + `enable` no pedían la contraseña**: con una sesión secuestrada, un atacante generaba su propio secreto y lo activaba, dejando un 2FA "activo" que la víctima no puede usar. Se cierra pidiendo la contraseña en `enable`, igual que en `disable` (D6).
+
+**Correcciones menores que entran en el mismo trabajo (T7)**:
+
+- **L1**: el límite del `verify` es el mismo del login (10/min por dirección, no 5/min). Se actualiza D5 con el valor real y su motivo (la NAT de un negocio chico), en lugar de inventar un límite que bloquea a los empleados de una misma oficina.
+- **L2**: `sanitizeMetadata` no cubría `code`, `challengeToken` ni `twoFactorSecret`.
+- **L3**: si el descifrado falla (clave rotada o fila corrupta) la respuesta era un 500; ahora es el mismo 401 uniforme.
+- **L4**: la ventana devolvía en el primer acierto, así que el tiempo revelaba el offset. Ahora calcula los tres pasos y compara sin salida temprana.
+- **L6**: `enable` (y `setup`) llevan el límite estricto de las rutas de credencial.
+- **L7**: un challenge desconocido o vencido no dejaba rastro; ahora escribe `two_factor.failed`.
+- **L8**: `two_factor.setup` se audita con la ip y el user agent, como los otros eventos.
+- **L9**: el índice de `userId` que crea la migración falta en la entidad.
+
+**Verificación del revisor**: 34 suites / 368 tests verdes, typecheck y build limpios, y la migración de la entrega 2 figura **pendiente** en la base de desarrollo (nunca se aplicó en ningún entorno), así que se puede agregar la columna del anti-replay en una migración nueva sin historia que reescribir.
+
+**Pendientes que quedan abiertos a propósito (no se implementan en esta entrega)**: la limpieza de las filas vencidas de `two_factor_challenges` (hace falta un job programado, como el de retención del audit trail), el borrado del setup pendiente cuando se empieza otro, y la revocación de las sesiones abiertas cuando se activa el 2FA (decisión de producto: el usuario no espera que activarlo lo desconecte de otros dispositivos).
+
+### L7 — 2026-11-18 — los hallazgos de la verificación de seguridad quedan cerrados (T7)
+
+El trabajo de T7 ya está en el working tree (sin commit: la entrega sigue pendiente de merge y el commit lo decide el parent).
+
+- **M1 (anti-replay)**: `users.twoFactorLastStep` (integer, nullable, migración `1700000011000-TwoFactorAntiReplay`) guarda el último paso del TOTP aceptado. `matchTotpStep` devuelve el paso del código (comparando los tres pasos de la ventana sin salida temprana y gana el más antiguo) y `verifyTwoFactor` lo reclama con un update condicional (`twoFactorLastStep IS NULL OR twoFactorLastStep < :step`, `affected === 1`). El reclamo va **solo** en `verifyTwoFactor`: si el `enable` reclamara el paso, el login siguiente con el mismo código sería rechazado.
+- **M2 (contraseña para activar)**: `POST /auth/2fa/enable` ahora pide `{ code, password }`; sin la contraseña correcta responde 401 con "La contraseña no es correcta" y no activa nada. `setup` sigue sin contraseña (sin `enable` no cambia nada) y `setup` y `enable` ya llevan el `@AuthRateLimit()` de las rutas de credencial.
+- **L1**: D5 queda con el valor real del límite (10 por minuto y por dirección) y su motivo (la NAT de un negocio chico). El decorador no cambia.
+- **L2**: `sanitizeMetadata` filtra `code`, `challengeToken`, `twoFactorSecret`, `otpauth` y `totpSecret`.
+- **L3**: si el descifrado falla, la respuesta es el mismo 401 uniforme; el 503 queda reservado para el caso de que falte la clave en el environment.
+- **L4**: el loop de la ventana no tiene salida temprana.
+- **L6**: `enable` y `setup` llevan el límite estricto.
+- **L7**: un challenge desconocido, vencido o ya usado escribe `two_factor.failed` antes del 401.
+- **L8**: `two_factor.setup` se audita con la ip y el user agent.
+- **L9**: el `@Index('IDX_two_factor_challenges_userId')` de `userId` queda declarado en la entidad.
+
+**Verificación**: 36 suites / 401 tests en verde y typecheck limpio (`npx tsc --noEmit`).
