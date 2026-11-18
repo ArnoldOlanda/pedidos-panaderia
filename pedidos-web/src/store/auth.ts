@@ -15,9 +15,10 @@ export type AuthUserRole = 'OWNER' | 'EMPLOYEE' | 'BUYER';
 export interface AuthPermissions {
   /** Invite staff and manage the team of the business. */
   canManageStaff: boolean;
-  /** Read the catalog of the business: recipes and ingredients, with costs. */
-  canViewCatalog: boolean;
-  /** Write the catalog of the business: ingredients and recipes. */
+  /**
+   * Read and write the catalog of the business: recipes, ingredients and
+   * products. It is open to the whole staff: the buyer stays out.
+   */
   canManageCatalog: boolean;
   /** Publish products to the public catalog. */
   canPublishProducts: boolean;
@@ -28,7 +29,6 @@ export interface AuthPermissions {
 /** The permissions of somebody who is not signed in: nothing. */
 export const NO_PERMISSIONS: AuthPermissions = {
   canManageStaff: false,
-  canViewCatalog: false,
   canManageCatalog: false,
   canPublishProducts: false,
   canManageOrders: false,

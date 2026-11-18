@@ -33,7 +33,7 @@ function badRequestMessage(err: unknown): string {
 
 export function VendorRecipesPage() {
   const user = useAuth((s) => s.user);
-  const { canViewCatalog, canManageCatalog } = usePermissions();
+  const { canManageCatalog } = usePermissions();
   const recipesQuery = useRecipes();
   const create = useCreateRecipe();
   const update = useUpdateRecipe();
@@ -52,15 +52,15 @@ export function VendorRecipesPage() {
     setEditServerError(null);
   }, [editingId]);
 
-  // Reading the catalog is open to the whole staff; writing it is the
-  // owner's business. The screen shows the costs to whoever can read them
-  // and hides the write actions to whoever cannot write.
-  if (user && !canViewCatalog) {
+  // The catalog of the business is read and written by the whole staff: the
+  // employee writes it as the owner does. The buyer stays out, and the screen
+  // says so instead of showing an empty list.
+  if (user && !canManageCatalog) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-          <h1 className="font-heading text-2xl font-semibold text-foreground">Mis recetas</h1>
+          <h1 className="font-heading text-2xl font-semibold text-foreground">Recetas</h1>
           <p className="text-sm">Esta sección es solo para el equipo del negocio.</p>
           <Link
             to="/catalog"
@@ -98,7 +98,7 @@ export function VendorRecipesPage() {
           if (apiErr.status === 400) {
             setCreateServerError(badRequestMessage(err));
           } else if (apiErr.status === 403) {
-            setCreateServerError('Solo el dueño del negocio puede crear recetas');
+            setCreateServerError('Solo el equipo del negocio puede crear recetas');
           } else if (apiErr.status === 409) {
             setCreateServerError(apiErr.message || 'Conflicto al crear la receta');
           } else {
@@ -136,7 +136,7 @@ export function VendorRecipesPage() {
           if (apiErr.status === 400) {
             setEditServerError(badRequestMessage(err));
           } else if (apiErr.status === 403) {
-            setEditServerError('Solo el dueño del negocio puede editar las recetas');
+            setEditServerError('Solo el equipo del negocio puede editar las recetas');
           } else if (apiErr.status === 404) {
             setEditServerError('La receta ya no existe');
           } else {
@@ -152,10 +152,6 @@ export function VendorRecipesPage() {
   const handleDelete = (recipe: Recipe) => {
     remove.mutate(recipe.id);
   };
-
-  // The server accepts the write only from the owner of the business, so the
-  // permission is what decides the write actions, not who published it.
-  const canManage = canManageCatalog;
 
   const columns: RecordColumn<Recipe>[] = [
     { key: 'name', header: 'Nombre', className: 'text-foreground', render: (recipe) => recipe.name },
@@ -181,7 +177,6 @@ export function VendorRecipesPage() {
       render: (recipe) => (
         <RecipeActions
           recipe={recipe}
-          canManage={canManage}
           onEdit={() => setEditingId(recipe.id)}
           onDelete={() => handleDelete(recipe)}
           isDeleting={remove.isPending && remove.variables === recipe.id}
@@ -195,7 +190,7 @@ export function VendorRecipesPage() {
       <header className="flex items-center justify-between gap-3">
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-          <h1 className="font-heading text-2xl font-semibold">Mis recetas</h1>
+          <h1 className="font-heading text-2xl font-semibold">Recetas</h1>
           {user?.name && (
             <p className="text-sm text-muted-foreground">
               Recetas del negocio con sus costos
@@ -209,7 +204,7 @@ export function VendorRecipesPage() {
           >
             Publicar producto →
           </Link>
-          {canManage && (
+          {canManageCatalog && (
             <Button type="button" onClick={() => setCreateOpen(true)}>
               <Plus aria-hidden="true" />
               Crear receta
@@ -277,7 +272,6 @@ export function VendorRecipesPage() {
               renderCard={(recipe) => (
                 <RecipeCard
                   recipe={recipe}
-                  canManage={canManage}
                   onEdit={() => setEditingId(recipe.id)}
                   onDelete={() => handleDelete(recipe)}
                   isDeleting={remove.isPending && remove.variables === recipe.id}

@@ -12,7 +12,6 @@ import { formatPrice } from '../../lib/format';
 import { conversionLabel, INGREDIENT_UNIT_LABELS } from '../../lib/ingredients';
 import type { CreateIngredientInput, Ingredient } from '../../lib/ingredients';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -38,37 +37,8 @@ function validateIngredient(name: string, purchasePrice: number): string | null 
 }
 
 /**
- * The mobile card of a read-only insumo.
- *
- * The employee sees the costs of the catalog but cannot write it, so the
- * write actions are not rendered at all for them.
+ * The mobile card of an insumo.
  */
-function ReadOnlyIngredientCard({ ingredient }: { ingredient: Ingredient }) {
-  return (
-    <article>
-      <Card>
-        <CardContent className="space-y-3">
-          {/* A real h3, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. h3 nests it under the section's h2 heading. */}
-          <h3 className="font-heading text-lg font-semibold">
-            {ingredient.name}
-          </h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">Compra</dt>
-            <dd>
-              {`${formatPrice(ingredient.purchasePrice)} / ${INGREDIENT_UNIT_LABELS[ingredient.purchaseUnit]}`}
-            </dd>
-            <dt className="text-muted-foreground">Conversión</dt>
-            <dd>{conversionLabel(ingredient)}</dd>
-            <dt className="text-muted-foreground">Uso</dt>
-            <dd>{INGREDIENT_UNIT_LABELS[ingredient.usageUnit]}</dd>
-          </dl>
-          <Badge variant="secondary">Solo lectura</Badge>
-        </CardContent>
-      </Card>
-    </article>
-  );
-}
-
 // 400 invalid unit pair / mismatched conversion factor; 403 non-vendor write;
 // 404 missing on update; 409 duplicate name (backend message shown verbatim).
 function writeErrorMessage(err: unknown): string {
@@ -77,7 +47,7 @@ function writeErrorMessage(err: unknown): string {
     return apiErr.message || 'Los datos del insumo no son válidos';
   }
   if (apiErr.status === 403) {
-    return 'Solo el dueño del negocio puede gestionar insumos';
+    return 'Solo el equipo del negocio puede gestionar insumos';
   }
   if (apiErr.status === 404) {
     return 'El insumo ya no existe';
@@ -90,7 +60,7 @@ function writeErrorMessage(err: unknown): string {
 
 export function VendorIngredientsPage() {
   const user = useAuth((s) => s.user);
-  const { canViewCatalog, canManageCatalog } = usePermissions();
+  const { canManageCatalog } = usePermissions();
   const ingredientsQuery = useIngredients();
   const create = useCreateIngredient();
   const update = useUpdateIngredient();
@@ -124,10 +94,10 @@ export function VendorIngredientsPage() {
     setCreateServerError(null);
   }, [createOpen]);
 
-  // Reading the catalog is open to the whole staff; writing it is the
-  // owner's business. The screen shows the costs to whoever can read them
-  // and hides the write actions to whoever cannot write.
-  if (user && !canViewCatalog) {
+  // The catalog of the business is read and written by the whole staff: the
+  // employee writes it as the owner does. The buyer stays out, and the screen
+  // says so instead of showing an empty list.
+  if (user && !canManageCatalog) {
     return (
       <Card className="text-muted-foreground">
         <CardContent className="space-y-3">
@@ -212,17 +182,14 @@ export function VendorIngredientsPage() {
       key: 'actions',
       header: 'Acciones',
       headerClassName: 'text-right',
-      render: (i) =>
-        canManageCatalog ? (
-          <IngredientActions
-            ingredient={i}
-            onEdit={() => setEditingId(i.id)}
-            onDelete={() => handleDelete(i)}
-            isDeleting={remove.isPending && remove.variables === i.id}
-          />
-        ) : (
-          <Badge variant="secondary">Solo lectura</Badge>
-        ),
+      render: (i) => (
+        <IngredientActions
+          ingredient={i}
+          onEdit={() => setEditingId(i.id)}
+          onDelete={() => handleDelete(i)}
+          isDeleting={remove.isPending && remove.variables === i.id}
+        />
+      ),
     },
   ];
 
@@ -241,7 +208,7 @@ export function VendorIngredientsPage() {
             to="/vendor/recipes"
             className="text-sm font-medium text-primary hover:underline"
           >
-            Mis recetas →
+            Recetas →
           </Link>
           {canManageCatalog && (
             <Button type="button" onClick={() => setCreateOpen(true)}>
@@ -308,18 +275,14 @@ export function VendorIngredientsPage() {
               records={ingredients}
               columns={columns}
               getRowKey={(i) => i.id}
-              renderCard={(i) =>
-                canManageCatalog ? (
-                  <IngredientCard
-                    ingredient={i}
-                    onEdit={() => setEditingId(i.id)}
-                    onDelete={() => handleDelete(i)}
-                    isDeleting={remove.isPending && remove.variables === i.id}
-                  />
-                ) : (
-                  <ReadOnlyIngredientCard ingredient={i} />
-                )
-              }
+              renderCard={(i) => (
+                <IngredientCard
+                  ingredient={i}
+                  onEdit={() => setEditingId(i.id)}
+                  onDelete={() => handleDelete(i)}
+                  isDeleting={remove.isPending && remove.variables === i.id}
+                />
+              )}
             />
           )}
       </section>

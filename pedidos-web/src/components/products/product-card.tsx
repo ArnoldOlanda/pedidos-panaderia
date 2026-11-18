@@ -1,37 +1,63 @@
+import { Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { closesInLabel, formatCloseTimeLima, formatPrice } from '@/lib/format';
+import { formatPercent, formatPrice } from '@/lib/format';
 import { PRODUCT_STATUS_BADGE, PRODUCT_STATUS_LABEL, productStatus } from '@/lib/product-status';
-import type { Product } from '../../lib/products';
+import type { PanelProduct } from '@/lib/products';
+import { ProductVisibilityActions } from './product-visibility-actions';
 
 interface ProductCardProps {
-  product: Product;
+  product: PanelProduct;
+  onRename: () => void;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
-  const status = productStatus(product);
+/**
+ * The mobile card of a product of the panel.
+ *
+ * It carries the numbers of the recipe (cost, price, profit and margin) and
+ * the moves the product can make in the catalog.
+ */
+export function ProductCard({ product, onRename }: ProductCardProps) {
+  const status = productStatus(product.visibility);
   return (
     <article>
       <Card>
-        <CardContent>
+        <CardContent className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               {/* A real h3, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. h3 nests it under the section's h2 heading. */}
               <h3 className="font-heading text-lg font-semibold">{product.name}</h3>
+              <p className="text-sm text-muted-foreground">
+                Receta: {product.recipeName || '—'}
+              </p>
               {product.createdByName && (
                 <p className="text-sm text-muted-foreground">
                   Publicado por {product.createdByName}
                 </p>
               )}
-              <p className="text-sm text-muted-foreground">
-                Cierra a las {formatCloseTimeLima(product.closesAt)} ·{' '}
-                {closesInLabel(product.closesAt, product.closed)}
-              </p>
             </div>
             <div className="text-right space-y-1">
               <p className="text-primary font-medium">{formatPrice(product.price)}</p>
               <Badge {...PRODUCT_STATUS_BADGE[status]}>{PRODUCT_STATUS_LABEL[status]}</Badge>
             </div>
+          </div>
+
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">Costo</dt>
+            <dd>{formatPrice(product.cost)}</dd>
+            <dt className="text-muted-foreground">Ganancia</dt>
+            <dd>{formatPrice(product.profit)}</dd>
+            <dt className="text-muted-foreground">Margen</dt>
+            <dd>{formatPercent(product.margin)}</dd>
+          </dl>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onRename}>
+              <Pencil aria-hidden="true" />
+              Renombrar
+            </Button>
+            <ProductVisibilityActions product={product} />
           </div>
         </CardContent>
       </Card>

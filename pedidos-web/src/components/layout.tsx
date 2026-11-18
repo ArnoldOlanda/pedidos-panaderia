@@ -219,12 +219,13 @@ export function Layout() {
           <NavLink to="/catalog" className={navLinkClassName}>
             Catálogo
           </NavLink>
-          {/* Reading the catalog is open to the whole staff; writing it is the
-              owner's business. The group shows up with `canViewCatalog`. */}
-          {permissions.canViewCatalog && (
+          {/* The catalog of the business is read and written by the whole
+              staff (owner and employees); the buyer stays out of it. The group
+              shows up with `canManageCatalog`. */}
+          {permissions.canManageCatalog && (
             <>
               <NavLink to="/vendor/recipes" className={navLinkClassName}>
-                Mis recetas
+                Recetas
               </NavLink>
               <NavLink to="/vendor/ingredients" className={navLinkClassName}>
                 Insumos
@@ -233,7 +234,7 @@ export function Layout() {
           )}
           {permissions.canPublishProducts && (
             <NavLink to="/vendor/products" className={navLinkClassName}>
-              Mis productos
+              Productos
             </NavLink>
           )}
           {permissions.canManageOrders && (

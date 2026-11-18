@@ -1,9 +1,10 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useTodayProducts } from '../hooks/use-today-products';
-import { closesInLabel, formatCloseTimeLima, formatPrice } from '../lib/format';
+import { useCatalogProducts } from '../hooks/use-catalog-products';
+import { formatPrice } from '../lib/format';
 import type { Product } from '../lib/products';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,17 +18,26 @@ function ProductCard({ product }: { product: Product }) {
         <p className="text-primary font-medium">{formatPrice(product.price)}</p>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Cierra a las {formatCloseTimeLima(product.closesAt)} ·{' '}
-          {closesInLabel(product.closesAt, product.closed)}
-        </p>
-        <Link
-          to={`/catalog/${product.id}`}
-          className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-        >
-          Ver detalle
-          <ArrowRight aria-hidden="true" className="size-3.5" />
-        </Link>
+        {/* The exhausted products stay in the catalog, but nobody can order
+            them: the badge says it before the detail page does. */}
+        {product.soldOut && <Badge variant="destructive">Agotado</Badge>}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {!product.soldOut && (
+            <Button type="button" size="sm" asChild>
+              <Link to={`/orders/new?productId=${product.id}`}>
+                <ShoppingBag aria-hidden="true" />
+                Pedir
+              </Link>
+            </Button>
+          )}
+          <Link
+            to={`/catalog/${product.id}`}
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+          >
+            Ver detalle
+            <ArrowRight aria-hidden="true" className="size-3.5" />
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );
@@ -46,12 +56,12 @@ function SkeletonCard() {
 }
 
 export function CatalogPage() {
-  const { data, isLoading, isError, refetch } = useTodayProducts();
+  const { data, isLoading, isError, refetch } = useCatalogProducts();
 
   return (
     <section className="space-y-4">
       {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-      <h1 className="font-heading text-2xl font-semibold tracking-tight">Catálogo diario</h1>
+      <h1 className="font-heading text-2xl font-semibold tracking-tight">Catálogo</h1>
 
       {isLoading && (
         <div aria-hidden="true" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -79,7 +89,7 @@ export function CatalogPage() {
       {!isLoading && !isError && data && data.length === 0 && (
         <Card>
           <CardContent>
-            <p className="text-muted-foreground">Hoy no hay productos publicados</p>
+            <p className="text-muted-foreground">Todavía no hay productos publicados</p>
           </CardContent>
         </Card>
       )}

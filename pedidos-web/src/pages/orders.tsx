@@ -20,7 +20,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function OrderCard({ order }: { order: Order }) {
-  const total = order.product.price * order.quantity;
+  // The total comes from the snapshot of the order: the price the buyer was
+  // charged, not the current price of the catalog.
+  const total = order.unitPrice * order.quantity;
   return (
     <article>
       <Card>
@@ -28,7 +30,7 @@ function OrderCard({ order }: { order: Order }) {
           <div className="space-y-1">
             {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. */}
             <h2 className="font-heading text-lg font-semibold">
-              {order.product.name} × {order.quantity}
+              {order.productName} × {order.quantity}
             </h2>
             <p className="text-xs text-muted-foreground">
               {TIME_FORMAT.format(new Date(order.createdAt))}

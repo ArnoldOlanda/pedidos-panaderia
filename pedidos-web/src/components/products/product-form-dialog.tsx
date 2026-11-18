@@ -17,8 +17,9 @@ interface ProductFormDialogProps {
 }
 
 /**
- * Dialog for the products create flow. Per D5 the products page has no edit
- * mode, so there is no `mode` prop: this is the only flow the page gets.
+ * Dialog for the products create flow. The products page has no edit mode
+ * (renaming has its own dialog), so there is no `mode` prop: this is the only
+ * flow the page gets here.
  *
  * `idPrefix` stays a deterministic literal instead of the `useId()` value so
  * the field ids (`#vendor-products-name`) stay stable and meaningful while
@@ -42,7 +43,10 @@ export function ProductFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Publicar nuevo producto"
-      description={description}
+      description={
+        description ??
+        'Elige la receta y el nombre: el precio sale de la receta, no se escribe a mano.'
+      }
       size={size}
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

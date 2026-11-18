@@ -62,7 +62,7 @@ export const router = createBrowserRouter([
       {
         path: 'vendor/recipes',
         element: (
-          <ProtectedRoute permission="canViewCatalog">
+          <ProtectedRoute permission="canManageCatalog">
             <VendorRecipesPage />
           </ProtectedRoute>
         ),
@@ -70,7 +70,7 @@ export const router = createBrowserRouter([
       {
         path: 'vendor/ingredients',
         element: (
-          <ProtectedRoute permission="canViewCatalog">
+          <ProtectedRoute permission="canManageCatalog">
             <VendorIngredientsPage />
           </ProtectedRoute>
         ),

@@ -5,7 +5,6 @@ import { RecipeActions } from './recipe-actions';
 
 interface RecipeCardProps {
   recipe: Recipe;
-  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
   isDeleting: boolean;
@@ -17,7 +16,6 @@ interface RecipeCardProps {
  */
 export function RecipeCard({
   recipe,
-  canManage,
   onEdit,
   onDelete,
   isDeleting,
@@ -41,7 +39,6 @@ export function RecipeCard({
             </p>
             <RecipeActions
               recipe={recipe}
-              canManage={canManage}
               onEdit={onEdit}
               onDelete={onDelete}
               isDeleting={isDeleting}

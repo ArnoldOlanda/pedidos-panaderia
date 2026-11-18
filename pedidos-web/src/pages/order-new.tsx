@@ -6,7 +6,7 @@ import { usePlaceOrder } from '../hooks/use-place-order';
 import { useResendVerification } from '../hooks/use-resend-verification';
 import { toApiError } from '../lib/api';
 import { getOrCreateDeviceId } from '../lib/device';
-import { closesInLabel, formatCloseTimeLima, formatPrice } from '../lib/format';
+import { formatPrice } from '../lib/format';
 import { useAuth } from '../store/auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -101,7 +101,8 @@ export function OrderNewPage() {
   const placeOrder = usePlaceOrder();
   const pending = placeOrder.isPending;
 
-  const productIsClosed = Boolean(data?.closed) || (data ? new Date(data.closesAt).getTime() <= Date.now() : false);
+  // The exhausted products stay in the catalog, but nobody can order them.
+  const productIsSoldOut = Boolean(data?.soldOut);
 
   // A buyer without a confirmed email cannot order: the server would
   // answer 403 anyway, so the form says it before the person tries.
@@ -213,14 +214,14 @@ export function OrderNewPage() {
         </Alert>
       )}
 
-      {!isLoading && !isError && data && productIsClosed && (
+      {!isLoading && !isError && data && productIsSoldOut && (
         <Card className="text-muted-foreground">
           <CardHeader>
             {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{data.name}</h1>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm">Este producto ya no acepta pedidos.</p>
+            <p className="text-sm">Este producto está agotado por ahora.</p>
             <Link
               to="/catalog"
               className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
@@ -232,15 +233,14 @@ export function OrderNewPage() {
         </Card>
       )}
 
-      {!isLoading && !isError && data && !productIsClosed && (
+      {!isLoading && !isError && data && !productIsSoldOut && (
         <form onSubmit={handleSubmit}>
           <Card>
             <CardHeader>
               {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
               <h1 className="font-heading text-2xl font-semibold tracking-tight">{data.name}</h1>
               <p className="text-sm text-muted-foreground">
-                {formatPrice(data.price)} · Cierra a las {formatCloseTimeLima(data.closesAt)} ·{' '}
-                {closesInLabel(data.closesAt, data.closed)}
+                {formatPrice(data.price)}
               </p>
             </CardHeader>
 

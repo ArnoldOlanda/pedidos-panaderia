@@ -1,9 +1,10 @@
 import { ShoppingBag } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useProduct } from '../hooks/use-product';
-import { closesInLabel, formatCloseTimeLima, formatPrice } from '../lib/format';
+import { formatPrice } from '../lib/format';
 import { toApiError } from '../lib/api';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -73,17 +74,18 @@ export function ProductDetailPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-2xl text-primary">{formatPrice(data.price)}</p>
-            <p className="text-sm text-muted-foreground">
-              Cierra a las {formatCloseTimeLima(data.closesAt)} ·{' '}
-              {closesInLabel(data.closesAt, data.closed)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Disponible: {data.availableDate.slice(0, 10)}
-            </p>
-            {data.closed || new Date(data.closesAt).getTime() <= Date.now() ? (
-              <Button type="button" disabled>
-                Pedido cerrado
-              </Button>
+            {/* The exhausted product stays in the catalog but cannot be
+                ordered: the UI says it before the server refuses it. */}
+            {data.soldOut ? (
+              <>
+                <Badge variant="destructive">Agotado</Badge>
+                <p className="text-sm text-muted-foreground">
+                  Este producto está agotado por ahora.
+                </p>
+                <Button type="button" disabled>
+                  Agotado
+                </Button>
+              </>
             ) : (
               <Button asChild>
                 <Link to={`/orders/new?productId=${data.id}`}>

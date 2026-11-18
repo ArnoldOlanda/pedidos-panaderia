@@ -52,7 +52,9 @@ function OrderRow({ order }: { order: Order }) {
   const isThisPaymentPending =
     updatePayment.isPending && updatePayment.variables?.orderId === order.id;
 
-  const total = order.product.price * order.quantity;
+  // The total comes from the snapshot of the order: the price that was
+  // charged, not the current price of the catalog.
+  const total = order.unitPrice * order.quantity;
   const address =
     order.deliveryChannel === 'PICKUP'
       ? 'Recojo en tienda'
@@ -76,7 +78,7 @@ function OrderRow({ order }: { order: Order }) {
                 <p className="text-xs text-muted-foreground">Nota: {order.buyerNote}</p>
               )}
               <p className="text-sm">
-                {order.product.name} × {order.quantity}{' '}
+                {order.productName} × {order.quantity}{' '}
                 {order.quantity === 1 ? 'unidad' : 'unidades'}
               </p>
               <p className="text-xs text-muted-foreground">

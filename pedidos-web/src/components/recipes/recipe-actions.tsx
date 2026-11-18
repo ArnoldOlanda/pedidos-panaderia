@@ -9,13 +9,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { Recipe } from '@/lib/recipes';
 
 interface RecipeActionsProps {
   recipe: Recipe;
-  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
   isDeleting: boolean;
@@ -26,24 +24,14 @@ interface RecipeActionsProps {
  * mobile card so the delete confirmation dialog is not duplicated. The
  * repeated row actions render as icon-only buttons (Pencil, Trash2) sized to
  * the row height; the AlertDialog keeps icon + text for the destructive
- * confirmation. The read-only badge also lives here: the component picks the
- * shape internally.
+ * confirmation.
  */
 export function RecipeActions({
   recipe,
-  canManage,
   onEdit,
   onDelete,
   isDeleting,
 }: RecipeActionsProps) {
-  if (!canManage) {
-    return (
-      <div className="flex justify-end">
-        <Badge variant="secondary">Solo lectura</Badge>
-      </div>
-    );
-  }
-
   return (
     <div className="flex gap-2 justify-end">
       <Button
