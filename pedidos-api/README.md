@@ -240,7 +240,6 @@ proxies (and never `true`, which trusts any header from anybody).
 
 The audit trail lives in the migration
 `1700000009000-AuthAuditLog.ts`. It is applied with the rest:
-
 ```bash
 npm run migration:run      # from a source checkout
 node dist/database/migrate.js   # in the deploy image
@@ -253,3 +252,61 @@ the repository, so they are compromised by definition. The migration
 deactivated them: they cannot log in and they must not be used. The rows are
 still there with their order history; a later cleanup can delete them.
 
+
+### The second factor (TOTP)
+
+The login has an **optional** second factor: the user can turn it on from
+the "Verificación en dos pasos" screen, and from then on the login asks for
+the six-digit code of an authenticator app (Google Authenticator, Aegis,
+1Password, and the rest).
+
+**The secret is encrypted, never stored in clear.** A TOTP secret cannot be
+hashed the way a password is: verifying a code needs it readable. It is
+encrypted with AES-256-GCM, and the key of the encryption comes from the
+environment:
+
+```
+TWO_FACTOR_ENCRYPTION_KEY=<32 bytes in base64>
+```
+
+Generate it with `openssl rand -base64 32`.
+
+**The variable is optional at boot and mandatory to activate the second
+factor.** A deployment without it starts normally and the accounts without
+a second factor keep working; what fails is `POST /auth/2fa/setup`, which
+answers with a clear message ("La verificación en dos pasos no está
+configurada en este servidor") instead of quietly letting anybody in.
+
+**Set it before the first user turns the second factor on, and never rotate
+it.** The key decrypts the stored secret: rotating it leaves every account
+with the second factor active unable to log in (the code check fails), and
+the only way back is the password reset, which turns the second factor off.
+If the key is lost, the same thing happens.
+
+**The endpoints** (all under `/api`):
+
+| Route | Session | What it does |
+|---|---|---|
+| `POST /auth/login` | no | Answers `{ mfaRequired: true, challengeToken }` when the account has the second factor active, instead of opening the session. |
+| `POST /auth/2fa/verify` | no | Body `{ challengeToken, code }`. Opens the session and consumes the challenge. It carries the strict rate limit of the credential routes. |
+| `GET /auth/2fa` | yes | `{ enabled }`: whether the second factor of the account is active. |
+| `POST /auth/2fa/setup` | yes | Generates a secret and returns it, once, with the `otpauth://` URI. It does not activate anything yet. |
+| `POST /auth/2fa/enable` | yes | Body `{ code }`. Activates the second factor once the code matches. |
+| `POST /auth/2fa/disable` | yes | Body `{ password }`. Turns it off. The password is required, so a stolen session is not enough. |
+
+**A challenge lives five minutes and is used once.** Only its hash is
+stored, and it is consumed with a conditional update, so the same code
+cannot open two sessions.
+
+**A password reset turns the second factor off.** It is the way back in when
+the phone is lost: whoever has the email can take the account, and that is
+the same trust level as the reset itself.
+
+The events of the second factor join the audit trail: `two_factor.setup`,
+`two_factor.enabled`, `two_factor.disabled`, `two_factor.verified`,
+`two_factor.failed` and `two_factor.challenge`. The last one records that a
+password was accepted and the second factor is still pending, which is what
+makes a brute force against the password of a protected account visible.
+
+The schema of the second factor lives in the migration
+`1700000010000-TwoFactorAuth.ts`.

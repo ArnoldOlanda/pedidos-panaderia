@@ -54,6 +54,7 @@ Railway builds from it on every push to `main`.
 | `NODE_ENV` | `production` | |
 | `TZ` | `America/Lima` | **required**, see below |
 | `PORT` | injected by Railway | do not set |
+| `TWO_FACTOR_ENCRYPTION_KEY` | `openssl rand -base64 32` | encrypts the second factor (TOTP). Optional to boot, mandatory to activate it, and **never rotate it** |
 
 `TZ` is not optional. `products.closesAt` is a `timestamp without time zone`:
 Node parses it using the process timezone and compares it against the current
