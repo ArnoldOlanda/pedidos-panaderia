@@ -272,7 +272,6 @@ Alternativa: `gentle-ai review mode disable --scope clone` (la vía `D` del main
 **Cómo se reactivaría**: si este repo vuelve a necesitar receipt nativo, hay dos caminos honestos: (a) avanzar la base (`origin/main` avanza con un merge+push) para que el siguiente chunk entre chico, o (b) volver a encender el switch del clon y partir el trabajo en commits más chicos desde el principio.
 
 ### L15 — 2026-11-18 — T10 cambió después del cierre (anotación, no reescritura)
-
 El usuario corrigió la política de escritura del catálogo base el 2026-11-18: *"la recete puede ser editada por cualquier empleado o dueno con acceso"* y, ante la pregunta del alcance, *"Todo el catálogo base y los productos"*.
 
 **Lo que T10 sigue cerrando**: el empleado **ve** los costos del catálogo base (las lecturas quedan en `@Roles('OWNER','EMPLOYEE')`, el `BUYER` fuera) y el dueño conserva la gestión del equipo y las invitaciones.
@@ -280,6 +279,10 @@ El usuario corrigió la política de escritura del catálogo base el 2026-11-18:
 **Lo que T10 dejó de exigir**: que "las escrituras siguen siendo solo del dueño". A partir de la feature `catalogo-permanente` (`odd/tasks/catalogo-permanente.md`), las escrituras de recetas, insumos y productos las puede hacer cualquier empleado o dueño. Consecuencias: `canManageCatalog` pasa a ser de todo el personal, `canViewCatalog` se elimina del contrato de `/auth/me`, las escrituras de recetas e insumos pasan a `@Roles('OWNER','EMPLOYEE')` y `RecipesService.update/remove` dejan de exigir que quien edita sea el creador.
 
 Esta anotación **no reescribe** T10: deja registro de qué cambió, cuándo y por qué.
+
+### L16 — 2026-11-18 — dónde quedó el cambio
+
+La feature que lo implementó es `odd/tasks/catalogo-permanente.md` (rama `feat/catalogo-permanente`), tareas T6 (`canManageCatalog` para todo el personal, `canViewCatalog` eliminado, escrituras de recetas e insumos abiertas al personal, `RecipesService` sin exigir ser el creador) y T5 (se eliminó el cierre diario). La verificación de que el `BUYER` sigue sin ver el catálogo base y de que el empleado sí escribe está en el log L6 de ese tracker.
 
 ### L14 — 2026-11-07 — decisiones del usuario y paso a la entrega 2 (verbatim)
 

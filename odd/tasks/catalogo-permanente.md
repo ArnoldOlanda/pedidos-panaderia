@@ -125,7 +125,7 @@ El total del pedido se calcula **con `unitPrice`**, nunca con `product.price`.
 - [x] **T7** — Frontend del catálogo: el catálogo público muestra los productos permanentes (con los agotados marcados y sin botón de pedir), el detalle del producto pierde la fecha de cierre, y el panel de administración permite mostrar/ocultar/marcar agotado, con costo, precio y ganancia — Spec: S3, S4, S6, S7, S8 — route: subagente — commit: `43ed79b`
 - [x] **T8** — Frontend del pedido: el formulario de publicación ya no pide precio ni fecha de cierre (el precio sale de la receta y se muestra con la ganancia), y "Mis pedidos" y el tablero calculan el total con `unitPrice` — Spec: S3, S5 — route: subagente — commit: `43ed79b`
 - [x] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (publicar producto, ver precio y ganancia, ocultar y agotar, rechazo del pedido agotado, snapshot del precio, empleado escribiendo recetas e insumos, `BUYER` sin acceso al catálogo) — Spec: S10 — route: inline — commit: `chore(odd): verify the permanent catalog delivery`
-- [ ] **T10** — Cierre: trackers anteriores anotados con el cambio de requisito, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the permanent catalog feature`
+- [x] **T10** — Cierre: trackers anteriores anotados con el cambio de requisito, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the permanent catalog feature`
 
 ## Log
 
@@ -215,3 +215,11 @@ Los datos de prueba se borraron al terminar; la base local quedó como estaba an
 - **Un `PATCH /products/:id` (renombrar) no toca el precio**: el precio se refresca sólo cuando se guarda la receta. Si mañana el dueño quiere ajustar el precio de un producto sin tocar la receta, hace falta otra regla.
 - **Pendiente de housekeeping** (de entregas anteriores, no de esta): jobs de retención para `auth_audit_log`, `two_factor_challenges` y `email_verifications`, y decidir si activar el 2FA revoca las sesiones abiertas.
 - **No se corrió differential check contra el commit base**: los contratos de `products` y de `orders` cambiaron de forma y sus consumidores se adaptaron en el mismo diff. La cobertura viene de la suite (508 tests) y del e2e.
+
+### L8 — 2026-11-18 — estado al cerrar
+
+**CERRADA**. Commits: `001c018` (tracker), `d55f7c8` (API: esquema + catálogo permanente), `6d0829f` (API: snapshot del pedido), `37140f9` (API: el personal escribe el catálogo + se va el cierre diario), `b328d73` (se desinstala `@nestjs/schedule`), `43ed79b` (web: catálogo permanente, panel, publicación sin precio), `040c341` (verificación), `chore(odd): close the permanent catalog feature` (este cierre). Rama `feat/catalogo-permanente`, apilada sobre `feat/operacion-del-negocio` → `feat/buyer-account` → `feat/secure-auth`.
+
+**Sin merge, sin push, sin deploy** (S9): la producción sigue con el login viejo por DNI y sin el catálogo permanente.
+
+**Lo que sigue del plan de Engram** (`ecommerce-pasteleria-plan`): **F3** (producción por lotes y vencimientos: los tortas y quesillos que caducan), **F5** (insumos con inventario: compras a proveedor y stock real), y el **carrito y checkout** de F4, que esta entrega no tocó (el plan lo enunciaba como parte de F4, pero las decisiones del usuario fueron sobre el catálogo y el precio). Quedan además abiertas: el **precio** (hoy sale de la receta, sin ajuste manual por producto) y la **ficha del producto** (foto y descripción: el plan las mencionaba y no se pidieron).
