@@ -48,7 +48,7 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 
 > "1- si el empleado puede ver los costos para poner un precio a un producto. 2- si tenemos que bloquearlo tambien, 3- merge aun pendiente, sigamos con la entrega 2 pero guarda en engram para seguir en otra sesion estas implementaciones."
 
-**Cómo se lee**: el usuario respondió las dos preguntas abiertas de la entrega 1 (items 1 y 2),ya dejó el merge pendiente (item 3) y pide seguir con la entrega 2, guardando el resto en Engram para otra sesión.
+**Cómo se lee**: el usuario respondió las dos preguntas abiertas de la entrega 1 (items 1 y 2), ya dejó el merge pendiente (item 3) y pide seguir con la entrega 2, guardando el resto en Engram para otra sesión.
 
 **Decisiones que dejó, y que NO son de esta feature** (quedan en `odd/tasks/secure-auth.md`):
 1. El empleado **puede ver los costos** del catálogo base → tarea T10 de `secure-auth.md`.
