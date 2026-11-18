@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { NotFoundException } from '@nestjs/common';
+import { Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { OrdersService } from './orders.service';
 import { WebpushService } from '../push/webpush.service';
 jest.mock('@nestjs/typeorm', () => ({
@@ -12,11 +13,23 @@ const VENDOR = '22222222-2222-2222-2222-222222222222';
 const ORDER_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const PRODUCT_ID = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 const BUYER_ID = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+const BUSINESS_ID = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+const OTHER_BUSINESS_ID = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 
-const product = (o: Partial<{ id: string; name: string; createdById: string; closed: boolean; closesAt: Date }> = {}) => ({
+const product = (o: Partial<{
+  id: string;
+  name: string;
+  createdById: string;
+  createdBy: { id: string; businessId: string };
+  closed: boolean;
+  closesAt: Date;
+}> = {}) => ({
   id: PRODUCT_ID,
   name: 'Pan de chocolate',
   createdById: VENDOR,
+  // The creator of the product carries the business of the product: it is
+  // the business the order belongs to.
+  createdBy: { id: VENDOR, businessId: BUSINESS_ID },
   closed: false,
   closesAt: new Date(Date.now() + 60 * 60 * 1000),
   ...o,
@@ -28,12 +41,22 @@ const order = (o: Partial<{
   product: ReturnType<typeof product>;
   buyerId: string | null;
   buyerDeviceId: string | null;
+  businessId: string;
+  deliveryChannel: 'DELIVERY' | 'PICKUP';
+  paymentMethod: 'YAPE' | 'CASH';
+  paymentStatus: 'PENDING' | 'PAID';
+  paidAt: Date | null;
 }> = {}) => ({
   id: ORDER_ID,
   status: 'PENDIENTE' as const,
   product: product(),
   buyerId: BUYER_ID,
   buyerDeviceId: DEVICE_ID,
+  businessId: BUSINESS_ID,
+  deliveryChannel: 'DELIVERY' as const,
+  paymentMethod: 'CASH' as const,
+  paymentStatus: 'PENDING' as const,
+  paidAt: null,
   ...o,
 });
 
@@ -51,6 +74,27 @@ const baseDto = () => ({
 const buyer = (over: Partial<{ id: string; emailVerified: boolean }> = {}) => ({
   id: BUYER_ID,
   emailVerified: true,
+  ...over,
+});
+
+/** The owner of the business of the session. */
+const owner = (over: Partial<{ id: string; businessId: string }> = {}) => ({
+  id: VENDOR,
+  businessId: BUSINESS_ID,
+  ...over,
+});
+
+/** An employee of the business of the session. */
+const employee = (over: Partial<{ id: string; businessId: string }> = {}) => ({
+  id: '99999999-9999-9999-9999-999999999999',
+  businessId: BUSINESS_ID,
+  ...over,
+});
+
+/** Somebody of another business. */
+const outsider = (over: Partial<{ id: string; businessId: string }> = {}) => ({
+  id: '88888888-8888-8888-8888-888888888888',
+  businessId: OTHER_BUSINESS_ID,
   ...over,
 });
 
@@ -85,7 +129,10 @@ describe('OrdersService', () => {
 
       const saved = await svc.create(dto, buyer());
 
-      expect(products.findOne).toHaveBeenCalledWith({ where: { id: dto.productId } });
+      expect(products.findOne).toHaveBeenCalledWith({
+        where: { id: dto.productId },
+        relations: { createdBy: true },
+      });
       expect(orders.create).toHaveBeenCalledWith(
         expect.objectContaining({
           productId: dto.productId,
@@ -105,6 +152,86 @@ describe('OrdersService', () => {
       expect(saved.buyerNote).toBe(dto.note);
       expect(saved.buyerDeviceId).toBe(dto.buyerDeviceId);
       expect(saved.buyerId).toBe(BUYER_ID);
+    });
+
+    it('belongs to the business of the creator of the product, with the default channel and payment', async () => {
+      // The order belongs to the business of the product, not to the buyer:
+      // that business is the one that will operate the order.
+      const dto = baseDto();
+      products.findOne.mockResolvedValue(
+        product({ createdBy: { id: 'other-user', businessId: BUSINESS_ID } }),
+      );
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.businessId).toBe(BUSINESS_ID);
+      expect(saved.deliveryChannel).toBe('DELIVERY');
+      expect(saved.paymentMethod).toBe('CASH');
+      expect(saved.paymentStatus).toBe('PENDING');
+      expect(saved.paidAt).toBeNull();
+    });
+
+    it('keeps the channel and the payment method the buyer declared', async () => {
+      const dto = { ...baseDto(), deliveryChannel: 'PICKUP', paymentMethod: 'YAPE' } as const;
+      products.findOne.mockResolvedValue(product());
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.deliveryChannel).toBe('PICKUP');
+      expect(saved.paymentMethod).toBe('YAPE');
+      expect(saved.paymentStatus).toBe('PENDING');
+    });
+
+    it('refuses a delivery without address', async () => {
+      const dto = { ...baseDto(), address: undefined, deliveryChannel: 'DELIVERY' } as const;
+      products.findOne.mockResolvedValue(product());
+
+      await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(dto, buyer())).rejects.toThrow(
+        'La dirección es obligatoria para la entrega a domicilio',
+      );
+      expect(orders.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses a delivery with a blank address', async () => {
+      const dto = { ...baseDto(), address: '   ', deliveryChannel: 'DELIVERY' } as const;
+      products.findOne.mockResolvedValue(product());
+
+      await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(orders.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts a pickup in the store without address and keeps it empty', async () => {
+      const dto = { ...baseDto(), address: undefined, deliveryChannel: 'PICKUP' } as const;
+      products.findOne.mockResolvedValue(product());
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.deliveryChannel).toBe('PICKUP');
+      expect(saved.buyerAddress).toBe('');
+      expect(orders.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the address of a delivery', async () => {
+      const dto = { ...baseDto(), deliveryChannel: 'DELIVERY' } as const;
+      products.findOne.mockResolvedValue(product());
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.deliveryChannel).toBe('DELIVERY');
+      expect(saved.buyerAddress).toBe(dto.address);
     });
 
     it('refuses the order of an account that did not confirm its email', async () => {
@@ -176,12 +303,12 @@ describe('OrdersService', () => {
   });
 
   describe('listByProduct', () => {
-    it('returns the orders of the product for the staff that published it', async () => {
+    it('returns the orders of the product for the staff of the business', async () => {
       const rows = [order()];
       products.findOne.mockResolvedValue(product());
       orders.find.mockResolvedValue(rows);
 
-      const result = await svc.listByProduct(PRODUCT_ID, VENDOR);
+      const result = await svc.listByProduct(PRODUCT_ID, owner());
 
       expect(orders.find).toHaveBeenCalledWith({
         where: { productId: PRODUCT_ID },
@@ -191,12 +318,169 @@ describe('OrdersService', () => {
       expect(result).toEqual(rows);
     });
 
+    it('lets an employee of the business see a product published by somebody else', async () => {
+      // The boundary is the business, not the publisher of the product.
+      products.findOne.mockResolvedValue(
+        product({ createdBy: { id: 'other-user', businessId: BUSINESS_ID } }),
+      );
+      orders.find.mockResolvedValue([order()]);
+
+      const result = await svc.listByProduct(PRODUCT_ID, employee());
+
+      expect(result).toHaveLength(1);
+      expect(orders.find).toHaveBeenCalledTimes(1);
+    });
+
     it('refuses the product of somebody else', async () => {
       products.findOne.mockResolvedValue(product());
 
-      await expect(svc.listByProduct(PRODUCT_ID, BUYER_ID)).rejects.toBeInstanceOf(
+      await expect(svc.listByProduct(PRODUCT_ID, outsider())).rejects.toBeInstanceOf(
         ForbiddenException,
       );
+    });
+  });
+
+  describe('listBusiness', () => {
+    it('lists every order of the business, newest first', async () => {
+      const rows = [order(), order({ id: 'other' })];
+      orders.find.mockResolvedValue(rows);
+
+      const result = await svc.listBusiness(employee());
+
+      expect(orders.find).toHaveBeenCalledWith({
+        where: { businessId: BUSINESS_ID },
+        order: { createdAt: 'DESC' },
+        relations: { product: true },
+      });
+      expect(result).toEqual(rows);
+    });
+
+    it('filters by the state, the payment, the channel and the dates', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listBusiness(owner(), {
+        status: 'LISTO',
+        paymentStatus: 'PAID',
+        deliveryChannel: 'PICKUP',
+        from: '2026-01-01',
+        to: '2026-01-31',
+      });
+
+      expect(orders.find).toHaveBeenCalledWith({
+        where: {
+          businessId: BUSINESS_ID,
+          status: 'LISTO',
+          paymentStatus: 'PAID',
+          deliveryChannel: 'PICKUP',
+          createdAt: Between(
+            new Date('2026-01-01T00:00:00.000-05:00'),
+            new Date('2026-01-31T23:59:59.999-05:00'),
+          ),
+        },
+        order: { createdAt: 'DESC' },
+        relations: { product: true },
+      });
+    });
+
+    it('filters by the oldest day alone', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listBusiness(owner(), { from: '2026-01-01' });
+
+      expect(orders.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            businessId: BUSINESS_ID,
+            createdAt: MoreThanOrEqual(
+              new Date('2026-01-01T00:00:00.000-05:00'),
+            ),
+          }),
+        }),
+      );
+    });
+
+    it('filters by the newest day alone', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listBusiness(owner(), { to: '2026-01-31' });
+
+      expect(orders.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            businessId: BUSINESS_ID,
+            createdAt: LessThanOrEqual(
+              new Date('2026-01-31T23:59:59.999-05:00'),
+            ),
+          }),
+        }),
+      );
+    });
+
+    it('does not filter by the author of the order', async () => {
+      // The board is the board of the business: the orders of the products
+      // published by somebody else are part of it.
+      orders.find.mockResolvedValue([]);
+
+      await svc.listBusiness(employee());
+
+      const where = (orders.find.mock.calls[0][0] as any).where;
+      expect(Object.keys(where)).toEqual(['businessId']);
+      expect(where).not.toHaveProperty('buyerId');
+      expect(where).not.toHaveProperty('createdById');
+    });
+
+    it('never shows the orders of another business', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listBusiness(outsider());
+
+      expect(orders.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ businessId: OTHER_BUSINESS_ID }),
+        }),
+      );
+    });
+  });
+
+  describe('updatePayment', () => {
+    it('marks the order as paid and seals the moment', async () => {
+      orders.findOne.mockResolvedValue(order());
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.updatePayment(ORDER_ID, 'PAID', employee());
+
+      expect(saved.paymentStatus).toBe('PAID');
+      expect(saved.paidAt).toBeInstanceOf(Date);
+      expect(orders.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the payment back to pending and drops the moment', async () => {
+      orders.findOne.mockResolvedValue(
+        order({ paymentStatus: 'PAID', paidAt: new Date() }),
+      );
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.updatePayment(ORDER_ID, 'PENDING', employee());
+
+      expect(saved.paymentStatus).toBe('PENDING');
+      expect(saved.paidAt).toBeNull();
+    });
+
+    it('refuses the order of another business', async () => {
+      orders.findOne.mockResolvedValue(order({ businessId: OTHER_BUSINESS_ID }));
+
+      await expect(
+        svc.updatePayment(ORDER_ID, 'PAID', owner()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(orders.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses an order that does not exist', async () => {
+      orders.findOne.mockResolvedValue(null);
+
+      await expect(
+        svc.updatePayment(ORDER_ID, 'PAID', employee()),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
@@ -206,7 +490,7 @@ describe('OrdersService', () => {
       orders.save.mockImplementation(async (o: any) => o);
       webpush.sendToDevice.mockResolvedValue({ delivered: 1, removed: 0 });
 
-      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', VENDOR);
+      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', owner());
 
       expect(saved.status).toBe('LISTO');
       expect(webpush.sendToDevice).toHaveBeenCalledTimes(1);
@@ -217,11 +501,39 @@ describe('OrdersService', () => {
       }, { orderId: ORDER_ID });
     });
 
+    it('lets an employee of the business move an order published by somebody else', async () => {
+      // The order belongs to the business, not to the publisher of the
+      // product: any employee of the business can move it.
+      orders.findOne.mockResolvedValue(
+        order({
+          product: product({
+            createdBy: { id: 'other-user', businessId: BUSINESS_ID },
+          }),
+        }),
+      );
+      orders.save.mockImplementation(async (o: any) => o);
+
+      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', employee());
+
+      expect(saved.status).toBe('LISTO');
+    });
+
+    it('refuses to move the order of another business', async () => {
+      orders.findOne.mockResolvedValue(
+        order({ businessId: OTHER_BUSINESS_ID }),
+      );
+
+      await expect(
+        svc.updateStatus(ORDER_ID, 'LISTO', owner()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(orders.save).not.toHaveBeenCalled();
+    });
+
     it('does NOT call webpush on ENTREGADO transition', async () => {
       orders.findOne.mockResolvedValue(order({ status: 'LISTO' }));
       orders.save.mockImplementation(async (o: any) => o);
 
-      const saved = await svc.updateStatus(ORDER_ID, 'ENTREGADO', VENDOR);
+      const saved = await svc.updateStatus(ORDER_ID, 'ENTREGADO', owner());
 
       expect(saved.status).toBe('ENTREGADO');
       expect(webpush.sendToDevice).not.toHaveBeenCalled();
@@ -232,7 +544,7 @@ describe('OrdersService', () => {
       orders.save.mockImplementation(async (o: any) => o);
       webpush.sendToDevice.mockRejectedValue(new Error('VAPID not configured'));
 
-      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', VENDOR);
+      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', owner());
 
       expect(saved.status).toBe('LISTO');
       expect(errorSpy).toHaveBeenCalledWith(
@@ -246,7 +558,7 @@ describe('OrdersService', () => {
       orders.findOne.mockResolvedValue(order({ buyerDeviceId: null }));
       orders.save.mockImplementation(async (o: any) => o);
 
-      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', VENDOR);
+      const saved = await svc.updateStatus(ORDER_ID, 'LISTO', owner());
 
       expect(saved.status).toBe('LISTO');
       expect(webpush.sendToDevice).not.toHaveBeenCalled();

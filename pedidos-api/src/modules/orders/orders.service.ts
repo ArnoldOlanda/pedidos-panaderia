@@ -6,11 +6,54 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import {
+  Between,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { Order } from './order.entity';
 import { Product } from '../products/product.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { WebpushService } from '../push/webpush.service';
+
+/**
+ * How the order is delivered.
+ *
+ * It is an axis of its own: `PICKUP` (recojo en tienda) and `DELIVERY` (a
+ * domicilio) are ways of delivering, never ways of paying.
+ */
+export type DeliveryChannel = 'DELIVERY' | 'PICKUP';
+
+/**
+ * How the order is paid.
+ *
+ * `YAPE` is a way to pay (like cash), never a way of delivering: the
+ * business confirms the payment by hand, because there is no public
+ * commerce API for Yape.
+ */
+export type PaymentMethod = 'YAPE' | 'CASH';
+
+/** What the business knows about the payment of the order. */
+export type PaymentStatus = 'PENDING' | 'PAID';
+
+/**
+ * The filters of the board of the business.
+ *
+ * Every one of them is optional: an empty filter is the whole board.
+ */
+export interface BusinessOrderFilters {
+  /** The preparation/delivery state of the order. */
+  status?: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
+  /** What the business knows about the payment. */
+  paymentStatus?: PaymentStatus;
+  /** Where the order is delivered. */
+  deliveryChannel?: DeliveryChannel;
+  /** The oldest day of the board (inclusive), as `YYYY-MM-DD`. */
+  from?: string;
+  /** The newest day of the board (inclusive), as `YYYY-MM-DD`. */
+  to?: string;
+}
 
 /**
  * The buyer of the session.
@@ -23,6 +66,20 @@ export interface BuyerIdentity {
   id: string;
   /** Whether the account confirmed its email. */
   emailVerified: boolean;
+}
+
+/**
+ * The staff of the session.
+ *
+ * The business is what gives access to the orders: every member of the
+ * business sees the orders of the business, not only the ones of the
+ * products they published themselves.
+ */
+export interface StaffIdentity {
+  /** The id of the account of the session. */
+  id: string;
+  /** The business the staff belongs to. */
+  businessId: string;
 }
 
 @Injectable()
@@ -47,7 +104,13 @@ export class OrdersService {
       throw new ForbiddenException('Confirma tu correo para poder pedir');
     }
 
-    const product = await this.products.findOne({ where: { id: dto.productId } });
+    // The creator of the product is loaded with its business: the order
+    // belongs to that business, and that is what gives the staff access to
+    // it later.
+    const product = await this.products.findOne({
+      where: { id: dto.productId },
+      relations: { createdBy: true },
+    });
     if (!product) {
       throw new NotFoundException('El producto no existe');
     }
@@ -57,16 +120,35 @@ export class OrdersService {
     if (product.closesAt.getTime() <= Date.now()) {
       throw new BadRequestException('El pedido de este producto ya cerró');
     }
+
+    const deliveryChannel: DeliveryChannel = dto.deliveryChannel ?? 'DELIVERY';
+    const paymentMethod: PaymentMethod = dto.paymentMethod ?? 'CASH';
+
+    // A delivery needs an address; a pickup in the store does not. The
+    // address is the snapshot of the buyer, so a pickup keeps it empty
+    // instead of storing a place where nobody is going to show up.
+    const address = (dto.address ?? '').trim();
+    if (deliveryChannel === 'DELIVERY' && address.length === 0) {
+      throw new BadRequestException(
+        'La dirección es obligatoria para la entrega a domicilio',
+      );
+    }
+
     const order = this.orders.create({
       productId: dto.productId,
+      businessId: product.createdBy.businessId,
       buyerId: buyer.id,
       buyerName: dto.name,
       buyerPhone: dto.phone,
-      buyerAddress: dto.address,
+      buyerAddress: deliveryChannel === 'DELIVERY' ? address : '',
       buyerNote: dto.note ?? null,
       buyerDeviceId: dto.buyerDeviceId ?? null,
       quantity: dto.quantity,
       status: 'PENDIENTE',
+      deliveryChannel,
+      paymentMethod,
+      paymentStatus: 'PENDING',
+      paidAt: null,
     });
     return this.orders.save(order);
   }
@@ -87,14 +169,20 @@ export class OrdersService {
 
   async listByProduct(
     productId: string,
-    requestingUserId: string,
+    staff: StaffIdentity,
   ): Promise<Order[]> {
-    const product = await this.products.findOne({ where: { id: productId } });
+    const product = await this.products.findOne({
+      where: { id: productId },
+      relations: { createdBy: true },
+    });
     if (!product) {
       throw new NotFoundException(`product ${productId} not found`);
     }
-    if (product.createdById !== requestingUserId) {
-      throw new ForbiddenException('not the owner of this product');
+    // The boundary is the business, not the publisher: an employee of the
+    // business sees the orders of the products of the business, published by
+    // somebody else included.
+    if (product.createdBy.businessId !== staff.businessId) {
+      throw new ForbiddenException('not a member of this business');
     }
     return this.orders.find({
       where: { productId },
@@ -103,10 +191,96 @@ export class OrdersService {
     });
   }
 
+  /**
+   * The board of the business: every order of the business, newest first.
+   *
+   * The staff of the business see all of them, not only the ones of the
+   * products they published themselves. The filters narrow the board: an
+   * empty filter is the whole board.
+   */
+  async listBusiness(
+    staff: StaffIdentity,
+    filters: BusinessOrderFilters = {},
+  ): Promise<Order[]> {
+    const where: Record<string, unknown> = { businessId: staff.businessId };
+    if (filters.status) {
+      where.status = filters.status;
+    }
+    if (filters.paymentStatus) {
+      where.paymentStatus = filters.paymentStatus;
+    }
+    if (filters.deliveryChannel) {
+      where.deliveryChannel = filters.deliveryChannel;
+    }
+    if (filters.from || filters.to) {
+      // The bounds are days, and the board is ordered by the moment the order
+      // was placed. The days are read in Lima, the timezone the business
+      // works in, so "today" is the same day for the shop and for the API.
+      const from = filters.from
+        ? this.limaDayStart(filters.from)
+        : undefined;
+      const to = filters.to ? this.limaDayEnd(filters.to) : undefined;
+      if (from && to) {
+        where.createdAt = Between(from, to);
+      } else if (from) {
+        where.createdAt = MoreThanOrEqual(from);
+      } else if (to) {
+        where.createdAt = LessThanOrEqual(to);
+      }
+    }
+    return this.orders.find({
+      where,
+      order: { createdAt: 'DESC' },
+      relations: { product: true },
+    });
+  }
+
+  /**
+   * The first instant of a day of the calendar of Lima.
+   *
+   * The board filters by day and the shop lives in Lima: reading the day in
+   * UTC would put the orders of the evening of the previous day outside the
+   * range the staff asked for.
+   */
+  private limaDayStart(day: string): Date {
+    return new Date(`${day}T00:00:00.000-05:00`);
+  }
+
+  /** The last instant of a day of the calendar of Lima. */
+  private limaDayEnd(day: string): Date {
+    return new Date(`${day}T23:59:59.999-05:00`);
+  }
+
+  /**
+   * Confirms (or unconfirms) the payment of an order.
+   *
+   * The business confirms the payment by hand: there is no public commerce
+   * API for Yape, so the person who saw the money arrive is the one who
+   * marks the order as paid. The moment is sealed by the server.
+   */
+  async updatePayment(
+    orderId: string,
+    paymentStatus: PaymentStatus,
+    staff: StaffIdentity,
+  ): Promise<Order> {
+    const order = await this.orders.findOne({ where: { id: orderId } });
+    if (!order) {
+      throw new NotFoundException(`order ${orderId} not found`);
+    }
+    if (order.businessId !== staff.businessId) {
+      throw new ForbiddenException('not a member of this business');
+    }
+
+    order.paymentStatus = paymentStatus;
+    // The date is the server's: the client never says when it was paid.
+    order.paidAt = paymentStatus === 'PAID' ? new Date() : null;
+    return this.orders.save(order);
+  }
+
   async updateStatus(
     orderId: string,
     newStatus: 'LISTO' | 'ENTREGADO',
-    requestingUserId: string,
+    staff: StaffIdentity,
   ): Promise<Order> {
     const order = await this.orders.findOne({
       where: { id: orderId },
@@ -115,8 +289,10 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException(`order ${orderId} not found`);
     }
-    if (order.product.createdById !== requestingUserId) {
-      throw new ForbiddenException('not the owner of this product');
+    // The boundary is the business: any employee of the business can move
+    // any order of the business, published by somebody else included.
+    if (order.businessId !== staff.businessId) {
+      throw new ForbiddenException('not a member of this business');
     }
 
     const current = order.status;

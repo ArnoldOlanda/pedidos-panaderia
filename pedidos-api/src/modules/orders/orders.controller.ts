@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { BusinessOrdersQueryDto } from './dto/business-orders-query.dto';
+import { UpdateOrderPaymentDto } from './dto/update-order-payment.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { Order } from './order.entity';
 
@@ -59,6 +62,26 @@ export class OrdersController {
     return this.orders.listMine(req.user.id);
   }
 
+  /**
+   * The board of the business.
+   *
+   * Every employee of the business sees every order of the business: the
+   * board does not hang from a product, it hangs from the business. The
+   * filters narrow it (state, payment, channel and dates).
+   */
+  @Get('business')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  async business(
+    @Query() query: BusinessOrdersQueryDto,
+    @Req() req: AuthedRequest,
+  ): Promise<Order[]> {
+    return this.orders.listBusiness(
+      { id: req.user.id, businessId: req.user.businessId },
+      query,
+    );
+  }
+
   @Get('by-product/:productId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('OWNER', 'EMPLOYEE')
@@ -66,7 +89,31 @@ export class OrdersController {
     @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: AuthedRequest,
   ): Promise<Order[]> {
-    return this.orders.listByProduct(productId, req.user.id);
+    return this.orders.listByProduct(productId, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
+  }
+
+  /**
+   * The payment of an order, confirmed by the business.
+   *
+   * There is no integration with a payment provider: the person who saw the
+   * money arrive marks the order as paid.
+   */
+  @Patch(':id/payment')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  @HttpCode(200)
+  async updatePayment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateOrderPaymentDto,
+    @Req() req: AuthedRequest,
+  ): Promise<Order> {
+    return this.orders.updatePayment(id, dto.paymentStatus, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
   }
 
   @Patch(':id/status')
@@ -78,6 +125,9 @@ export class OrdersController {
     @Body() dto: UpdateOrderStatusDto,
     @Req() req: AuthedRequest,
   ): Promise<Order> {
-    return this.orders.updateStatus(id, dto.status, req.user.id);
+    return this.orders.updateStatus(id, dto.status, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
   }
 }

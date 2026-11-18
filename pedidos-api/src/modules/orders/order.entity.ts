@@ -9,6 +9,26 @@ import {
 import { Product } from '../products/product.entity';
 import { User } from '../users/user.entity';
 
+/**
+ * Where the order is delivered.
+ *
+ * It is an axis of its own: `PICKUP` (recojo en tienda) and `DELIVERY` (a
+ * domicilio) are ways of delivering, never ways of paying.
+ */
+export type OrderDeliveryChannel = 'DELIVERY' | 'PICKUP';
+
+/**
+ * How the order is paid.
+ *
+ * `YAPE` is a way to pay (like cash), never a way of delivering: the
+ * business confirms the payment by hand, because there is no public
+ * commerce API for Yape.
+ */
+export type OrderPaymentMethod = 'YAPE' | 'CASH';
+
+/** What the business knows about the payment of the order. */
+export type OrderPaymentStatus = 'PENDING' | 'PAID';
+
 @Entity('orders')
 export class Order {
   @PrimaryGeneratedColumn('uuid')
@@ -16,6 +36,46 @@ export class Order {
 
   @Column({ type: 'uuid' })
   productId!: string;
+
+  /**
+   * The business the order belongs to.
+   *
+   * It is the boundary of the staff's access: the employees see the orders
+   * of the business, not only the ones of the products they published
+   * themselves.
+   */
+  @Column({ type: 'uuid' })
+  businessId!: string;
+
+  @Column({
+    type: 'enum',
+    enum: ['DELIVERY', 'PICKUP'],
+    default: 'DELIVERY',
+  })
+  deliveryChannel!: OrderDeliveryChannel;
+
+  @Column({
+    type: 'enum',
+    enum: ['YAPE', 'CASH'],
+    default: 'CASH',
+  })
+  paymentMethod!: OrderPaymentMethod;
+
+  @Column({
+    type: 'enum',
+    enum: ['PENDING', 'PAID'],
+    default: 'PENDING',
+  })
+  paymentStatus!: OrderPaymentStatus;
+
+  /**
+   * When the payment was confirmed.
+   *
+   * It is sealed by the backend the moment an employee marks the order as
+   * paid; the client never sends the date.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  paidAt!: Date | null;
 
   @ManyToOne(() => Product, { eager: false })
   @JoinColumn({ name: 'productId' })

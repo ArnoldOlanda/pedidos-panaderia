@@ -1,4 +1,5 @@
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsPositive,
@@ -35,10 +36,17 @@ export class CreateOrderDto {
   @MaxLength(255, { message: 'El teléfono es demasiado largo' })
   phone!: string;
 
-  @IsString({ message: 'La dirección es obligatoria' })
-  @MinLength(1, { message: 'La dirección es obligatoria' })
+  /**
+   * The address of the delivery.
+   *
+   * It is optional at the door because it depends on the channel: a pickup
+   * in the store has no address. The rule that ties both is enforced by the
+   * service, which knows the channel of the order.
+   */
+  @IsOptional()
+  @IsString({ message: 'La dirección no es válida' })
   @MaxLength(255, { message: 'La dirección es demasiado larga' })
-  address!: string;
+  address?: string;
 
   @IsOptional()
   @IsString({ message: 'La nota no es válida' })
@@ -54,4 +62,25 @@ export class CreateOrderDto {
   @IsOptional()
   @IsUUID()
   buyerDeviceId?: string;
+
+  /**
+   * Where the order is delivered: `DELIVERY` (a domicilio) or `PICKUP`
+   * (recojo en tienda). It is the buyer's choice, and the default is the
+   * delivery, which is what the app did before the channel existed.
+   */
+  @IsOptional()
+  @IsEnum(['DELIVERY', 'PICKUP'] as const, {
+    message: 'El canal de entrega debe ser DELIVERY o PICKUP',
+  })
+  deliveryChannel?: 'DELIVERY' | 'PICKUP';
+
+  /**
+   * How the order is paid: `YAPE` or `CASH`. It is a different axis from the
+   * channel: Yape is a way to pay, not a way of delivering.
+   */
+  @IsOptional()
+  @IsEnum(['YAPE', 'CASH'] as const, {
+    message: 'El medio de pago debe ser YAPE o CASH',
+  })
+  paymentMethod?: 'YAPE' | 'CASH';
 }
