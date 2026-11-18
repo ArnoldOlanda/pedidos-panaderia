@@ -33,6 +33,8 @@ El usuario pidió arrancar por esto y **ver los cambios del resto de funcionalid
 - [x] **T6** — Hardening y cierre de la entrega 1: helmet + CSP, audit log de eventos de auth, seed sin credenciales por defecto (dueño desde env), `.env.example` con placeholders, runbook de rotación de secretos, suite de tests de seguridad (brute force, sesión revocada, RBAC, reset de un solo uso) y differential check de los endpoints tocados — Spec: S3, S5, S9, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `88307be`
 - [x] **T7** — Correcciones de los hallazgos de la verificación independiente (no bloqueantes): README raíz con el login viejo, respuesta del login con la fila completa, reset que abría cookie en cuenta desactivada, seed que podía quedar sin dueño, lookups de email sin `lower()`, wiring de seguridad sin tests que lo fijen, notas de runbook — Spec: S3, S10 — route: subagente (gentle-ai-worker) + revisión del parent — commit: `ca76083`
 - [x] **T8** — Cierre del review nativo: el mailer ya no cae en silencio a `NoopMailer` (el provider se valida como enum y en producción la app **no arranca** con `none` ni sin provider, porque los tokens de reset y las invitaciones quedaban en el log del servidor) — Spec: S5 — route: inline — commit: `c4c5b9e`
+- [ ] **T9** — Bloquear el lookup público de pedidos por DNI (`GET /api/orders?dni=` devuelve nombre, apellidos, carrera y deviceId de un comprador para cualquier DNI de 8 dígitos): decisión del usuario, **pendiente de implementación** — Spec: S11 — route: inline — commit: `T9`
+- [ ] **T10** — Hacer explícita la política de visibilidad del catálogo base: el **empleado puede ver costos** (para poner precio a un producto), y por lo tanto las lecturas de recetas e insumos quedan en `@Roles('OWNER','EMPLOYEE')` (excluyendo a un futuro `BUYER`) mientras las escrituras siguen siendo solo del dueño; la UI habilita la pantalla al empleado y esconde crear/editar/borrar — Spec: S11 — route: inline — commit: `T10`
 
 ## Log
 
@@ -268,3 +270,15 @@ Alternativa: `gentle-ai review mode disable --scope clone` (la vía `D` del main
 **Por qué T4-T8 no tiene receipt nativo**: con la base fijada en `origin/main`, el presupuesto del reviewer (~180 KB de evidencia por lente entra, ~250 KB no) agota la cadena de prefijos en T2+T3, y la evidencia congelada nunca se trunca. Conseguirlo exigía un deploy intermedio que rompía la producción; el usuario eligió no pagarlo.
 
 **Cómo se reactivaría**: si este repo vuelve a necesitar receipt nativo, hay dos caminos honestos: (a) avanzar la base (`origin/main` avanza con un merge+push) para que el siguiente chunk entre chico, o (b) volver a encender el switch del clon y partir el trabajo en commits más chicos desde el principio.
+
+### L14 — 2026-11-07 — decisiones del usuario y paso a la entrega 2 (verbatim)
+
+> "1- si el empleado puede ver los costos para poner un precio a un producto. 2- si tenemos que bloquearlo tambien, 3- merge aun pendiente, sigamos con la entrega 2 pero guarda en engram para seguir en otra sesion estas implementaciones."
+
+**Qué se decidió**:
+1. **El empleado PUEDE ver los costos** (recetas e insumos) para poner precio a un producto. La lectura del catálogo base queda abierta al personal; las **escrituras** siguen siendo solo del dueño. Por lo tanto la separación que hace falta es de lectura vs escritura, y además hay que **excluir explícitamente a un futuro `BUYER`** (hoy las lecturas no tienen `@Roles`, así que cualquier autenticado las ve: con el rol BUYER de la entrega 3, un comprador vería costos). Queda como **T10**.
+2. **El lookup público de pedidos por DNI hay que bloquearlo** (era la lectura de PII sin autenticar que había quedado abierta). Queda como **T9**, **pendiente de implementación**. El mecanismo propuesto para el comprador: un **código de pedido** corto, y la consulta pasa a pedir *código + DNI* en lugar de solo DNI; así el comprador puede seguir viendo su pedido y nadie puede enumerar compradores. La alternativa (que el comprador tenga cuenta) pertenece a la entrega 3 (Google OAuth). Queda anotado como decisión pendiente para la próxima sesión.
+3. **El merge a `main` sigue pendiente**: la entrega 1 no se mergea, no se pushea y no se despliega hasta que el usuario lo diga.
+4. **Se sigue con la entrega 2 (2FA TOTP)**, y las implementaciones pendientes quedan guardadas en Engram para continuar en otra sesión.
+
+**Dónde quedó guardado**: la memoria `pedidos-panaderia/session-continuation` (estado para retomar) y esta entrada. El tracker de la entrega 2 es `odd/tasks/two-factor-auth.md`.
