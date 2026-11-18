@@ -21,6 +21,9 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
  */
 const ENDPOINTS_WITHOUT_SESSION = [
   '/auth/login',
+  // The registration is public: a failure there says something about the
+  // data, never that a session is gone.
+  '/auth/register',
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/invitations/accept',

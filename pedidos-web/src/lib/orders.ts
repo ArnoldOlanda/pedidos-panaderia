@@ -9,32 +9,55 @@ export interface OrderProductSummary {
   closed: boolean;
 }
 
+/**
+ * An order as the API returns it.
+ *
+ * The buyer data is a snapshot: it is what the buyer wrote on the day of the
+ * order, so the business still sees it even if the buyer changes their
+ * address later or deletes their account. The DNI and the "carrera" are gone
+ * (they are meaningless in a business); the historical orders that still
+ * carry them simply come back without those fields.
+ */
 export interface Order {
   id: string;
   productId: string;
-  buyerDni: string;
+  /** The account that placed the order. `null` in the historical orders. */
+  buyerId: string | null;
   buyerName: string;
-  buyerApellidos: string;
-  buyerCarrera: string;
-  buyerDeviceId: string;
+  buyerPhone: string | null;
+  buyerAddress: string | null;
+  buyerNote: string | null;
+  buyerDeviceId: string | null;
   quantity: number;
   status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
   createdAt: string;
   product: OrderProductSummary;
 }
 
+/**
+ * What the buyer writes when they place an order.
+ *
+ * The values travel as they were typed: the order is a record of what was
+ * asked for at that moment, not of the profile of the buyer.
+ */
 export interface PlaceOrderInput {
   productId: string;
   quantity: number;
-  buyerDni: string;
-  buyerName: string;
-  buyerApellidos: string;
-  buyerCarrera: string;
+  name: string;
+  phone: string;
+  address: string;
+  note?: string;
   buyerDeviceId: string;
 }
 
-export async function listOrdersByDni(dni: string): Promise<Order[]> {
-  const { data } = await api.get<Order[]>('/orders', { params: { dni } });
+/**
+ * The orders of the signed-in buyer.
+ *
+ * There is no public lookup anymore: nobody sees the orders of somebody
+ * else, with a session or without one.
+ */
+export async function listMyOrdersRequest(): Promise<Order[]> {
+  const { data } = await api.get<Order[]>('/orders/mine');
   return data;
 }
 

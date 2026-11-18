@@ -1,29 +1,32 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, Send } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useProduct } from '../hooks/use-product';
 import { usePlaceOrder } from '../hooks/use-place-order';
+import { useResendVerification } from '../hooks/use-resend-verification';
 import { toApiError } from '../lib/api';
 import { getOrCreateDeviceId } from '../lib/device';
 import { closesInLabel, formatCloseTimeLima, formatPrice } from '../lib/format';
-import { Alert } from '@/components/ui/alert';
+import { useAuth } from '../store/auth';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 
 const MAX_QUANTITY = 10;
 const MAX_NAME_LENGTH = 120;
-const DNI_PATTERN = /^\d{8}$/;
-const LAST_DNI_KEY = 'buyer:last-dni';
+const MAX_ADDRESS_LENGTH = 200;
+const MAX_NOTE_LENGTH = 300;
 
 interface BuyerInfo {
-  buyerDni: string;
-  buyerName: string;
-  buyerApellidos: string;
-  buyerCarrera: string;
+  name: string;
+  phone: string;
+  address: string;
+  note: string;
 }
 
 function NewOrderSkeleton() {
@@ -47,51 +50,83 @@ export function OrderNewPage() {
   const productError = isError ? toApiError(error) : null;
   const isNotFound = productError?.status === 404;
 
+  const user = useAuth((s) => s.user);
+  const status = useAuth((s) => s.status);
+  const resend = useResendVerification();
+
   const [quantity, setQuantity] = useState(1);
-  const [buyer, setBuyer] = useState<BuyerInfo>(() => {
-    let initialDni = '';
-    if (typeof localStorage !== 'undefined') {
-      initialDni = localStorage.getItem(LAST_DNI_KEY) ?? '';
-    }
-    return { buyerDni: initialDni, buyerName: '', buyerApellidos: '', buyerCarrera: '' };
+  const [buyer, setBuyer] = useState<BuyerInfo>({
+    name: '',
+    phone: '',
+    address: '',
+    note: '',
   });
   const [orderError, setOrderError] = useState<{ status: number; message: string } | null>(null);
+
+  // The account is a good starting point, but the buyer writes the data of
+  // the order: the snapshot is what they send. The prefill only fills what
+  // is empty, so it never overwrites what the buyer typed.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current) return;
+    if (!user) return;
+    prefilled.current = true;
+    setBuyer((current) => ({
+      name: current.name || user.name || '',
+      phone: current.phone || user.phone || '',
+      address: current.address || user.address || '',
+      note: current.note,
+    }));
+  }, [user]);
 
   const placeOrder = usePlaceOrder();
   const pending = placeOrder.isPending;
 
   const productIsClosed = Boolean(data?.closed) || (data ? new Date(data.closesAt).getTime() <= Date.now() : false);
 
+  // A buyer without a confirmed email cannot order: the server would
+  // answer 403 anyway, so the form says it before the person tries.
+  const emailNotVerified = user?.emailVerified === false;
+  const signedIn = status === 'authenticated';
+
   const buyerValid =
-    DNI_PATTERN.test(buyer.buyerDni) &&
-    buyer.buyerName.trim().length > 0 &&
-    buyer.buyerApellidos.trim().length > 0 &&
-    buyer.buyerCarrera.trim().length > 0;
+    buyer.name.trim().length > 0 &&
+    buyer.phone.trim().length > 0 &&
+    buyer.address.trim().length > 0;
 
   const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
     if (event) event.preventDefault();
     if (!data) return;
+    if (!signedIn) {
+      setOrderError({ status: 401, message: 'Ingresa con tu cuenta para hacer un pedido' });
+      return;
+    }
+    if (emailNotVerified) {
+      setOrderError({
+        status: 403,
+        message: 'Confirma tu correo para poder pedir',
+      });
+      return;
+    }
     if (!buyerValid) {
-      setOrderError({ status: 400, message: 'Completa todos los datos del comprador' });
+      setOrderError({ status: 400, message: 'Completa los datos del comprador' });
       return;
     }
     setOrderError(null);
+    const note = buyer.note.trim();
     placeOrder.mutate(
       {
         productId: data.id,
         quantity,
-        buyerDni: buyer.buyerDni,
-        buyerName: buyer.buyerName.trim(),
-        buyerApellidos: buyer.buyerApellidos.trim(),
-        buyerCarrera: buyer.buyerCarrera.trim(),
+        name: buyer.name.trim(),
+        phone: buyer.phone.trim(),
+        address: buyer.address.trim(),
+        ...(note ? { note } : {}),
         buyerDeviceId: getOrCreateDeviceId(),
       },
       {
         onSuccess: () => {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(LAST_DNI_KEY, buyer.buyerDni);
-          }
-          setTimeout(() => navigate(`/orders?dni=${encodeURIComponent(buyer.buyerDni)}`), 1500);
+          setTimeout(() => navigate('/orders'), 1200);
         },
         onError: (err) => {
           const apiErr = toApiError(err);
@@ -176,56 +211,99 @@ export function OrderNewPage() {
             </CardHeader>
 
             <CardContent className="space-y-4">
+              {!signedIn && (
+                <Alert>
+                  <AlertTitle>Ingresa para hacer el pedido</AlertTitle>
+                  <AlertDescription>
+                    Los pedidos se guardan en tu cuenta, así que necesitas
+                    iniciar sesión.{' '}
+                    <Link to="/login" className="font-medium text-primary hover:underline">
+                      Ingresar
+                    </Link>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {signedIn && emailNotVerified && (
+                <Alert>
+                  <AlertTitle>Confirma tu correo para poder pedir</AlertTitle>
+                  <AlertDescription>
+                    <span>
+                      Todavía no confirmamos el correo de tu cuenta. Te enviamos
+                      un enlace para confirmarlo.
+                    </span>{' '}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      disabled={resend.isPending}
+                      onClick={() => {
+                        resend.mutate();
+                      }}
+                    >
+                      {resend.isPending
+                        ? 'Enviando…'
+                        : 'Reenviar el correo de confirmación'}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
               <fieldset className="space-y-3 border-t border-border pt-4">
                 <legend className="text-sm font-medium">Datos del comprador</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="buyer-dni">DNI</Label>
-                    <Input
-                      id="buyer-dni"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="\d{8}"
-                      maxLength={8}
-                      required
-                      value={buyer.buyerDni}
-                      onChange={(e) => setBuyer({ ...buyer, buyerDni: e.target.value.replace(/\D/g, '') })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="buyer-carrera">Carrera / especialidad</Label>
-                    <Input
-                      id="buyer-carrera"
-                      type="text"
-                      maxLength={MAX_NAME_LENGTH}
-                      required
-                      value={buyer.buyerCarrera}
-                      onChange={(e) => setBuyer({ ...buyer, buyerCarrera: e.target.value })}
-                    />
-                  </div>
                   <div className="space-y-1">
                     <Label htmlFor="buyer-name">Nombre</Label>
                     <Input
                       id="buyer-name"
                       type="text"
+                      autoComplete="name"
                       maxLength={MAX_NAME_LENGTH}
                       required
-                      value={buyer.buyerName}
-                      onChange={(e) => setBuyer({ ...buyer, buyerName: e.target.value })}
+                      value={buyer.name}
+                      onChange={(e) => setBuyer({ ...buyer, name: e.target.value })}
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="buyer-apellidos">Apellidos</Label>
+                    <Label htmlFor="buyer-phone">Teléfono</Label>
                     <Input
-                      id="buyer-apellidos"
-                      type="text"
+                      id="buyer-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       maxLength={MAX_NAME_LENGTH}
                       required
-                      value={buyer.buyerApellidos}
-                      onChange={(e) => setBuyer({ ...buyer, buyerApellidos: e.target.value })}
+                      value={buyer.phone}
+                      onChange={(e) => setBuyer({ ...buyer, phone: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="buyer-address">Dirección</Label>
+                    <Input
+                      id="buyer-address"
+                      type="text"
+                      autoComplete="street-address"
+                      maxLength={MAX_ADDRESS_LENGTH}
+                      required
+                      value={buyer.address}
+                      onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
                     />
                   </div>
                 </div>
+
+                <Field>
+                  <FieldLabel htmlFor="buyer-note">Nota (opcional)</FieldLabel>
+                  <Textarea
+                    id="buyer-note"
+                    maxLength={MAX_NOTE_LENGTH}
+                    placeholder="Por ejemplo: sin azúcar, recoger por la tarde"
+                    value={buyer.note}
+                    onChange={(e) => setBuyer({ ...buyer, note: e.target.value })}
+                  />
+                  <FieldDescription>
+                    Lo que le digas al negocio sobre este pedido.
+                  </FieldDescription>
+                </Field>
               </fieldset>
 
               <Field className="w-32">
@@ -263,7 +341,10 @@ export function OrderNewPage() {
                 </Alert>
               )}
 
-              <Button type="submit" disabled={pending || !buyerValid}>
+              <Button
+                type="submit"
+                disabled={pending || !buyerValid || !signedIn || emailNotVerified}
+              >
                 <Send aria-hidden="true" />
                 {pending ? 'Procesando…' : 'Confirmar pedido'}
               </Button>

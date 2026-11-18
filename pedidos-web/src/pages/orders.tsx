@@ -1,7 +1,6 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { ArrowRight, RefreshCw, Search } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { useOrdersByDni } from '../hooks/use-orders-by-dni';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useMyOrders } from '../hooks/use-my-orders';
 import { usePermissions } from '../hooks/use-permissions';
 import { formatPrice } from '../lib/format';
 import type { Order } from '../lib/orders';
@@ -10,12 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-
-const LAST_DNI_KEY = 'buyer:last-dni';
-const DNI_PATTERN = /^\d{8}$/;
 
 function OrderCard({ order }: { order: Order }) {
   const total = order.product.price * order.quantity;
@@ -31,6 +25,22 @@ function OrderCard({ order }: { order: Order }) {
             <p className="text-xs text-muted-foreground">
               {TIME_FORMAT.format(new Date(order.createdAt))}
             </p>
+            {/* The snapshot of the order: what the buyer wrote on that day. */}
+            {order.buyerAddress && (
+              <p className="text-xs text-muted-foreground">
+                Entrega en: {order.buyerAddress}
+              </p>
+            )}
+            {order.buyerPhone && (
+              <p className="text-xs text-muted-foreground">
+                Teléfono: {order.buyerPhone}
+              </p>
+            )}
+            {order.buyerNote && (
+              <p className="text-xs text-muted-foreground">
+                Nota: {order.buyerNote}
+              </p>
+            )}
           </div>
           <div className="text-right space-y-1">
             <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
@@ -55,58 +65,13 @@ function SkeletonCard() {
 }
 
 export function OrdersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
   const canManageOrders = usePermissions().canManageOrders;
-  const initialDni = searchParams.get('dni') ?? '';
-  const [dni, setDni] = useState(initialDni);
-  const [submittedDni, setSubmittedDni] = useState(initialDni);
-
-  useEffect(() => {
-    if (dni) return;
-    if (typeof localStorage === 'undefined') return;
-    const stored = localStorage.getItem(LAST_DNI_KEY);
-    if (stored) setDni(stored);
-  }, [dni]);
-
-  const query = useOrdersByDni(submittedDni);
-  const { data, isLoading, isError, refetch } = query;
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = dni.trim();
-    if (!DNI_PATTERN.test(trimmed)) return;
-    setSubmittedDni(trimmed);
-    setSearchParams({ dni: trimmed }, { replace: true });
-  };
+  const { data, isLoading, isError, refetch } = useMyOrders();
 
   return (
     <section className="space-y-4">
       {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
       <h1 className="font-heading text-2xl font-semibold">Mis pedidos</h1>
-
-      <form onSubmit={handleSubmit}>
-        <Card>
-          <CardContent className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="dni">DNI</Label>
-              <Input
-                id="dni"
-                type="text"
-                inputMode="numeric"
-                pattern="\d{8}"
-                maxLength={8}
-                required
-                value={dni}
-                onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))}
-              />
-            </div>
-            <Button type="submit" disabled={!DNI_PATTERN.test(dni)}>
-              <Search aria-hidden="true" />
-              Buscar pedidos
-            </Button>
-          </CardContent>
-        </Card>
-      </form>
 
       {canManageOrders && (
         <p className="text-xs text-muted-foreground">
@@ -150,10 +115,10 @@ export function OrdersPage() {
         </Alert>
       )}
 
-      {!isLoading && !isError && submittedDni && data && data.length === 0 && (
+      {!isLoading && !isError && data && data.length === 0 && (
         <Card className="text-muted-foreground">
           <CardContent className="space-y-3">
-            <p>No encontramos pedidos para este DNI.</p>
+            <p>Todavía no hiciste ningún pedido.</p>
             <Link
               to="/catalog"
               className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"

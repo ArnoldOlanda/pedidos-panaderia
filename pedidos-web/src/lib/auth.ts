@@ -1,5 +1,5 @@
 import { api, toApiError } from './api';
-import type { AuthContext, AuthUserRole } from '../store/auth';
+import type { AuthContext, AuthUser, AuthUserRole } from '../store/auth';
 
 /**
  * A session as the "mis sesiones" screen shows it: enough to recognize a
@@ -121,6 +121,58 @@ export async function enableTwoFactorRequest(
 /** Turns the second factor off. The password is required. */
 export async function disableTwoFactorRequest(password: string): Promise<void> {
   await api.post('/auth/2fa/disable', { password });
+}
+
+/**
+ * The data a buyer gives when they create their own account.
+ *
+ * The buyer registers without an invitation: name, email, password, phone
+ * and address are enough to open the session.
+ */
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  phone: string;
+  address: string;
+}
+
+/** The answer of the registration: the account that was just created. */
+export interface RegisterResult {
+  user: AuthUser;
+}
+
+/**
+ * Creates the buyer account and opens the session.
+ *
+ * The server answers 201 and sets the session cookie, so the client only has
+ * to ask for the context afterwards. A 409 means the email is already
+ * registered.
+ */
+export async function registerRequest(input: RegisterInput): Promise<RegisterResult> {
+  const { data } = await api.post<{ user: AuthUser }>('/auth/register', input);
+  return { user: data.user };
+}
+
+/**
+ * Confirms the email of the signed-in account with the token of the link.
+ *
+ * The session is required on purpose: the token alone cannot verify the
+ * account of somebody else.
+ */
+export async function verifyEmailRequest(token: string): Promise<void> {
+  await api.post('/auth/verify-email', { token });
+}
+
+/**
+ * Asks for the confirmation email to be sent again.
+ *
+ * The server answers 202 with the message to show, so the copy lives in one
+ * place.
+ */
+export async function resendVerificationRequest(): Promise<string> {
+  const { data } = await api.post<{ message: string }>('/auth/resend-verification');
+  return data.message;
 }
 
 /** The context of the current session: user, business and permissions. */

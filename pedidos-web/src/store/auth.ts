@@ -36,7 +36,19 @@ export type AuthUser = {
   name: string;
   email: string | null;
   role: AuthUserRole;
-  businessId: string;
+  /** The buyer does not belong to a business: it has none. */
+  businessId: string | null;
+  /**
+   * Whether the email of the account was confirmed. A buyer without a
+   * confirmed email can browse the catalog, but cannot place an order.
+   */
+  emailVerified: boolean;
+  /**
+   * The contact of the buyer: the defaults of the order form. The order
+   * carries its own snapshot of what the buyer typed that day.
+   */
+  phone: string | null;
+  address: string | null;
 };
 
 export type AuthBusiness = {
@@ -51,7 +63,8 @@ export type AuthBusiness = {
  */
 export type AuthContext = {
   user: AuthUser;
-  business: AuthBusiness;
+  /** The business of the staff. A buyer does not belong to one. */
+  business: AuthBusiness | null;
   permissions: AuthPermissions;
 };
 

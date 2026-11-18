@@ -50,9 +50,16 @@ function OrderRow({
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <h2 className="font-heading text-lg font-semibold">
-                {order.buyerName} {order.buyerApellidos}
+                {order.buyerName}
               </h2>
-              <p className="text-xs text-muted-foreground">DNI {order.buyerDni} · {order.buyerCarrera}</p>
+              {/* The contact data is the snapshot of the order: the buyer may have
+                  changed their address later. */}
+              <p className="text-xs text-muted-foreground">
+                {order.buyerPhone ?? 'Sin teléfono'} · {order.buyerAddress ?? 'Sin dirección'}
+              </p>
+              {order.buyerNote && (
+                <p className="text-xs text-muted-foreground">Nota: {order.buyerNote}</p>
+              )}
               <p className="text-sm text-muted-foreground">
                 × {order.quantity} {order.quantity === 1 ? 'unidad' : 'unidades'}
               </p>

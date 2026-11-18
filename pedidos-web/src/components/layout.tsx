@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '../store/auth';
 import { usePermissions } from '../hooks/use-permissions';
 import { useLogout } from '../hooks/use-logout';
+import { useResendVerification } from '../hooks/use-resend-verification';
 import { PushToggle, PushBrowserHint } from './push-toggle';
 
 // The aside and the toggler share this id so the toggler's
@@ -27,6 +28,7 @@ export function Layout() {
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const permissions = usePermissions();
   const logout = useLogout();
+  const resend = useResendVerification();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -147,6 +149,35 @@ export function Layout() {
       </header>
 
       {/*
+        The account without a confirmed email can browse, but cannot order.
+        The notice warns about it without blocking the navigation: the person
+        still sees the catalog while the mail is on its way.
+      */}
+      {user && user.emailVerified === false && (
+        <div className="border-b border-border bg-muted/50 px-4 py-2">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 text-sm">
+            <p className="text-muted-foreground">
+              Todavía no confirmamos tu correo. Para hacer pedidos, confirma el
+              enlace que te enviamos.
+            </p>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              disabled={resend.isPending}
+              onClick={() => {
+                resend.mutate();
+              }}
+            >
+              {resend.isPending
+                ? 'Enviando…'
+                : 'Reenviar el correo de confirmación'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/*
         Backdrop is a real <button> (not a <div>) so keyboard users can
         focus and activate it. Always rendered so `transition-opacity`
         runs both ways; `pointer-events-none` keeps it inert when closed,
@@ -167,7 +198,10 @@ export function Layout() {
         )}
       />
 
-      <div className="flex h-[calc(100vh-52px-45px)]">
+      {/* The middle row takes the space that is left: the notice above and the
+          footer below change the height, and a fixed calculation would cut
+          the footer. */}
+      <div className="flex flex-1 min-h-0">
         <aside
           ref={asideRef}
           id={SIDEBAR_ID}
@@ -224,7 +258,7 @@ export function Layout() {
             </>
           )}
         </aside>
-        <main className="flex-1 px-4 sm:px-8 md:px-24 lg:px-72 py-6 mx-auto w-full max-h-screen overflow-y-auto">
+        <main className="flex-1 min-h-0 px-4 sm:px-8 md:px-24 lg:px-72 py-6 mx-auto w-full max-h-screen overflow-y-auto">
           <Outlet />
         </main>
       </div>

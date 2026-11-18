@@ -205,6 +205,15 @@ export function LoginPage() {
                 Restablecerla
               </Link>
             </p>
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+              ¿No tienes una cuenta?{' '}
+              <Link
+                to="/register"
+                className="font-medium text-foreground underline-offset-2 hover:underline"
+              >
+                Crear una cuenta
+              </Link>
+            </p>
             <p className="mt-2 text-center text-xs text-muted-foreground">
               Si te invitaron a formar parte del negocio, abre el enlace que te
               enviamos por correo.

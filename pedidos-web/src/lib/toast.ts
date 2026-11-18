@@ -17,7 +17,7 @@ import { toApiError } from './api';
 export interface ErrorOptions {
   /** Used when the error has no usable message (network down, unknown shape). */
   fallback: string;
-  /** Optional secondary line, e.g. "DNI o nombre inválido". */
+  /** Optional secondary line, e.g. "correo o contraseña inválidos". */
   hint?: string;
 }
 

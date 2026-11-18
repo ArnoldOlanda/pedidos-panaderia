@@ -6,8 +6,9 @@ export function usePlaceOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: PlaceOrderInput) => placeOrder(input),
-    onSuccess: (_data, variables) => {
-      void qc.invalidateQueries({ queryKey: ['orders', 'by-dni', variables.buyerDni] });
+    onSuccess: () => {
+      // The list of "Mis pedidos" is the one that changes with a new order.
+      void qc.invalidateQueries({ queryKey: ['orders', 'mine'] });
       toast.success('Pedido enviado');
     },
     onError: (err) => {
