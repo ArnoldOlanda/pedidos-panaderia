@@ -35,7 +35,7 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 
 ## Tareas
 
-- [ ] **T1** — Tracker + espejo Engram + memoria de continuidad de sesión — Spec: S1-S4 — route: inline — commit: `chore(odd): track the two factor auth feature`
+- [x] **T1** — Tracker + espejo Engram + memoria de continuidad de sesión — Spec: S1-S4 — route: inline — commit: `ecdce61`
 - [ ] **T2** — Esquema y migración: `users.twoFactorSecret` (cifrado, nullable), `users.twoFactorEnabled`, tabla `two_factor_challenges` (hash del token, `expiresAt`, `usedAt`) — Spec: S1, S7 — route: subagente — commit: `feat(api): two factor schema and challenges table`
 - [ ] **T3** — Servicio de segundo factor: generar el secreto, cifrarlo y descifrarlo (AES-256-GCM), construir el URI `otpauth://`, verificar el código (TOTP, ±1 paso) y verificar el secreto cifrado contra el código — Spec: S1, S7 — route: subagente — commit: `feat(api): totp service with an encrypted secret`
 - [ ] **T4** — Endpoints: `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/verify`, el paso de challenge del login, rate limit del verify, reset de contraseña que desactiva el 2FA, auditoría de los eventos — Spec: S1-S3 — route: subagente — commit: `feat(api): two factor endpoints and the login challenge`
@@ -61,3 +61,13 @@ La entrega 2 es el **2FA TOTP opcional** (S1, S2). Entra: esquema, servicio de T
 ### L3 — 2026-11-07 — variables de entorno nuevas
 
 - `TWO_FACTOR_ENCRYPTION_KEY`: 32 bytes en base64. **Opcional** en la validación de arranque (para no romper el deploy pendiente), pero **obligatoria para activar el 2FA**: sin ella, `POST /auth/2fa/setup` responde con un error claro.
+
+### L4 — 2026-11-07 — la implementación queda para la próxima sesión (y por qué)
+
+El usuario pidió: *"sigamos con la entrega 2 pero guarda en engram para seguir en otra sesion estas implementaciones"*. El parent lo leyo mal y lanzó la implementación en esta sesión; el usuario lo corrigió. **La entrega 2 no se implementa acá**: queda el tracker, las decisiones y la memoria, y el trabajo arranca en otra sesión.
+
+**Estado del repo al cerrar esta sesión**: `feat/secure-auth`, working tree limpio, **31 suites / 300 tests** en verde, typecheck y build limpios. La entrega 1 (T2-T8) está commiteada y revisada; **el merge a `main` sigue pendiente** (decisión del usuario).
+
+**Residuo de un intento cancelado**: el worker de backend que se lanzó por error dejó la 2FA a medio hacer (14 archivos modificados + 9 nuevos). **No compilaba** (7 suites en rojo: el worker había cambiado el tipo `LoginResult` y las firmas de los constructores sin actualizar las specs existentes). Se preservó **sin ejecutarlo** en `stash@{0}` con el mensaje *"wip: 2FA TOTP partial attempt (cancelled worker, DOES NOT COMPILE - reference only)"*. Sirve como referencia de nombres (migración `1700000010000-TwoFactorAuth`, entidad `TwoFactorChallenge`, `TwoFactorService`), **no** como punto de partida: la próxima sesión debería rehacerlo desde este tracker.
+
+**Para la próxima sesión**: leer este tracker entero, `odd/tasks/secure-auth.md` (L14) y la memoria `pedidos-panaderia/session-continuation` de Engram; después arrancar por T2 (esquema) con RED primero. La cadena de commits de la entrega 1 ya está en `main` de la rama, así que el trabajo de la 2FA puede seguir sobre la misma rama `feat/secure-auth` o sobre una rama nueva.
