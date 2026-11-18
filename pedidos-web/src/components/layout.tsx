@@ -219,7 +219,9 @@ export function Layout() {
           <NavLink to="/catalog" className={navLinkClassName}>
             Catálogo
           </NavLink>
-          {permissions.canManageCatalog && (
+          {/* Reading the catalog is open to the whole staff; writing it is the
+              owner's business. The group shows up with `canViewCatalog`. */}
+          {permissions.canViewCatalog && (
             <>
               <NavLink to="/vendor/recipes" className={navLinkClassName}>
                 Mis recetas

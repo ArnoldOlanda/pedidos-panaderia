@@ -4,7 +4,15 @@ import { useMyOrders } from '../hooks/use-my-orders';
 import { usePermissions } from '../hooks/use-permissions';
 import { formatPrice } from '../lib/format';
 import type { Order } from '../lib/orders';
-import { STATUS_BADGE, STATUS_LABEL, TIME_FORMAT } from '../lib/order-status';
+import {
+  DELIVERY_CHANNEL_LABEL,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_STATUS_BADGE,
+  PAYMENT_STATUS_LABEL,
+  STATUS_BADGE,
+  STATUS_LABEL,
+  TIME_FORMAT,
+} from '../lib/order-status';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,10 +34,16 @@ function OrderCard({ order }: { order: Order }) {
               {TIME_FORMAT.format(new Date(order.createdAt))}
             </p>
             {/* The snapshot of the order: what the buyer wrote on that day. */}
-            {order.buyerAddress && (
+            {order.deliveryChannel === 'PICKUP' ? (
               <p className="text-xs text-muted-foreground">
-                Entrega en: {order.buyerAddress}
+                Recojo en tienda
               </p>
+            ) : (
+              order.buyerAddress && (
+                <p className="text-xs text-muted-foreground">
+                  Entrega en: {order.buyerAddress}
+                </p>
+              )
             )}
             {order.buyerPhone && (
               <p className="text-xs text-muted-foreground">
@@ -44,6 +58,13 @@ function OrderCard({ order }: { order: Order }) {
           </div>
           <div className="text-right space-y-1">
             <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
+            <Badge {...PAYMENT_STATUS_BADGE[order.paymentStatus]}>
+              {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+            </Badge>
+            <p className="text-xs text-muted-foreground">
+              {DELIVERY_CHANNEL_LABEL[order.deliveryChannel]} ·{' '}
+              {PAYMENT_METHOD_LABEL[order.paymentMethod]}
+            </p>
             <p className="text-sm font-medium text-foreground">{formatPrice(total)}</p>
           </div>
         </CardContent>

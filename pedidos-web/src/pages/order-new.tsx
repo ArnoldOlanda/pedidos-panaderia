@@ -14,13 +14,24 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import type { OrderDeliveryChannel, OrderPaymentMethod } from '../lib/orders';
 
 const MAX_QUANTITY = 10;
 const MAX_NAME_LENGTH = 120;
 const MAX_ADDRESS_LENGTH = 200;
 const MAX_NOTE_LENGTH = 300;
+
+const ADDRESS_REQUIRED_MESSAGE =
+  'La dirección es obligatoria para la entrega a domicilio';
 
 interface BuyerInfo {
   name: string;
@@ -55,6 +66,14 @@ export function OrderNewPage() {
   const resend = useResendVerification();
 
   const [quantity, setQuantity] = useState(1);
+  // The two axes of the order: where it is delivered and how it is paid.
+  // They are independent: Yape is a way of paying, not a way of delivering.
+  const [deliveryChannel, setDeliveryChannel] = useState<OrderDeliveryChannel>(
+    'DELIVERY',
+  );
+  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>(
+    'CASH',
+  );
   const [buyer, setBuyer] = useState<BuyerInfo>({
     name: '',
     phone: '',
@@ -89,10 +108,15 @@ export function OrderNewPage() {
   const emailNotVerified = user?.emailVerified === false;
   const signedIn = status === 'authenticated';
 
+  // The address belongs to the delivery: a pickup in the store does not need
+  // one, so it is only asked (and only required) with the delivery channel.
+  const addressRequired = deliveryChannel === 'DELIVERY';
+  const addressMissing = addressRequired && buyer.address.trim().length === 0;
+
   const buyerValid =
     buyer.name.trim().length > 0 &&
     buyer.phone.trim().length > 0 &&
-    buyer.address.trim().length > 0;
+    !addressMissing;
 
   const handleSubmit = (event?: FormEvent<HTMLFormElement>) => {
     if (event) event.preventDefault();
@@ -109,20 +133,30 @@ export function OrderNewPage() {
       return;
     }
     if (!buyerValid) {
-      setOrderError({ status: 400, message: 'Completa los datos del comprador' });
+      setOrderError({
+        status: 400,
+        message: addressMissing
+          ? ADDRESS_REQUIRED_MESSAGE
+          : 'Completa los datos del comprador',
+      });
       return;
     }
     setOrderError(null);
     const note = buyer.note.trim();
+    const address = buyer.address.trim();
     placeOrder.mutate(
       {
         productId: data.id,
         quantity,
         name: buyer.name.trim(),
         phone: buyer.phone.trim(),
-        address: buyer.address.trim(),
+        // A pickup in the store goes without an address: the order is stored
+        // with an empty one.
+        ...(addressRequired && address ? { address } : {}),
         ...(note ? { note } : {}),
         buyerDeviceId: getOrCreateDeviceId(),
+        deliveryChannel,
+        paymentMethod,
       },
       {
         onSuccess: () => {
@@ -278,17 +312,67 @@ export function OrderNewPage() {
                     />
                   </div>
                   <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor="buyer-address">Dirección</Label>
-                    <Input
-                      id="buyer-address"
-                      type="text"
-                      autoComplete="street-address"
-                      maxLength={MAX_ADDRESS_LENGTH}
-                      required
-                      value={buyer.address}
-                      onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
-                    />
+                    <Label htmlFor="delivery-channel">Canal de entrega</Label>
+                    <Select
+                      value={deliveryChannel}
+                      onValueChange={(value) =>
+                        setDeliveryChannel(value as OrderDeliveryChannel)
+                      }
+                    >
+                      <SelectTrigger id="delivery-channel" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="DELIVERY">
+                          Entrega a domicilio
+                        </SelectItem>
+                        <SelectItem value="PICKUP">Recojo en tienda</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="payment-method">Medio de pago</Label>
+                    <Select
+                      value={paymentMethod}
+                      onValueChange={(value) =>
+                        setPaymentMethod(value as OrderPaymentMethod)
+                      }
+                    >
+                      <SelectTrigger id="payment-method" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="YAPE">Yape</SelectItem>
+                        <SelectItem value="CASH">Efectivo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      El negocio confirma el pago cuando lo verifica.
+                    </p>
+                  </div>
+                  {addressRequired ? (
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor="buyer-address">Dirección</Label>
+                      <Input
+                        id="buyer-address"
+                        type="text"
+                        autoComplete="street-address"
+                        maxLength={MAX_ADDRESS_LENGTH}
+                        required
+                        value={buyer.address}
+                        onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
+                      />
+                      {addressMissing && (
+                        <p className="text-xs text-destructive">
+                          {ADDRESS_REQUIRED_MESSAGE}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground sm:col-span-2">
+                      Recoges en tienda: no hace falta escribir una dirección.
+                    </p>
+                  )}
                 </div>
 
                 <Field>

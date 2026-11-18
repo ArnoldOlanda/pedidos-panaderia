@@ -18,6 +18,25 @@ export interface OrderProductSummary {
  * (they are meaningless in a business); the historical orders that still
  * carry them simply come back without those fields.
  */
+/**
+ * Where the order is delivered.
+ *
+ * It is an axis of its own: `PICKUP` (recojo en tienda) and `DELIVERY` (a
+ * domicilio) are ways of delivering, never ways of paying.
+ */
+export type OrderDeliveryChannel = 'DELIVERY' | 'PICKUP';
+
+/**
+ * How the order is paid.
+ *
+ * `YAPE` is a way of paying (like cash), never a way of delivering: the
+ * business confirms the payment by hand.
+ */
+export type OrderPaymentMethod = 'YAPE' | 'CASH';
+
+/** What the business knows about the payment of the order. */
+export type OrderPaymentStatus = 'PENDING' | 'PAID';
+
 export interface Order {
   id: string;
   productId: string;
@@ -30,6 +49,14 @@ export interface Order {
   buyerDeviceId: string | null;
   quantity: number;
   status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
+  /** Where the order is delivered. */
+  deliveryChannel: OrderDeliveryChannel;
+  /** How the buyer declared to pay. */
+  paymentMethod: OrderPaymentMethod;
+  /** What the business knows about the payment. */
+  paymentStatus: OrderPaymentStatus;
+  /** When the payment was confirmed. Sealed by the server. */
+  paidAt: string | null;
   createdAt: string;
   product: OrderProductSummary;
 }
@@ -45,9 +72,32 @@ export interface PlaceOrderInput {
   quantity: number;
   name: string;
   phone: string;
-  address: string;
+  /** Only the delivery needs an address: a pickup in the store goes without it. */
+  address?: string;
   note?: string;
   buyerDeviceId: string;
+  /** Where the order is delivered. The server defaults to `DELIVERY`. */
+  deliveryChannel?: OrderDeliveryChannel;
+  /** How the buyer pays. The server defaults to `CASH`. */
+  paymentMethod?: OrderPaymentMethod;
+}
+
+/**
+ * The filters of the board of the business.
+ *
+ * Every one of them is optional: an empty filter is the whole board.
+ */
+export interface BusinessOrderFilters {
+  /** The preparation/delivery state of the order. */
+  status?: Order['status'];
+  /** What the business knows about the payment. */
+  paymentStatus?: OrderPaymentStatus;
+  /** Where the order is delivered. */
+  deliveryChannel?: OrderDeliveryChannel;
+  /** The oldest day of the board (inclusive), as `YYYY-MM-DD`. */
+  from?: string;
+  /** The newest day of the board (inclusive), as `YYYY-MM-DD`. */
+  to?: string;
 }
 
 /**
@@ -76,5 +126,33 @@ export async function updateOrderStatus(
   status: 'LISTO' | 'ENTREGADO',
 ): Promise<Order> {
   const { data } = await api.patch<Order>(`/orders/${orderId}/status`, { status });
+  return data;
+}
+
+/**
+ * The board of the business: every order of the business, newest first.
+ *
+ * The filters are optional; an empty filter is the whole board.
+ */
+export async function listBusinessOrdersRequest(
+  filters: BusinessOrderFilters = {},
+): Promise<Order[]> {
+  const { data } = await api.get<Order[]>('/orders/business', { params: filters });
+  return data;
+}
+
+/**
+ * The payment of an order, confirmed by the business.
+ *
+ * There is no integration with a payment provider: the person who saw the
+ * money arrive marks the order as paid. The moment is sealed by the server.
+ */
+export async function updateOrderPayment(
+  orderId: string,
+  paymentStatus: OrderPaymentStatus,
+): Promise<Order> {
+  const { data } = await api.patch<Order>(`/orders/${orderId}/payment`, {
+    paymentStatus,
+  });
   return data;
 }
