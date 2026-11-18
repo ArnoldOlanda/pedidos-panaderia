@@ -80,7 +80,7 @@ Hoy la gestión de pedidos cuelga del producto: `GET /orders/by-product/:product
 - [x] **T7** — Frontend del comprador: el formulario de pedido ofrece canal (delivery / recojo en tienda) y medio de pago (Yape / efectivo), la dirección se exige sólo con delivery, y "Mis pedidos" muestra canal y estado de pago — Spec: S5, S6 — route: subagente — commit: `e57a57d`
 - [x] **T8** — Frontend del negocio: el tablero pasa a listar **todos** los pedidos del negocio con filtros, con las acciones de marcar listo, entregado y pagado — Spec: S3, S7 — route: subagente — commit: `e57a57d`
 - [x] **T9** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (crear pedido con canal y pago, listado del tablero, confirmación del pago, permisos del `BUYER` y del `EMPLOYEE`) — Spec: S10 — route: inline — commit: `chore(odd): verify the business operation delivery`
-- [ ] **T10** — Cierre: T10 de `odd/tasks/secure-auth.md` marcado como cerrado con este commit, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the business operation feature`
+- [x] **T10** — Cierre: T10 de `odd/tasks/secure-auth.md` marcado como cerrado con este commit, este tracker cerrado y espejo Engram actualizado — Spec: S9, S11 — route: inline — commit: `chore(odd): close the business operation feature`
 
 ## Log
 
@@ -164,3 +164,11 @@ Los datos de prueba (dueño de prueba, empleado, comprador, producto y pedidos) 
 - **Inconsistencia menor a la vista**: el backend exige que sólo el **creador** de una receta la edite (`only the creator can edit this recipe`), pero la UI muestra el botón de edición a todo `OWNER`. Con un único dueño por negocio es equivalente; con dos dueños, el botón aparecería donde el API responde 403.
 - **Pendiente de housekeeping** (de entregas anteriores, no de esta): jobs de retención para `auth_audit_log`, `two_factor_challenges` y `email_verifications`, y decidir si activar el 2FA revoca las sesiones abiertas.
 - **No se corrió differential check contra el commit base**: las firmas de `listByProduct`/`updateStatus` cambiaron y sus llamadores se adaptaron en el mismo diff. La cobertura viene de la suite completa (469 tests) y del e2e, no de una comparación con el árbol previo.
+
+### L8 — 2026-11-18 — estado al cerrar
+
+**CERRADA**. Commits: `5a26cfc` (tracker), `c7a5724` (API: esquema + ciclo de vida + tablero + pago), `02f3900` (API: el empleado lee los costos), `e57a57d` (web: canal, medio de pago, tablero), `c2b11b2` (verificación), `chore(odd): close the business operation feature` (este cierre). Rama `feat/operacion-del-negocio`, apilada sobre `feat/buyer-account` → `feat/secure-auth`.
+
+**Sin merge, sin push, sin deploy** (S9): la producción sigue con el login viejo por DNI y sin esta entrega.
+
+**Lo que sigue del plan de Engram** (`ecommerce-pasteleria-plan`): **F3** (producción por lotes y vencimientos), **F4** (catálogo permanente y carrito/checkout), **F5** (insumos con inventario y costo que fluye a la receta), **F6** (integraciones externas: Yape y Delivey, que con las decisiones de L2 quedan como despacho y confirmación manuales). Las decisiones abiertas del plan que **siguen sin tomar** son: el precio del producto (¿lo define el producto y la receta sólo informa el costo?), el catálogo permanente vs. del día, y quién puede crear productos.
