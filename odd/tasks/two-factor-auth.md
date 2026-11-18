@@ -36,9 +36,9 @@ El usuario también dejó dos decisiones que **no** son de esta feature y quedan
 ## Tareas
 
 - [x] **T1** — Tracker + espejo Engram + memoria de continuidad de sesión — Spec: S1-S4 — route: inline — commit: `ecdce61`
-- [ ] **T2** — Esquema y migración: `users.twoFactorSecret` (cifrado, nullable), `users.twoFactorEnabled`, tabla `two_factor_challenges` (hash del token, `expiresAt`, `usedAt`) — Spec: S1, S7 — route: subagente — commit: `feat(api): two factor schema and challenges table`
-- [ ] **T3** — Servicio de segundo factor: generar el secreto, cifrarlo y descifrarlo (AES-256-GCM), construir el URI `otpauth://`, verificar el código (TOTP, ±1 paso) y verificar el secreto cifrado contra el código — Spec: S1, S7 — route: subagente — commit: `feat(api): totp service with an encrypted secret`
-- [ ] **T4** — Endpoints: `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/verify`, el paso de challenge del login, rate limit del verify, reset de contraseña que desactiva el 2FA, auditoría de los eventos — Spec: S1-S3 — route: subagente — commit: `feat(api): two factor endpoints and the login challenge`
+- [x] **T2** — Esquema y migración: `users.twoFactorSecret` (cifrado, nullable), `users.twoFactorEnabled`, tabla `two_factor_challenges` (hash del token, `expiresAt`, `usedAt`) — Spec: S1, S7 — route: inline — commit: `14edb22`
+- [x] **T3** — Servicio de segundo factor: generar el secreto, cifrarlo y descifrarlo (AES-256-GCM), construir el URI `otpauth://`, verificar el código (TOTP, ±1 paso) y verificar el secreto cifrado contra el código — Spec: S1, S7 — route: inline — commit: `34fa08e`
+- [x] **T4** — Endpoints: `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/verify`, el paso de challenge del login, rate limit del verify, reset de contraseña que desactiva el 2FA, auditoría de los eventos — Spec: S1-S3 — route: inline — commit: `f706981`
 - [ ] **T5** — Frontend: paso del código en el login, pantalla de cuenta para activar/desactivar (con QR y secreto manual), copy en español neutral — Spec: S2, S5 — route: subagente — commit: `feat(web): two factor challenge and account screen`
 - [ ] **T6** — Cierre: suite verde, typecheck, build, runbook (qué variable hay que setear y qué pasa si falta), y cierre de la entrega 2 — Spec: S1-S7 — route: inline — commit: `chore(api): two factor runbook and delivery close`
 
@@ -71,3 +71,21 @@ El usuario pidió: *"sigamos con la entrega 2 pero guarda en engram para seguir 
 **Residuo de un intento cancelado**: el worker de backend que se lanzó por error dejó la 2FA a medio hacer (14 archivos modificados + 9 nuevos). **No compilaba** (7 suites en rojo: el worker había cambiado el tipo `LoginResult` y las firmas de los constructores sin actualizar las specs existentes). Se preservó **sin ejecutarlo** en `stash@{0}` con el mensaje *"wip: 2FA TOTP partial attempt (cancelled worker, DOES NOT COMPILE - reference only)"*. Sirve como referencia de nombres (migración `1700000010000-TwoFactorAuth`, entidad `TwoFactorChallenge`, `TwoFactorService`), **no** como punto de partida: la próxima sesión debería rehacerlo desde este tracker.
 
 **Para la próxima sesión**: leer este tracker entero, `odd/tasks/secure-auth.md` (L14) y la memoria `pedidos-panaderia/session-continuation` de Engram; después arrancar por T2 (esquema) con RED primero. La cadena de commits de la entrega 1 ya está en `main` de la rama, así que el trabajo de la 2FA puede seguir sobre la misma rama `feat/secure-auth` o sobre una rama nueva.
+
+### L5 — 2026-11-18 — la entrega 2 arranca en esta sesión (verbatim del usuario)
+
+> "continua con lo ultimo de engram."
+
+**Cómo se lee**: el usuario retoma la entrega 2 (2FA TOTP) en la sesión nueva, tal como quedó planificado en L4. T2, T3 y T4 quedan implementadas y commiteadas en `feat/secure-auth`; T5 (frontend) y T6 (cierre) siguen.
+
+**Decisiones que tomé al implementar (amplían D1-D10, no las contradicen)**:
+
+- **D11 — El TOTP se implementa en la casa, sin dependencia nueva**: `two-factor-crypto.ts` hace base32 (RFC 4648), HMAC-SHA1 y el truncamiento dinámico de RFC 4226. El motivo: el backend ya tiene `crypto` de Node, y una dependencia más es una superficie más que revisar. La implementación está **verificada contra los vectores de prueba de RFC 6238** (appendix B), así que habla el mismo idioma que las apps autenticadoras.
+- **D12 — El setup guarda el secreto pendiente en la misma columna, con el flag apagado**: `users.twoFactorSecret` guarda el secreto cifrado desde el setup y `users.twoFactorEnabled` decide si el login lo exige. El setup solo no activa nada: hace falta que la persona demuestre que el código de su app coincide (`POST /auth/2fa/enable`).
+- **D13 — Endpoint de estado**: `GET /auth/2fa` responde `{ enabled }`, para que la pantalla de cuenta sepa qué mostrar sin adivinar.
+- **D14 — Un evento de auditoría más**: `two_factor.challenge` registra que la contraseña fue aceptada y que el segundo factor quedó pendiente. Es el hueco que D9 dejaba abierto: sin él, un ataque de fuerza bruta contra la contraseña de una cuenta con 2FA no deja rastro. Los otros cinco eventos son los de D9.
+- **D15 — La cookie no se abre hasta que el código llega**: `POST /auth/login` con 2FA activo responde `{ mfaRequired: true, challengeToken }` y **no** setea la cookie; la cookie la abre `POST /auth/2fa/verify`, que consume el challenge con un update condicional (`usedAt IS NULL`).
+
+**Estrategia de entrega (slice)**: la rama `feat/secure-auth` ya carga la entrega 1 completa (sin mergear, por decisión del usuario). La entrega 2 va en **un commit por tarea**, para que se pueda revisar y entregar como una porción aparte, apilada sobre la entrega 1. No se mergea, no se pushea y no se despliega sin que el usuario lo diga (S3).
+
+**Verificación hasta acá**: 34 suites / 366 tests en verde, typecheck limpio. Los endpoints nuevos tienen su wiring fijado en `security-wiring.spec.ts` (guard de sesión en setup/enable/disable/status, rate limit estricto en verify).
