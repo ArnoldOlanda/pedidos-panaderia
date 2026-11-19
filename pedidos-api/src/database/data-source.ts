@@ -15,6 +15,8 @@ import { Session } from '../modules/auth/session.entity';
 import { TwoFactorChallenge } from '../modules/auth/two-factor-challenge.entity';
 import { Business } from '../modules/businesses/business.entity';
 import { Ingredient } from '../modules/ingredients/ingredient.entity';
+import { IngredientPurchase } from '../modules/inventory/ingredient-purchase.entity';
+import { IngredientConsumption } from '../modules/inventory/ingredient-consumption.entity';
 import { Order } from '../modules/orders/order.entity';
 import { Product } from '../modules/products/product.entity';
 import { ProductionBatch } from '../modules/production/production-batch.entity';
@@ -45,6 +47,8 @@ export default new DataSource({
     Recipe,
     RecipeIngredient,
     Ingredient,
+    IngredientPurchase,
+    IngredientConsumption,
     Product,
     Order,
     ProductionBatch,

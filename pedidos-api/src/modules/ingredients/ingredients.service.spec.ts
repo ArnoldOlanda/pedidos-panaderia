@@ -24,6 +24,7 @@ const baseIngredient = (
   purchaseUnit: IngredientUnit.KG,
   conversionFactor: 1000,
   purchasePrice: 5,
+  stockTracked: false,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
@@ -41,10 +42,16 @@ describe('IngredientsService', () => {
     findOne: jest.fn(),
     delete: jest.fn(),
   };
+  // The stock of the ingredients: what was bought minus what was used.
+  const inventory = {
+    stockOf: jest.fn(async () => new Map()),
+  };
 
   beforeEach(() => {
     (Object.values(repo) as jest.Mock[]).forEach((m) => m.mockReset());
-    svc = new IngredientsService(repo as any);
+    inventory.stockOf.mockReset();
+    inventory.stockOf.mockResolvedValue(new Map());
+    svc = new IngredientsService(repo as any, inventory as any);
   });
 
   describe('create', () => {
@@ -315,6 +322,28 @@ describe('IngredientsService', () => {
       repo.find.mockResolvedValue([]);
       await svc.list();
       expect(repo.find).toHaveBeenCalledWith({ order: { name: 'ASC' } });
+    });
+
+    it('says how much stock is left of each ingredient', async () => {
+      repo.find.mockResolvedValue([baseIngredient()]);
+      inventory.stockOf.mockResolvedValue(
+        new Map([[INGREDIENT_ID, 2500]]),
+      );
+
+      const [ingredient] = await svc.list();
+
+      expect(ingredient.available).toBe(2500);
+    });
+
+    it('says nothing about the stock of an ingredient that is not counted', async () => {
+      repo.find.mockResolvedValue([baseIngredient({ stockTracked: false })]);
+      inventory.stockOf.mockResolvedValue(
+        new Map([[INGREDIENT_ID, null]]),
+      );
+
+      const [ingredient] = await svc.list();
+
+      expect(ingredient.available).toBeNull();
     });
   });
 

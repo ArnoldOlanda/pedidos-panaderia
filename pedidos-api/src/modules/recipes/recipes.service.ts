@@ -11,14 +11,7 @@ import { Recipe } from './recipe.entity';
 import { CreateRecipeDto, RecipeIngredientDto } from './dto/create-recipe.dto';
 import { UpdateRecipeDto } from './dto/update-recipe.dto';
 import { ProductsService } from '../products/products.service';
-
-interface CostBreakdown {
-  costoInsumos: number;
-  igv: number;
-  manoObra: number;
-  costoProd: number;
-  precioVenta: number;
-}
+import { calculateCost, type CostBreakdown } from './costing';
 
 @Injectable()
 export class RecipesService {
@@ -35,21 +28,10 @@ export class RecipesService {
     utilidad: number,
     manoObra: number,
   ): CostBreakdown {
-    const costoInsumos = lines.reduce((sum, line) => {
-      const ingredient = ingredientsById.get(line.ingredientId);
-      if (!ingredient) {
-        throw new BadRequestException(
-          `ingrediente ${line.ingredientId} no encontrado`,
-        );
-      }
-      const unitCost = ingredient.purchasePrice / ingredient.conversionFactor;
-      return sum + line.quantityUsed * unitCost;
-    }, 0);
-    const igv = costoInsumos * 0.18;
-    const costoManoObra = costoInsumos * (manoObra / 100);
-    const costoProd = costoInsumos + igv + costoManoObra;
-    const precioVenta = costoProd * (1 + utilidad / 100);
-    return { costoInsumos, igv, manoObra: costoManoObra, costoProd, precioVenta };
+    // The formula lives in a shared file: the inventory reprices the
+    // recipes when the price of an ingredient changes, and it has to be the
+    // same formula.
+    return calculateCost(lines, ingredientsById, utilidad, manoObra);
   }
 
   // Resolves every referenced ingredient in one query and fails with a single

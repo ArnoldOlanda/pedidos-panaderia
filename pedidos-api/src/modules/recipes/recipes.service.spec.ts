@@ -27,6 +27,7 @@ const ingredient = (overrides: Partial<Ingredient> = {}): Ingredient => ({
   purchaseUnit: IngredientUnit.KG,
   conversionFactor: 1000,
   purchasePrice: 5,
+  stockTracked: false,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,

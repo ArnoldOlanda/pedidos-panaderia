@@ -44,6 +44,17 @@ export class Ingredient {
   @Column({ type: 'float' })
   purchasePrice!: number;
 
+  /**
+   * Whether the stock of the ingredient is counted.
+   *
+   * Not every ingredient is weighed: a pinch of salt is not. With the count
+   * on, the stock is what was bought minus what was used, and producing
+   * takes from it. With it off, the price still counts (it is the cost of
+   * the recipe) but the stock is not.
+   */
+  @Column({ type: 'boolean', default: false })
+  stockTracked!: boolean;
+
   @CreateDateColumn()
   createdAt!: Date;
 

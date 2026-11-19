@@ -18,6 +18,8 @@ import { Session } from './modules/auth/session.entity';
 import { Business } from './modules/businesses/business.entity';
 import { Ingredient } from './modules/ingredients/ingredient.entity';
 import { IngredientsModule } from './modules/ingredients/ingredients.module';
+import { IngredientPurchase } from './modules/inventory/ingredient-purchase.entity';
+import { IngredientConsumption } from './modules/inventory/ingredient-consumption.entity';
 import { Order } from './modules/orders/order.entity';
 import { OrdersModule } from './modules/orders/orders.module';
 import { Product } from './modules/products/product.entity';
@@ -89,6 +91,8 @@ function rateLimitNumber(
           Recipe,
           RecipeIngredient,
           Ingredient,
+          IngredientPurchase,
+          IngredientConsumption,
           Product,
           Order,
           ProductionBatch,
