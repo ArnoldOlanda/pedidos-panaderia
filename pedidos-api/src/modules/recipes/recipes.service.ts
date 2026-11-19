@@ -126,6 +126,7 @@ export class RecipesService {
       manoObra,
       totalCost: costoProd,
       suggestedPrice: precioVenta,
+      shelfLifeDays: dto.shelfLifeDays ?? null,
       createdById,
       ingredients: this.buildLines(dto.ingredients, ingredientsById),
     });
@@ -152,6 +153,9 @@ export class RecipesService {
     const newLines = dto.ingredients ?? undefined;
     const utilidad = dto.utilidad ?? undefined;
     const manoObra = dto.manoObra ?? undefined;
+    // The useful life of what the recipe makes, in days: it is the default
+    // expiration of the production batches made with it.
+    const shelfLifeDays = dto.shelfLifeDays ?? undefined;
     // Short-circuit recalc when neither ingredients, utilidad nor manoObra
     // change: a pure name update must preserve the persisted cost + suggested
     // price (avoids float drift from re-running calculate on identical inputs).
@@ -162,6 +166,9 @@ export class RecipesService {
     ) {
       if (name !== undefined) {
         recipe.name = name;
+      }
+      if (shelfLifeDays !== undefined) {
+        recipe.shelfLifeDays = shelfLifeDays;
       }
       return this.repo.save(recipe);
     }
@@ -186,6 +193,9 @@ export class RecipesService {
     recipe.name = name ?? recipe.name;
     recipe.utilidad = mergedUtilidad;
     recipe.manoObra = mergedManoObra;
+    if (shelfLifeDays !== undefined) {
+      recipe.shelfLifeDays = shelfLifeDays;
+    }
     recipe.totalCost = costoProd;
     recipe.suggestedPrice = precioVenta;
     // The price of the products made with this recipe follows the recipe:

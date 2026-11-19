@@ -2,9 +2,11 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -37,4 +39,15 @@ export class UpdateRecipeDto {
   @IsOptional()
   @Min(0)
   manoObra?: number;
+
+  /**
+   * The useful life of what the recipe makes, in days.
+   *
+   * It is the default expiration of the production batches made with it.
+   */
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(3650)
+  shelfLifeDays?: number;
 }

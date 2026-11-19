@@ -22,6 +22,7 @@ import { Order } from './modules/orders/order.entity';
 import { OrdersModule } from './modules/orders/orders.module';
 import { Product } from './modules/products/product.entity';
 import { ProductsModule } from './modules/products/products.module';
+import { ProductionModule } from './modules/production/production.module';
 import { ProductionBatch } from './modules/production/production-batch.entity';
 import { OrderBatchAllocation } from './modules/production/order-batch-allocation.entity';
 import { PushSubscription } from './modules/push/push-subscription.entity';
@@ -137,6 +138,7 @@ function rateLimitNumber(
     RecipesModule,
     IngredientsModule,
     ProductsModule,
+    ProductionModule,
     OrdersModule,
     PushModule,
   ],
