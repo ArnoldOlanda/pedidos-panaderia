@@ -98,10 +98,10 @@ Con stock real, el negocio compra harina, el stock de la harina baja, la producc
 
 ## Tareas
 
-- [ ] **T1** — Tracker + rama `feat/insumos-inventario` + espejo Engram — Spec: S1-S13 — route: inline — commit: pendiente
-- [ ] **T2** — Migración `Inventory`: `ingredient_purchases`, `ingredient_consumptions`, `ingredients.stockTracked` + las entidades y su registro en `app.module.ts` y `data-source.ts` + el archivo compartido `costing.ts` — Spec: S2, S4 — route: inline — commit: pendiente
-- [ ] **T3** — API del inventario: registrar compra (actualiza el precio del insumo, recalcula las recetas y reprecia sus productos), listar compras y el stock en la lista de insumos — Spec: S2, S3, S4, S7, S8, S10, S11 — route: inline — commit: pendiente
-- [ ] **T4** — El consumo en la producción: registrar un lote consume los insumos de la receta; sin stock no hay lote; borrar el lote devuelve los insumos — Spec: S5, S6, S9 — route: inline — commit: pendiente
+- [x] **T1** — Tracker + rama `feat/insumos-inventario` + espejo Engram — Spec: S1-S13 — route: inline — commit: `483f851`
+- [x] **T2** — Migración `Inventory`: `ingredient_purchases`, `ingredient_consumptions`, `ingredients.stockTracked` + las entidades y su registro en `app.module.ts` y `data-source.ts` + el archivo compartido `costing.ts` — Spec: S2, S4 — route: inline — commit: `91e5d08`
+- [x] **T3** — API del inventario: registrar compra (actualiza el precio del insumo, recalcula las recetas y reprecia sus productos), listar compras y el stock en la lista de insumos — Spec: S2, S3, S4, S7, S8, S10, S11 — route: inline — commit: `61880a9`
+- [x] **T4** — El consumo en la producción: registrar un lote consume los insumos de la receta; sin stock no hay lote; borrar el lote devuelve los insumos — Spec: S5, S6, S9 — route: inline — commit: `43e9937` (+ `beca451`, el bug que encontró el e2e)
 - [ ] **T5** — Frontend: el panel de insumos muestra el stock y las compras, registra una compra y enciende o apaga el control de stock — Spec: S10, S11 — route: subagente — commit: pendiente
 - [ ] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada (y revertida) contra el Postgres local y e2e con `curl` (compra que actualiza el precio y reprecia el producto, stock que baja al producir, producción sin stock rechazada, lote borrado que devuelve los insumos, `BUYER` sin acceso) — Spec: S13 — route: inline — commit: pendiente
 - [ ] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S12, S13 — route: inline — commit: pendiente
@@ -143,3 +143,57 @@ Se evitó de dos maneras, y las dos están en las decisiones:
 - **La fórmula vive en un archivo, no en un servicio**: `src/modules/recipes/costing.ts` es un módulo de datos, no de Nest: importarlo no crea una dependencia de módulos.
 
 El resultado: `inventory` no importa a nadie y el grafo queda acíclico.
+
+### L5 — 2026-11-19 — la entrega del backend, task por task
+
+| Tarea | Commit | Qué entró |
+|---|---|---|
+| T1 | `483f851` | tracker + rama `feat/insumos-inventario` |
+| T2 | `91e5d08` | migración `Inventory`, las dos entidades, `ingredients.stockTracked`, el registro de las entidades y el archivo compartido `recipes/costing.ts` (la fórmula del costo y la del repricing, sacadas del servicio de recetas) |
+| T3 | `61880a9` | `InventoryService` (compras, stock, consumo y reprecio), `CreatePurchaseDto`, `POST/GET /ingredients/:id/purchases`, el stock en la lista de insumos, los specs del inventario |
+| T4 | `43e9937` | la producción consume los insumos de la receta, dentro de la transacción del lote; el `ProductionModule` importa el `InventoryModule` |
+| fix | `beca451` | el bug que encontró el e2e (L6) |
+
+**El RED se vio en T4**: los specs de producción se escribieron primero y la suite no arrancó (`Expected 5 arguments, but got 3`) hasta que el servicio consumió los insumos. En T3 el spec se escribió después de la implementación: la cobertura está, el ciclo RED no.
+
+### L6 — 2026-11-19 — el bug que encontró el e2e (y que ningún test de unidad veía)
+
+El e2e hizo `PATCH /ingredients/:id {"stockTracked": true}` y el insumo siguió con `stockTracked: false`. La causa: **`stockTracked` no estaba en el `UpdateIngredientDto`**, y el `ValidationPipe` de la app usa `whitelist: true`: el campo desconocido se descarta en silencio y la API respondía **200** con el insumo sin tocar. El control de stock no se podía encender por la API, y sin él no había consumo ni stock: la feature entera quedaba dormida.
+
+Lo corrigió `beca451` (el DTO, el servicio y su spec). La lección es la misma de la entrega anterior (L5 de `catalogo-permanente`, el `price` del producto): **un campo que el cliente manda y el DTO no declara se pierde en silencio**; hay que probarlo contra la API real, no sólo contra los specs.
+
+### L7 — 2026-11-19 — el e2e contra el Postgres local (API)
+
+**Migración**: `Inventory1700000016000` aplicada contra `127.0.0.1:5433/pedidos`: `ingredient_purchases` (cantidad y precio en unidades de uso, `purchasedAt`, `supplier`, `createdById`) e `ingredient_consumptions` (`batchId` e `ingredientId` con `ON DELETE CASCADE`, cantidad), e `ingredients.stockTracked` NOT NULL default `false`.
+
+**Suite**: API **44 suites / 543 tests** en verde (la anterior era de 43/529).
+
+**e2e con `curl` contra la API real** (dueño y comprador registrado):
+
+| Prueba | Resultado |
+|---|---|
+| `POST /ingredients` | **201**, `stockTracked: false` y `available: null` (sin control de stock no se dice nada del stock) |
+| `POST /ingredients/:id/purchases` de 3 KG a 6.50 | **201**: `quantity: 3000` y `unitPrice: 0.0065` (unidades de uso) y `purchaseQuantity: 3` y `purchaseUnitPrice: 6.5` (unidades de compra) |
+| `GET /ingredients/:id` | `purchasePrice: 6.5` — **el precio del insumo es el último pagado** |
+| `PATCH /ingredients/:id` con `{"stockTracked":true}` | **200** con `stockTracked: true` y `available: 3000` (lo comprado) |
+| `POST /recipes` de 500 g | `totalCost: 4.485`, `suggestedPrice: 8.97`, y el producto con `price: 8.97` |
+| `POST /production/batches` de 12 unidades (se necesitan 6000 g y hay 3000) | **400** "No hay stock de Harina: faltan 3000 G" |
+| `POST /ingredients/:id/purchases` de 10 KG más | **201**, el stock sube a 13000 |
+| `POST /production/batches` de 12 unidades | **201** (ahora alcanza) |
+| `GET /ingredients/:id` | `available: 7000` (13000 − 6000) |
+| `GET /ingredients/:id/purchases` | **200** con las dos compras, la más reciente primero, con su proveedor |
+| `DELETE /production/batches/:id` | **204** y el stock vuelve a **13000**: los insumos vuelven con el lote |
+| `GET /ingredients` y `POST /ingredients/:id/purchases` como `BUYER` | **403** en las dos |
+| compra a 6.50 con la receta ya escrita | la receta pasa de `totalCost: 3.45` a **4.485** y el panel del producto de `price: 6.9` a **8.97**: el costo fluye |
+
+Los datos de prueba se borraron al terminar; la base local quedó como se la encontró.
+
+### L8 — 2026-11-19 — riesgos y pendientes que deja esta entrega
+
+- **Riesgo item 1 (datos)**: la migración agrega dos tablas y una columna; su `down` **sí** se probó (revertir y reaplicar deja el esquema igual). El `down` de las migraciones anteriores al repo sigue sin probarse.
+- **Riesgo item 3 (contrato compartido)**: `GET /ingredients` cambia de forma (agrega `stockTracked` y `available`), `PATCH /ingredients/:id` acepta `stockTracked`, y hay dos rutas nuevas. El precio de un insumo ahora **mueve** el costo de las recetas y el precio de los productos: un cliente que edite el precio tiene que aceptarlo.
+- **Riesgo item 4 (concurrencia)**: dos lotes registrados al mismo tiempo podrían consumir el mismo stock. Los insumos se toman con `FOR UPDATE` dentro de la transacción del lote, así que sólo uno gana y el otro recibe el 400.
+- **El stock es un fondo común, no un FIFO por compra**: no se sabe cuánto se pagó por lo que se consumió, sólo el precio actual del insumo. Si la pastelería necesita el costo real de lo consumido (o un promedio ponderado), es un paso más.
+- **La compra reprecia en el momento**: si la misma compra se registra dos veces, el precio se recalcula dos veces (idempotente en el resultado, no en la operación).
+- **La merma no existe**: no hay "baja de stock" (material que se tira, se estropea o se pierde). Sólo las compras y el consumo mueven el stock.
+- **Sin merge, sin push, sin deploy** (S12): la producción sigue con el login viejo por DNI y sin inventario.
