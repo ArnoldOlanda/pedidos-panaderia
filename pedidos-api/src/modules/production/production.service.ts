@@ -6,8 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
+import { InventoryService } from '../inventory/inventory.service';
 import { OrderBatchAllocation } from './order-batch-allocation.entity';
 import {
   ProductionBatch,
@@ -57,6 +58,8 @@ export class ProductionService {
     private readonly batches: Repository<ProductionBatch>,
     @InjectRepository(OrderBatchAllocation)
     private readonly allocations: Repository<OrderBatchAllocation>,
+    private readonly inventory: InventoryService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -73,7 +76,7 @@ export class ProductionService {
   ): Promise<ProductionBatch> {
     const product = await this.products.findOne({
       where: { id: dto.productId },
-      relations: { recipe: true, createdBy: true },
+      relations: { recipe: { ingredients: true }, createdBy: true },
     });
     if (!product) {
       throw new NotFoundException('El producto no existe');
@@ -98,7 +101,22 @@ export class ProductionService {
       expiresAt,
       createdById: staff.id,
     });
-    return this.batches.save(batch);
+
+    // What the batch takes from the stock: the recipe says what one unit
+    // takes, and the batch is how many units were made.
+    const requirements = (product.recipe?.ingredients ?? []).map((line) => ({
+      ingredientId: line.ingredientId,
+      quantity: line.quantityUsed * dto.quantity,
+    }));
+
+    // The batch and the ingredients it takes are written together: a batch
+    // that cannot be produced does not exist, and a batch that exists has
+    // its ingredients taken.
+    return this.dataSource.transaction(async (manager) => {
+      const saved = await manager.save(ProductionBatch, batch);
+      await this.inventory.consume(manager, saved.id, requirements);
+      return saved;
+    });
   }
 
   /**

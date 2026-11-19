@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { Product } from '../products/product.entity';
 import { OrderBatchAllocation } from './order-batch-allocation.entity';
 import { ProductionBatch } from './production-batch.entity';
@@ -18,6 +19,7 @@ import { StockService } from './stock.service';
   imports: [
     TypeOrmModule.forFeature([ProductionBatch, OrderBatchAllocation, Product]),
     AuthModule,
+    InventoryModule,
   ],
   controllers: [ProductionController],
   providers: [ProductionService, StockService],

@@ -12,6 +12,7 @@ jest.mock('@nestjs/typeorm', () => ({
 const PRODUCT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const RECIPE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const BATCH_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const INGREDIENT_ID = '12121212-1212-4121-8121-121212121212';
 const STAFF_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const BUSINESS_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
@@ -23,7 +24,12 @@ const productRow = (
     name: string;
     businessId: string;
     recipeId: string;
-    recipe: { id: string; name: string; shelfLifeDays: number | null };
+    recipe: {
+      id: string;
+      name: string;
+      shelfLifeDays: number | null;
+      ingredients: { ingredientId: string; quantityUsed: number }[];
+    };
     createdBy: { id: string; businessId: string };
   }> = {},
 ) => ({
@@ -31,7 +37,12 @@ const productRow = (
   name: 'Torta de chocolate',
   businessId: BUSINESS_ID,
   recipeId: RECIPE_ID,
-  recipe: { id: RECIPE_ID, name: 'Torta de chocolate 1kg', shelfLifeDays: null },
+  recipe: {
+    id: RECIPE_ID,
+    name: 'Torta de chocolate 1kg',
+    shelfLifeDays: null,
+    ingredients: [],
+  },
   createdBy: { id: STAFF_ID, businessId: BUSINESS_ID },
   ...overrides,
 });
@@ -48,24 +59,92 @@ describe('ProductionService', () => {
     remove: jest.fn(async () => undefined),
   };
   const allocationRepo = { count: jest.fn(async () => 0), find: jest.fn(async () => []) };
+  // The inventory: the batch takes the ingredients of the recipe from it.
+  const inventory = { consume: jest.fn(async () => undefined) };
+  // The transaction of the batch: it and its consumption are written
+  // together.
+  const manager = {
+    save: jest.fn(async (_entity: unknown, row: any) => ({ ...row, id: BATCH_ID })),
+  };
+  const dataSource = {
+    transaction: jest.fn(
+      async (work: (m: typeof manager) => Promise<unknown>) => work(manager),
+    ),
+  };
 
   const staff = { id: STAFF_ID, businessId: BUSINESS_ID };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    inventory.consume.mockReset();
+    inventory.consume.mockImplementation(async () => undefined);
     productRepo.findOne.mockResolvedValue(productRow());
     allocationRepo.count.mockResolvedValue(0);
     svc = new ProductionService(
       productRepo as never,
       batchRepo as never,
       allocationRepo as never,
+      inventory as never,
+      dataSource as never,
     );
+  });
+
+  it('takes the ingredients of the recipe: the recipe times the units of the batch', async () => {
+    productRepo.findOne.mockResolvedValue(
+      productRow({
+        recipe: {
+          id: RECIPE_ID,
+          name: 'Torta de chocolate 1kg',
+          shelfLifeDays: 3,
+          ingredients: [{ ingredientId: INGREDIENT_ID, quantityUsed: 500 }],
+        },
+      }),
+    );
+
+    await svc.create(
+      { productId: PRODUCT_ID, quantity: 12, expiresAt: new Date() },
+      staff,
+    );
+
+    expect(inventory.consume).toHaveBeenCalledWith(
+      manager,
+      BATCH_ID,
+      [{ ingredientId: INGREDIENT_ID, quantity: 500 * 12 }],
+    );
+  });
+
+  it('does not create the batch when the ingredients are missing', async () => {
+    productRepo.findOne.mockResolvedValue(
+      productRow({
+        recipe: {
+          id: RECIPE_ID,
+          name: 'Torta de chocolate 1kg',
+          shelfLifeDays: 3,
+          ingredients: [{ ingredientId: INGREDIENT_ID, quantityUsed: 500 }],
+        },
+      }),
+    );
+    inventory.consume.mockImplementation(async () => {
+      throw new BadRequestException('No hay stock de Harina: faltan 500 G');
+    });
+
+    await expect(
+      svc.create(
+        { productId: PRODUCT_ID, quantity: 12, expiresAt: new Date() },
+        staff,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('takes the expiration of the recipe when the batch does not bring one', async () => {
     productRepo.findOne.mockResolvedValue(
       productRow({
-        recipe: { id: RECIPE_ID, name: 'Torta de chocolate 1kg', shelfLifeDays: 3 },
+        recipe: {
+          id: RECIPE_ID,
+          name: 'Torta de chocolate 1kg',
+          shelfLifeDays: 3,
+          ingredients: [],
+        },
       }),
     );
     const producedAt = new Date('2026-11-19T08:00:00.000Z');
@@ -90,7 +169,12 @@ describe('ProductionService', () => {
   it('keeps the expiration written on the batch even if the recipe has one', async () => {
     productRepo.findOne.mockResolvedValue(
       productRow({
-        recipe: { id: RECIPE_ID, name: 'Torta de chocolate 1kg', shelfLifeDays: 3 },
+        recipe: {
+          id: RECIPE_ID,
+          name: 'Torta de chocolate 1kg',
+          shelfLifeDays: 3,
+          ingredients: [],
+        },
       }),
     );
     const expiresAt = new Date('2026-12-01T08:00:00.000Z');
