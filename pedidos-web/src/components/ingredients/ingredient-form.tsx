@@ -143,7 +143,7 @@ export function IngredientForm({
       </div>
 
       <div className="space-y-1">
-        <Label htmlFor={`${idPrefix}-purchase-price`}>Precio de compra</Label>
+        <Label htmlFor={`${idPrefix}-purchase-price`}>Último precio pagado</Label>
         <Input
           id={`${idPrefix}-purchase-price`}
           type="number"
@@ -153,6 +153,10 @@ export function IngredientForm({
           onChange={(e) => setPurchasePrice(Number(e.target.value))}
           required
         />
+        <p className="text-xs text-muted-foreground">
+          Es el precio que pagaste por última vez, por unidad de compra.
+          Registrar una compra lo actualiza.
+        </p>
       </div>
 
       <div className="rounded-lg border border-border bg-muted/50 p-3 space-y-1 text-sm">

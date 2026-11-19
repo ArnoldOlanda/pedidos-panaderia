@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Receipt } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
@@ -9,7 +9,11 @@ import { useUpdateIngredient } from '../../hooks/use-update-ingredient';
 import { useDeleteIngredient } from '../../hooks/use-delete-ingredient';
 import { toApiError } from '../../lib/api';
 import { formatPrice } from '../../lib/format';
-import { conversionLabel, INGREDIENT_UNIT_LABELS } from '../../lib/ingredients';
+import {
+  conversionLabel,
+  INGREDIENT_UNIT_LABELS,
+  stockLabel,
+} from '../../lib/ingredients';
 import type { CreateIngredientInput, Ingredient } from '../../lib/ingredients';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -18,6 +22,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { IngredientActions } from '@/components/ingredients/ingredient-actions';
 import { IngredientCard } from '@/components/ingredients/ingredient-card';
 import { IngredientFormDialog } from '@/components/ingredients/ingredient-form-dialog';
+import { IngredientStockActions } from '@/components/ingredients/ingredient-stock-actions';
+import { IngredientPurchasesDialog } from '@/components/ingredients/ingredient-purchases-dialog';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 
@@ -78,6 +84,7 @@ export function VendorIngredientsPage() {
     null,
   );
   const [editServerError, setEditServerError] = useState<string | null>(null);
+  const [purchasesId, setPurchasesId] = useState<string | null>(null);
 
   // The dialog receives the write errors as props and does not own them, so the
   // page clears them whenever the edit target changes.
@@ -116,6 +123,8 @@ export function VendorIngredientsPage() {
   }
 
   const ingredients = ingredientsQuery.data ?? [];
+  const purchasesIngredient: Ingredient | null =
+    ingredients.find((i) => i.id === purchasesId) ?? null;
 
   const handleCreate = (input: CreateIngredientInput) => {
     setCreateValidationError(null);
@@ -161,10 +170,15 @@ export function VendorIngredientsPage() {
     { key: 'name', header: 'Nombre', className: 'text-foreground', render: (i) => i.name },
     {
       key: 'purchase',
-      header: 'Compra',
+      header: 'Último precio pagado',
       className: 'text-muted-foreground',
       render: (i) =>
         `${formatPrice(i.purchasePrice)} / ${INGREDIENT_UNIT_LABELS[i.purchaseUnit]}`,
+    },
+    {
+      key: 'stock',
+      header: 'Stock',
+      render: (i) => stockLabel(i),
     },
     {
       key: 'conversion',
@@ -183,12 +197,24 @@ export function VendorIngredientsPage() {
       header: 'Acciones',
       headerClassName: 'text-right',
       render: (i) => (
-        <IngredientActions
-          ingredient={i}
-          onEdit={() => setEditingId(i.id)}
-          onDelete={() => handleDelete(i)}
-          isDeleting={remove.isPending && remove.variables === i.id}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setPurchasesId(i.id)}
+          >
+            <Receipt aria-hidden="true" />
+            Compras
+          </Button>
+          <IngredientStockActions ingredient={i} />
+          <IngredientActions
+            ingredient={i}
+            onEdit={() => setEditingId(i.id)}
+            onDelete={() => handleDelete(i)}
+            isDeleting={remove.isPending && remove.variables === i.id}
+          />
+        </div>
       ),
     },
   ];
@@ -280,6 +306,7 @@ export function VendorIngredientsPage() {
                   ingredient={i}
                   onEdit={() => setEditingId(i.id)}
                   onDelete={() => handleDelete(i)}
+                  onShowPurchases={() => setPurchasesId(i.id)}
                   isDeleting={remove.isPending && remove.variables === i.id}
                 />
               )}
@@ -311,6 +338,14 @@ export function VendorIngredientsPage() {
         validationError={editValidationError}
         serverError={editServerError}
         onSubmit={handleUpdate}
+      />
+
+      <IngredientPurchasesDialog
+        open={purchasesId !== null}
+        onOpenChange={(open) => {
+          if (!open) setPurchasesId(null);
+        }}
+        ingredient={purchasesIngredient}
       />
     </section>
   );
