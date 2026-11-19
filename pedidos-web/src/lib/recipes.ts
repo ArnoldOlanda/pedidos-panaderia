@@ -28,6 +28,12 @@ export interface Recipe {
   manoObra: number;
   totalCost: number;
   suggestedPrice: number;
+  /**
+   * How many days what this recipe makes keeps, or null when the recipe does
+   * not say. It is the default expiration of the production batches made with
+   * it.
+   */
+  shelfLifeDays: number | null;
   createdById: string;
   createdAt: string;
 }
@@ -37,9 +43,31 @@ export interface CreateRecipeInput {
   ingredients: RecipeIngredientInput[];
   utilidad?: number;
   manoObra?: number;
+  /**
+   * Days what the recipe makes keeps: the default expiration of its batches.
+   *
+   * It is `null` when the field was emptied: the recipe had a useful life
+   * and does not have one anymore.
+   */
+  shelfLifeDays?: number | null;
 }
 
 export type UpdateRecipeInput = Partial<CreateRecipeInput>;
+
+/**
+ * The shape the recipe form submits.
+ *
+ * It is the write shape of the recipe plus the useful life, which is
+ * optional: a recipe without useful life is a recipe whose batches have to
+ * bring their own expiration.
+ */
+export interface RecipeFormInput {
+  name: string;
+  ingredients: RecipeIngredientInput[];
+  utilidad: number;
+  manoObra: number;
+  shelfLifeDays?: number;
+}
 
 export async function listRecipes(): Promise<Recipe[]> {
   const { data } = await api.get<Recipe[]>('/recipes');

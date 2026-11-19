@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { Package, Pencil, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
@@ -8,7 +8,7 @@ import { usePublishProduct } from '../../hooks/use-publish-product';
 import type { PublishProductInput } from '../../hooks/use-publish-product';
 import { useRenameProduct } from '../../hooks/use-rename-product';
 import { toApiError } from '../../lib/api';
-import { formatPercent, formatPrice } from '../../lib/format';
+import { formatDate, formatPercent, formatPrice, formatUnits } from '../../lib/format';
 import { PRODUCT_STATUS_BADGE, PRODUCT_STATUS_LABEL, productStatus } from '../../lib/product-status';
 import type { PanelProduct } from '../../lib/products';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -17,7 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ProductFormDialog } from '@/components/products/product-form-dialog';
 import { ProductCard } from '@/components/products/product-card';
+import { ProductionDialog } from '@/components/products/production-dialog';
 import { ProductRenameDialog } from '@/components/products/product-rename-dialog';
+import { ProductStockActions } from '@/components/products/product-stock-actions';
 import { ProductVisibilityActions } from '@/components/products/product-visibility-actions';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
@@ -48,12 +50,15 @@ export function VendorProductsPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [productionId, setProductionId] = useState<string | null>(null);
 
   const publishErrorStatus = publish.error ? toApiError(publish.error).status : null;
 
   const products = productsQuery.data ?? [];
   const renamingProduct: PanelProduct | null =
     products.find((product) => product.id === renamingId) ?? null;
+  const productionProduct: PanelProduct | null =
+    products.find((product) => product.id === productionId) ?? null;
 
   const columns: RecordColumn<PanelProduct>[] = [
     { key: 'name', header: 'Nombre', className: 'text-foreground', render: (product) => product.name },
@@ -91,6 +96,20 @@ export function VendorProductsPage() {
       render: (product) => formatPercent(product.margin),
     },
     {
+      key: 'stock',
+      header: 'Stock',
+      render: (product) =>
+        product.stockTracked
+          ? formatUnits(product.available ?? 0)
+          : 'Sin control de stock',
+    },
+    {
+      key: 'expiry',
+      header: 'Caduca',
+      className: 'text-muted-foreground',
+      render: (product) => formatDate(product.nextExpiry),
+    },
+    {
       key: 'status',
       header: 'Estado',
       render: (product) => {
@@ -108,6 +127,15 @@ export function VendorProductsPage() {
             type="button"
             variant="outline"
             size="sm"
+            onClick={() => setProductionId(product.id)}
+          >
+            <Package aria-hidden="true" />
+            Producción
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => {
               setRenameError(null);
               setRenamingId(product.id);
@@ -116,6 +144,7 @@ export function VendorProductsPage() {
             <Pencil aria-hidden="true" />
             Renombrar
           </Button>
+          <ProductStockActions product={product} />
           <ProductVisibilityActions product={product} />
         </div>
       ),
@@ -238,6 +267,7 @@ export function VendorProductsPage() {
                   setRenameError(null);
                   setRenamingId(product.id);
                 }}
+                onProduction={() => setProductionId(product.id)}
               />
             )}
           />
@@ -263,6 +293,14 @@ export function VendorProductsPage() {
         isSubmitting={rename.isPending}
         serverError={renameError}
         onSubmit={handleRename}
+      />
+
+      <ProductionDialog
+        open={productionId !== null}
+        onOpenChange={(open) => {
+          if (!open) setProductionId(null);
+        }}
+        product={productionProduct}
       />
     </section>
   );

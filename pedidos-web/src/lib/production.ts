@@ -1,0 +1,85 @@
+import { api } from './api';
+
+/**
+ * The state of a batch, as the backend computes it.
+ *
+ * `DISPONIBLE` is a batch that still has units to sell, `AGOTADO` is one whose
+ * units are all reserved or delivered, and `VENCIDO` is one whose expiration
+ * has already passed.
+ */
+export type BatchState = 'DISPONIBLE' | 'AGOTADO' | 'VENCIDO';
+
+/**
+ * A batch of production, as the panel of the business sees it.
+ *
+ * The availability is not computed here: the backend is the single source of
+ * truth for what is left to sell.
+ */
+export interface Batch {
+  id: string;
+  productId: string;
+  productName: string;
+  /** How many units were made. */
+  quantity: number;
+  /** When the units were made (ISO). */
+  producedAt: string;
+  /** When the units expire (ISO). */
+  expiresAt: string;
+  /** Units taken by orders that were not delivered yet. */
+  reserved: number;
+  /** Units of orders already delivered. */
+  delivered: number;
+  /** Units that can still be sold. */
+  available: number;
+  state: BatchState;
+  createdAt: string;
+}
+
+/**
+ * The registration of a batch.
+ *
+ * The dates are optional: when the expiration is not there, the backend takes
+ * it from the useful life of the recipe of the product.
+ */
+export interface CreateBatchInput {
+  productId: string;
+  quantity: number;
+  producedAt?: string;
+  expiresAt?: string;
+}
+
+/** How the panel names each state of a batch. */
+export const BATCH_STATE_LABEL: Record<BatchState, string> = {
+  DISPONIBLE: 'Disponible',
+  AGOTADO: 'Agotado',
+  VENCIDO: 'Vencido',
+};
+
+/**
+ * The batches of the business, the one that expires first on top.
+ *
+ * The product is optional: without it the list has every batch of the
+ * business.
+ */
+export async function listBatches(productId?: string): Promise<Batch[]> {
+  const { data } = await api.get<Batch[]>('/production/batches', {
+    params: productId ? { productId } : undefined,
+  });
+  return data;
+}
+
+/** Registers a batch of production. */
+export async function createBatch(input: CreateBatchInput): Promise<Batch> {
+  const { data } = await api.post<Batch>('/production/batches', input);
+  return data;
+}
+
+/**
+ * Removes a batch that was loaded wrong.
+ *
+ * The backend refuses it (409) when the batch has reservations: those units
+ * are already promised to an order.
+ */
+export async function deleteBatch(id: string): Promise<void> {
+  await api.delete(`/production/batches/${id}`);
+}

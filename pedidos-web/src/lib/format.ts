@@ -1,3 +1,25 @@
+import { format } from 'date-fns';
+
+/**
+ * A date of the calendar, as the panel and the catalog show it: 22/11/2026.
+ *
+ * The backend speaks ISO, and the screen speaks days: the expiration of a
+ * batch is a day for the person who reads it, not an instant.
+ */
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return format(date, 'dd/MM/yyyy');
+}
+
+/**
+ * How many units are left, as the catalog says it: "12 unidades".
+ */
+export function formatUnits(units: number): string {
+  return `${units} ${units === 1 ? 'unidad' : 'unidades'}`;
+}
+
 export function formatPrice(price: number): string {
   return new Intl.NumberFormat('es-PE', {
     style: 'currency',

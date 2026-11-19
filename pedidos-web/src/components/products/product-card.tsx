@@ -1,24 +1,26 @@
-import { Pencil } from 'lucide-react';
+import { Package, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatPercent, formatPrice } from '@/lib/format';
+import { formatDate, formatPercent, formatPrice, formatUnits } from '@/lib/format';
 import { PRODUCT_STATUS_BADGE, PRODUCT_STATUS_LABEL, productStatus } from '@/lib/product-status';
 import type { PanelProduct } from '@/lib/products';
+import { ProductStockActions } from './product-stock-actions';
 import { ProductVisibilityActions } from './product-visibility-actions';
 
 interface ProductCardProps {
   product: PanelProduct;
   onRename: () => void;
+  onProduction: () => void;
 }
 
 /**
  * The mobile card of a product of the panel.
  *
- * It carries the numbers of the recipe (cost, price, profit and margin) and
- * the moves the product can make in the catalog.
+ * It carries the numbers of the recipe (cost, price, profit and margin), the
+ * stock of the product and the moves the product can make in the catalog.
  */
-export function ProductCard({ product, onRename }: ProductCardProps) {
+export function ProductCard({ product, onRename, onProduction }: ProductCardProps) {
   const status = productStatus(product.visibility);
   return (
     <article>
@@ -50,13 +52,30 @@ export function ProductCard({ product, onRename }: ProductCardProps) {
             <dd>{formatPrice(product.profit)}</dd>
             <dt className="text-muted-foreground">Margen</dt>
             <dd>{formatPercent(product.margin)}</dd>
+            {/* The stock is only counted for the products that have the control
+                on: the others are sold as before, without stock. */}
+            <dt className="text-muted-foreground">Stock</dt>
+            <dd>
+              {product.stockTracked
+                ? formatUnits(product.available ?? 0)
+                : 'Sin control de stock'}
+            </dd>
+            <dt className="text-muted-foreground">Caduca</dt>
+            <dd>{formatDate(product.nextExpiry)}</dd>
           </dl>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onProduction}>
+              <Package aria-hidden="true" />
+              Producción
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={onRename}>
               <Pencil aria-hidden="true" />
               Renombrar
             </Button>
+            <ProductStockActions product={product} />
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <ProductVisibilityActions product={product} />
           </div>
         </CardContent>

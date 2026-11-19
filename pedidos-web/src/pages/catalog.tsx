@@ -1,7 +1,7 @@
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCatalogProducts } from '../hooks/use-catalog-products';
-import { formatPrice } from '../lib/format';
+import { formatDate, formatPrice, formatUnits } from '../lib/format';
 import type { Product } from '../lib/products';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,9 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function ProductCard({ product }: { product: Product }) {
+  // The stock is only shown for the products that have the control on: the
+  // others are sold as before, and the catalog says nothing about units.
+  const available = typeof product.available === 'number' ? product.available : 0;
   return (
     <Card>
       <CardHeader>
@@ -18,6 +21,16 @@ function ProductCard({ product }: { product: Product }) {
         <p className="text-primary font-medium">{formatPrice(product.price)}</p>
       </CardHeader>
       <CardContent>
+        {available > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Quedan {formatUnits(available)}
+          </p>
+        )}
+        {product.nextExpiry && (
+          <p className="text-sm text-muted-foreground">
+            Disponible hasta el {formatDate(product.nextExpiry)}
+          </p>
+        )}
         {/* The exhausted products stay in the catalog, but nobody can order
             them: the badge says it before the detail page does. */}
         {product.soldOut && <Badge variant="destructive">Agotado</Badge>}

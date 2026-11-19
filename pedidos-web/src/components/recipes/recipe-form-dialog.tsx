@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Save, X } from 'lucide-react';
 import { useRecipe } from '../../hooks/use-recipe';
 import { toApiError } from '@/lib/api';
-import type { RecipeIngredientInput } from '@/lib/recipes';
+import type { RecipeFormInput, RecipeIngredientInput } from '@/lib/recipes';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FormDialog } from '@/components/records/form-dialog';
@@ -18,12 +18,7 @@ interface RecipeFormDialogProps {
   description?: string;
   isSubmitting: boolean;
   serverError: string | null;
-  onSubmit: (input: {
-    name: string;
-    ingredients: RecipeIngredientInput[];
-    utilidad: number;
-    manoObra: number;
-  }) => void;
+  onSubmit: (input: RecipeFormInput) => void;
 }
 
 /**
@@ -146,6 +141,7 @@ export function RecipeFormDialog({
               initialIngredientNames={initialIngredientNames}
               initialUtilidad={recipe.utilidad}
               initialManoObra={recipe.manoObra}
+              initialShelfLifeDays={recipe.shelfLifeDays}
               serverError={serverError}
               onSubmit={onSubmit}
             />

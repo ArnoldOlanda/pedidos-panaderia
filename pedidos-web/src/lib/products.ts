@@ -22,6 +22,15 @@ export interface Product {
   price: number;
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
+  /**
+   * Units available right now.
+   *
+   * It is `null` when the product has no stock control: the null says "the
+   * stock of this product is not counted", not "there is nothing left".
+   */
+  available: number | null;
+  /** When what is available expires (ISO), or null when there is none. */
+  nextExpiry: string | null;
   createdAt: string;
 }
 
@@ -41,6 +50,12 @@ export interface PanelProduct extends Product {
   /** The margin of the recipe, in percent. */
   margin: number;
   visibility: ProductVisibility;
+  /**
+   * Whether the product is sold from its production batches.
+   *
+   * A cake is made in batches and expires; a pack of napkins is not.
+   */
+  stockTracked: boolean;
   createdById: string;
   createdByName: string;
 }
@@ -111,6 +126,22 @@ export async function updateProductVisibility(
 ): Promise<PanelProduct> {
   const { data } = await api.patch<PanelProduct>(`/products/${id}/visibility`, {
     visibility,
+  });
+  return data;
+}
+
+/**
+ * Turns the stock control of a product on or off.
+ *
+ * With the control on, the product is sold from its production batches; with
+ * it off, it keeps being sold as before, without stock.
+ */
+export async function updateProductStock(
+  id: string,
+  stockTracked: boolean,
+): Promise<PanelProduct> {
+  const { data } = await api.patch<PanelProduct>(`/products/${id}/stock`, {
+    stockTracked,
   });
   return data;
 }

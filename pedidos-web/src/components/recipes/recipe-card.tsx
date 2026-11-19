@@ -32,6 +32,12 @@ export function RecipeCard({
               {formatPercent(recipe.utilidad)} · Mano de obra{' '}
               {formatPercent(recipe.manoObra)}
             </p>
+            {recipe.shelfLifeDays != null && (
+              <p className="text-sm text-muted-foreground">
+                Vida útil: {recipe.shelfLifeDays}{' '}
+                {recipe.shelfLifeDays === 1 ? 'día' : 'días'}
+              </p>
+            )}
           </div>
           <div className="text-right space-y-2">
             <p className="font-medium text-primary">

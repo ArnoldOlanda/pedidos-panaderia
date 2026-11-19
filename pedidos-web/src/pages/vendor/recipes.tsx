@@ -9,7 +9,7 @@ import { useUpdateRecipe } from '../../hooks/use-update-recipe';
 import { useDeleteRecipe } from '../../hooks/use-delete-recipe';
 import { toApiError } from '../../lib/api';
 import { formatPrice, formatPercent } from '../../lib/format';
-import type { Recipe, RecipeIngredientInput } from '../../lib/recipes';
+import type { Recipe, RecipeFormInput } from '../../lib/recipes';
 import { RecipeFormDialog } from '@/components/recipes/recipe-form-dialog';
 import { RecipeCard } from '@/components/recipes/recipe-card';
 import { RecipeActions } from '@/components/recipes/recipe-actions';
@@ -75,12 +75,7 @@ export function VendorRecipesPage() {
 
   const sortedRecipes = recipesQuery.data ?? [];
 
-  const handleCreate = (input: {
-    name: string;
-    ingredients: RecipeIngredientInput[];
-    utilidad: number;
-    manoObra: number;
-  }) => {
+  const handleCreate = (input: RecipeFormInput) => {
     setCreateServerError(null);
     create.mutate(
       {
@@ -88,6 +83,9 @@ export function VendorRecipesPage() {
         ingredients: input.ingredients,
         utilidad: input.utilidad,
         manoObra: input.manoObra,
+        // The useful life travels with the write: the batches made with
+        // this recipe expire that many days later.
+        shelfLifeDays: input.shelfLifeDays ?? null,
       },
       {
         onSuccess: () => {
@@ -109,12 +107,7 @@ export function VendorRecipesPage() {
     );
   };
 
-  const handleUpdate = (input: {
-    name: string;
-    ingredients: RecipeIngredientInput[];
-    utilidad: number;
-    manoObra: number;
-  }) => {
+  const handleUpdate = (input: RecipeFormInput) => {
     if (!editingId) return;
     setEditServerError(null);
     update.mutate(
@@ -125,6 +118,9 @@ export function VendorRecipesPage() {
           ingredients: input.ingredients,
           utilidad: input.utilidad,
           manoObra: input.manoObra,
+          // An emptied field is a `null`: the recipe stops having a useful
+          // life and its batches have to bring their own expiration.
+          shelfLifeDays: input.shelfLifeDays ?? null,
         },
       },
       {

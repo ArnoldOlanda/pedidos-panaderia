@@ -1,7 +1,7 @@
 import { ShoppingBag } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useProduct } from '../hooks/use-product';
-import { formatPrice } from '../lib/format';
+import { formatDate, formatPrice, formatUnits } from '../lib/format';
 import { toApiError } from '../lib/api';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -74,6 +74,19 @@ export function ProductDetailPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-2xl text-primary">{formatPrice(data.price)}</p>
+            {/* The stock is only shown for the products that have the control
+                on: the others are sold as before, and nothing is said about
+                units. */}
+            {typeof data.available === 'number' && data.available > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Quedan {formatUnits(data.available)}
+              </p>
+            )}
+            {data.nextExpiry && (
+              <p className="text-sm text-muted-foreground">
+                Disponible hasta el {formatDate(data.nextExpiry)}
+              </p>
+            )}
             {/* The exhausted product stays in the catalog but cannot be
                 ordered: the UI says it before the server refuses it. */}
             {data.soldOut ? (
