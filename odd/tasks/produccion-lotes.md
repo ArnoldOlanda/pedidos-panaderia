@@ -111,8 +111,8 @@ La producción por lotes también es lo que hace que los insumos (F5) tengan sen
 - [x] **T2** — Migración `ProductionBatches`: `production_batches`, `order_batch_allocations`, `products.stockTracked`, `recipes.shelfLifeDays` + las entidades y su registro en `app.module.ts` y `data-source.ts` — Spec: S2, S4 — route: inline — commit: `bb54759`
 - [x] **T3** — API de producción: `POST/GET/DELETE /production/batches`, `PATCH /products/:id/stock`, la vida útil de la receta en su DTO — Spec: S2, S3, S9, S10 — route: inline — commit: `9037b8f`
 - [x] **T4** — La disponibilidad y la reserva: el catálogo público y el panel dicen qué hay y qué caduca, y el pedido reserva stock primero lo que vence antes — Spec: S4, S5, S6, S7, S8 — route: inline — commit: `e928cd5`
-- [ ] **T5** — Frontend: el panel registra y muestra los lotes, el catálogo público dice lo que hay disponible y cuándo caduca, la publicación del producto deja encender el control de stock — Spec: S6, S10 — route: subagente — commit: pendiente
-- [ ] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (lote con vencimiento, disponibilidad en el catálogo, pedido que reserva, pedido sin stock rechazado, lote que caduca, `BUYER` sin acceso) — Spec: S12 — route: inline — commit: pendiente
+- [x] **T5** — Frontend: el panel registra y muestra los lotes, el catálogo público dice lo que hay disponible y cuándo caduca, la publicación del producto deja encender el control de stock — Spec: S6, S10 — route: subagente — commit: `548b2c3` (web), `5018988` (el backend que deja limpiar la vida útil)
+- [x] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (lote con vencimiento, disponibilidad en el catálogo, pedido que reserva, pedido sin stock rechazado, lote que caduca, `BUYER` sin acceso) — Spec: S12 — route: inline — commit: `chore(odd): verify the production batches delivery`
 - [ ] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S11, S13 — route: inline — commit: pendiente
 
 ## Log
@@ -190,3 +190,53 @@ Los datos de prueba se borraron al terminar; la base local quedó como se la enc
 
 1. **`POST /auth/verify-email` exige sesión**: el enlace de confirmación viaja por correo, así que sólo el dueño de la cuenta lo puede confirmar. Un script de e2e que lo llame sin cookie recibe 401.
 2. **El correo se guarda en minúsculas**: la consulta de e2e tiene que comparar con `lower(email)`, o no encuentra al comprador que acaba de registrarse.
+
+### L7 — 2026-11-19 — el frontend (T5) y las dos correcciones del padre
+
+El frontend lo escribió un subagente (19 archivos: `lib/production.ts`, los cuatro hooks de producción y de stock, `components/products/production-dialog.tsx`, `components/products/product-stock-actions.tsx`, las columnas del panel, el catálogo público y el detalle, y el campo de vida útil de la receta). El padre revisó el diff completo: **todo el cambio quedó dentro de `pedidos-web/src/`**, ninguna superficie fuera de la declarada.
+
+**Dos cosas se corrigieron después de la revisión**:
+
+1. **El "puente" de la vida útil se fue**. La pantalla de recetas (`pages/vendor/recipes.tsx`) arma el payload de escritura a mano y descartaba el `shelfLifeDays` nuevo; el subagente lo resolvió con una variable global (`stageShelfLifeDays`/`takeStagedShelfLifeDays`) que los hooks leían después. Eso es una variable de módulo con estado: con dos formularios abiertos a la vez, el valor volaría de una receta a otra. Se abrió la superficie de `pages/vendor/recipes.tsx`, el `shelfLifeDays` pasó en el payload como cualquier otro campo, y el puente se borró.
+2. **El vencimiento escrito a mano es el FIN del día**. El formulario mandaba `2026-11-22T00:00:00` para "vence el 22/11", y el backend trata `expiresAt <= now` como vencido: el lote expiraba a las 00:00 del 22, así que **no se podía vender el día que vencía**. Ahora "vence el 22/11" es `22/11 23:59:59.999`: se vende durante el 22 y desde el 23 está vencido.
+
+**El backend también aprendió algo del frontend**: vaciar el campo de vida útil en la edición no limpiaba nada, porque el servicio normaliza todo `null` a "no enviado" (la convención del repo, que evita recomputar el costo en silencio). La vida útil es **la única** opcional donde `null` significa algo ("ya no tiene vida útil"), así que ese caso se hace explícito en `UpdateRecipeDto` y en `RecipesService.update`, con su spec. La vida útil no toca el costo, así que no hay riesgo de deriva de punto flotante.
+
+### L8 — 2026-11-19 — verificación (T6)
+
+**Suite y compilación**: API **43 suites / 529 tests** en verde; `npx tsc --noEmit` del API en 0; `npm run build` del API en verde; `npm run typecheck` y `npm run build` del web en verde (sólo el aviso de chunk >500 kB, preexistente).
+
+**Migración**: aplicada, revertida y aplicada otra vez contra el Postgres local: el `down` **sí** funciona (borra las dos tablas y las dos columnas) y la segunda aplicación deja el esquema igual. Esto cierra el pendiente que arrastraban las entregas anteriores ("el `down` de las migraciones nuevas nunca se probó"), al menos para esta migración.
+
+**El e2e del API** está en L5. Lo que **no** se pudo probar: el frontend no tiene runner de pruebas (`pedidos-web` no tiene vitest ni jest, y la tarea prohibía dependencias nuevas), así que su verificación fue typecheck + build + revisión del diff. El `AlertDialog` de borrado de lote vive dentro del `Dialog` de producción (Radix anidado) y no se pudo abrir en un navegador: queda como riesgo de UI, no de lógica.
+
+**Differential check**: no se corrió contra el commit base. Los cambios de contrato son **aditivos** (`available`, `nextExpiry`, `stockTracked` en el catálogo y en el panel; `shelfLifeDays` en la receta; las rutas nuevas de `/production/batches`) y el pedido no cambia de forma: su reserva sólo agrega trabajo cuando el producto tiene control de stock. La cobertura viene de la suite (529 tests) y del e2e.
+
+### L9 — 2026-11-19 — riesgos y pendientes que deja esta entrega
+
+- **Riesgo item 1 (datos)**: la migración agrega dos tablas, una columna y borra nada; su `down` está probado. El `down` de las migraciones **anteriores** sigue sin probarse.
+- **Riesgo item 3 (contrato compartido)**: el catálogo público y el panel cambiaron de forma (campos nuevos), y `PATCH /recipes/:id` ahora acepta `shelfLifeDays: null` para limpiarlo. Todo lo que consume la API es de este repo.
+- **Riesgo item 4 (concurrencia)**: dos compradores pidiendo la última unidad al mismo tiempo. La reserva toma los lotes con `FOR UPDATE` dentro de la transacción del pedido, así que sólo uno gana; el otro recibe el 400. La transacción del pedido es lo que la hace real.
+- **La reserva no se libera**: no existe el estado "cancelado" en los pedidos, así que las unidades de un pedido cancelado quedarían bloqueadas para siempre (D11). Es el pendiente más visible de la entrega: una cancelación futura necesita una ruta que devuelva las unidades al lote.
+- **La disponibilidad no está guardada**: se calcula en cada consulta (lotes − reservas). Con muchas consultas y muchas reservas es el punto caliente futuro; hoy el catálogo de una pastelería es pequeño.
+- **Un lote vencido no se tira solo**: sus unidades siguen en la base y el panel los muestra como `VENCIDO` con lo que sobra. Nadie las da de baja: es la baja de merma, pendiente.
+- **Sin merge, sin push, sin deploy** (S11): la producción sigue con el login viejo por DNI.
+
+### L10 — 2026-11-19 — estado al cerrar
+
+**CERRADA**. Commits: `4d320aa` (tracker), `bb54759` (migración y entidades), `9037b8f` (API de producción), `e928cd5` (disponibilidad y reserva), `548b2c3` (web), `5018988` (limpiar la vida útil), más el cierre. Rama `feat/produccion-lotes`, apilada sobre `feat/catalogo-permanente` → `feat/operacion-del-negocio` → `feat/buyer-account` → `feat/secure-auth`.
+
+**Qué quedó funcionando**:
+
+- La producción se registra por lotes (cantidad, elaborado, vence) y el panel los ve con lo reservado, lo entregado y lo disponible.
+- El vencimiento sale de la receta (`recipes.shelfLifeDays`) o se escribe a mano en el lote; sin ninguno de los dos, el backend lo rechaza con 400.
+- El catálogo público dice **cuántas unidades quedan** y **cuándo caduca lo próximo**, y el producto aparece agotado cuando no queda nada (sólo si el producto tiene el control de stock encendido).
+- El pedido **reserva** las unidades, primero del lote que vence antes, y si no alcanza se rechaza con 400 sin reservar nada.
+- Un lote con pedidos reservados no se puede borrar (409): el que se cargó mal se borra y se registra de nuevo, nunca encima de un stock comprometido.
+- El control de stock es **por producto**: el catálogo que ya existía sigue vendiendo igual.
+
+**Sin merge, sin push, sin deploy** (S11): la producción sigue con el login viejo por DNI y sin producción por lotes.
+
+**Lo que sigue del plan de Engram** (`ecommerce-pasteleria-plan`): **F5** (insumos con inventario: compras a proveedor, stock real y costo que fluye a la receta), el **carrito y checkout** y la **ficha del producto** (foto y descripción) de F4, que no se pidieron. Quedan abiertas: la **cancelación de pedidos** (que libere las unidades reservadas), la **baja de merma** de los lotes vencidos y la pregunta de si el **precio** necesita ajuste manual por producto, distinto del que sale de la receta.
+
+
