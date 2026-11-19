@@ -7,9 +7,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Product, type ProductVisibility } from './product.entity';
 import { Recipe } from '../recipes/recipe.entity';
+import { StockService, type StockAvailability } from '../production/stock.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
 import { RenameProductDto } from './dto/rename-product.dto';
+import { UpdateProductStockDto } from './dto/update-product-stock.dto';
 
 /**
  * What the buyer sees in the public catalog.
@@ -23,6 +25,15 @@ export interface CatalogProduct {
   price: number;
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
+  /**
+   * The units that can still be sold.
+   *
+   * It is `null` when the product has **no** stock control: `null` means
+   * "not controlled", not "none".
+   */
+  available: number | null;
+  /** When what is available expires, the soonest first. */
+  nextExpiry: Date | null;
   createdAt: Date;
 }
 
@@ -47,6 +58,14 @@ export interface PanelProduct {
   margin: number;
   visibility: ProductVisibility;
   soldOut: boolean;
+  /**
+   * Whether the product is sold from its production batches.
+   */
+  stockTracked: boolean;
+  /** The units that can still be sold, or `null` without stock control. */
+  available: number | null;
+  /** When what is available expires, the soonest first. */
+  nextExpiry: Date | null;
   createdById: string;
   createdByName: string;
   createdAt: Date;
@@ -58,6 +77,7 @@ export class ProductsService {
     @InjectRepository(Product) private readonly repo: Repository<Product>,
     @InjectRepository(Recipe)
     private readonly recipeRepo: Repository<Recipe>,
+    private readonly stock: StockService,
   ) {}
 
   /**
@@ -72,13 +92,8 @@ export class ProductsService {
       where: { visibility: In(['VISIBLE', 'SOLD_OUT']) },
       order: { name: 'ASC' },
     });
-    return rows.map((p) => ({
-      id: p.id,
-      name: p.name,
-      price: p.price,
-      soldOut: p.visibility === 'SOLD_OUT',
-      createdAt: p.createdAt,
-    }));
+    const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
+    return rows.map((p) => this.toCatalogProduct(p, availability.get(p.id)));
   }
 
   /**
@@ -91,11 +106,29 @@ export class ProductsService {
     if (!p || p.visibility === 'HIDDEN') {
       throw new NotFoundException(`product ${id} not found`);
     }
+    const availability = await this.stock.availabilityFor([p.id]);
+    return this.toCatalogProduct(p, availability.get(p.id));
+  }
+
+  /**
+   * The product of the public catalog.
+   *
+   * The exhausted ones are the ones the business took out of the menu and
+   * the ones that ran out of stock: both come as `soldOut`, and neither
+   * can be ordered.
+   */
+  private toCatalogProduct(
+    p: Product,
+    stock?: StockAvailability,
+  ): CatalogProduct {
+    const available = p.stockTracked ? (stock?.available ?? 0) : null;
     return {
       id: p.id,
       name: p.name,
       price: p.price,
-      soldOut: p.visibility === 'SOLD_OUT',
+      soldOut: p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      available,
+      nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
       createdAt: p.createdAt,
     };
   }
@@ -111,7 +144,8 @@ export class ProductsService {
       relations: { recipe: true, createdBy: true },
       order: { name: 'ASC' },
     });
-    return rows.map((p) => this.toPanelProduct(p));
+    const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
+    return rows.map((p) => this.toPanelProduct(p, availability.get(p.id)));
   }
 
   /**
@@ -121,10 +155,19 @@ export class ProductsService {
    * is charged: it comes from the recipe and it is refreshed every time the
    * recipe changes. The profit is what is left after the production cost.
    */
-  private toPanelProduct(p: Product): PanelProduct {
+  private async toPanelProductOf(p: Product): Promise<PanelProduct> {
+    const availability = await this.stock.availabilityFor([p.id]);
+    return this.toPanelProduct(p, availability.get(p.id));
+  }
+
+  private toPanelProduct(
+    p: Product,
+    stock?: StockAvailability,
+  ): PanelProduct {
     const recipe = p.recipe;
     const cost = recipe?.totalCost ?? 0;
     const price = p.price;
+    const available = p.stockTracked ? (stock?.available ?? 0) : null;
     return {
       id: p.id,
       name: p.name,
@@ -135,7 +178,11 @@ export class ProductsService {
       profit: price - cost,
       margin: recipe?.utilidad ?? 0,
       visibility: p.visibility,
-      soldOut: p.visibility === 'SOLD_OUT',
+      soldOut:
+        p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      stockTracked: p.stockTracked,
+      available,
+      nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
       createdById: p.createdById,
       createdByName: p.createdBy?.name ?? '',
       createdAt: p.createdAt,
@@ -166,14 +213,13 @@ export class ProductsService {
     // The panel shape needs the recipe and the author: they are loaded with
     // the product that was just saved, so the answer is the same one the
     // panel shows.
-    return this.toPanelProduct(
+    return this.toPanelProductOf(
       await this.repo.findOne({
         where: { id: saved.id },
         relations: { recipe: true, createdBy: true },
       }) ?? saved,
     );
   }
-
   /**
    * Renames a product.
    *
@@ -185,7 +231,7 @@ export class ProductsService {
     const product = await this.findWithRelations(id);
     product.name = dto.name;
     await this.repo.save(product);
-    return this.toPanelProduct(product);
+    return this.toPanelProductOf(product);
   }
 
   /**
@@ -202,7 +248,25 @@ export class ProductsService {
     const product = await this.findWithRelations(id);
     product.visibility = dto.visibility;
     await this.repo.save(product);
-    return this.toPanelProduct(product);
+    return this.toPanelProductOf(product);
+  }
+
+  /**
+   * Turns the stock control of the product on or off.
+   *
+   * With the control on, the product is sold with the units of its
+   * production batches; with it off, it is ordered the way it always was,
+   * on its visibility alone.
+   */
+  async setStockTracked(
+    id: string,
+    dto: UpdateProductStockDto,
+  ): Promise<PanelProduct> {
+    const product = await this.findWithRelations(id);
+    product.stockTracked = dto.stockTracked;
+    await this.repo.save(product);
+    const availability = await this.stock.availabilityFor([product.id]);
+    return this.toPanelProduct(product, availability.get(product.id));
   }
 
   private async findWithRelations(id: string): Promise<Product> {

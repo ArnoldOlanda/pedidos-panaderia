@@ -21,6 +21,7 @@ const product = (o: Partial<{
   name: string;
   price: number;
   visibility: 'VISIBLE' | 'HIDDEN' | 'SOLD_OUT';
+  stockTracked: boolean;
   createdById: string;
   createdBy: { id: string; businessId: string };
 }> = {}) => ({
@@ -28,6 +29,7 @@ const product = (o: Partial<{
   name: 'Pan de chocolate',
   price: 35,
   visibility: 'VISIBLE' as const,
+  stockTracked: false,
   createdById: VENDOR,
   // The creator of the product carries the business of the product: it is
   // the business the order belongs to.
@@ -103,6 +105,16 @@ describe('OrdersService', () => {
   const orders = { findOne: jest.fn(), save: jest.fn(), find: jest.fn(), create: jest.fn() };
   const products = { findOne: jest.fn() };
   const webpush = { sendToDevice: jest.fn() };
+  // The stock of the production: an order of a product with stock control
+  // takes its units from the batches.
+  const stock = { reserve: jest.fn(), markDelivered: jest.fn() };
+  // The transaction the order opens when it has to reserve units.
+  const manager = {
+    save: jest.fn(async (_entity: unknown, row: any) => ({ ...row, id: ORDER_ID })),
+  };
+  const dataSource = {
+    transaction: jest.fn(async (work: (m: typeof manager) => Promise<unknown>) => work(manager)),
+  };
   let errorSpy: jest.SpyInstance;
 
   beforeEach(() => {
@@ -112,8 +124,18 @@ describe('OrdersService', () => {
     orders.create.mockReset();
     products.findOne.mockReset();
     webpush.sendToDevice.mockReset();
+    stock.reserve.mockReset();
+    stock.markDelivered.mockReset();
+    manager.save.mockClear();
+    dataSource.transaction.mockClear();
     errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    svc = new OrdersService(orders as any, products as any, webpush as any);
+    svc = new OrdersService(
+      orders as any,
+      products as any,
+      webpush as any,
+      stock as any,
+      dataSource as any,
+    );
   });
 
   afterEach(() => {
@@ -121,6 +143,47 @@ describe('OrdersService', () => {
   });
 
   describe('create', () => {
+    it('reserves the units of the production when the product has stock control', async () => {
+      const dto = baseDto();
+      products.findOne.mockResolvedValue(product({ stockTracked: true }));
+      orders.create.mockImplementation((o: any) => o);
+      stock.reserve.mockImplementation(async () => undefined);
+
+      await svc.create(dto, buyer());
+
+      expect(stock.reserve).toHaveBeenCalledWith(
+        manager,
+        ORDER_ID,
+        PRODUCT_ID,
+        dto.quantity,
+      );
+    });
+
+    it('does not save the order when there is not enough stock', async () => {
+      const dto = baseDto();
+      products.findOne.mockResolvedValue(product({ stockTracked: true }));
+      orders.create.mockImplementation((o: any) => o);
+      stock.reserve.mockImplementation(async () => {
+        throw new BadRequestException('No hay stock suficiente');
+      });
+
+      await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(orders.save).not.toHaveBeenCalled();
+    });
+
+    it('does not reserve anything when the product has no stock control', async () => {
+      const dto = baseDto();
+      products.findOne.mockResolvedValue(product());
+      orders.create.mockImplementation((o: any) => o);
+      orders.save.mockImplementation(async (o: any) => o);
+
+      await svc.create(dto, buyer());
+
+      expect(stock.reserve).not.toHaveBeenCalled();
+    });
+
     it('persists the buyer snapshot and returns the saved order', async () => {
       const dto = baseDto();
       products.findOne.mockResolvedValue(product());
@@ -544,6 +607,15 @@ describe('OrdersService', () => {
         svc.updateStatus(ORDER_ID, 'LISTO', owner()),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(orders.save).not.toHaveBeenCalled();
+    });
+
+    it('marks the reserved units as delivered when the order is delivered', async () => {
+      orders.findOne.mockResolvedValue(order({ status: 'LISTO' }));
+      orders.save.mockImplementation(async (o: any) => o);
+
+      await svc.updateStatus(ORDER_ID, 'ENTREGADO', owner());
+
+      expect(stock.markDelivered).toHaveBeenCalledWith(ORDER_ID);
     });
 
     it('does NOT call webpush on ENTREGADO transition', async () => {

@@ -34,6 +34,7 @@ const productRow = (
     name: string;
     price: number;
     visibility: ProductVisibility;
+    stockTracked: boolean;
     recipeId: string;
     createdById: string;
     createdBy: { id: string; name: string };
@@ -45,6 +46,7 @@ const productRow = (
   name: 'Torta de chocolate',
   price: 35,
   visibility: 'VISIBLE' as ProductVisibility,
+  stockTracked: false,
   recipeId: RECIPE_ID,
   createdById: VENDOR_ID,
   createdBy: { id: VENDOR_ID, name: 'Empleado E2E' },
@@ -79,6 +81,11 @@ describe('ProductsService', () => {
   const recipeRepo = {
     findOne: jest.fn(),
   };
+  // The stock of the production: the catalog asks it what is available and
+  // when it expires.
+  const stock = {
+    availabilityFor: jest.fn(async () => new Map()),
+  };
 
   beforeEach(() => {
     repo.create.mockReset();
@@ -92,7 +99,8 @@ describe('ProductsService', () => {
       createdAt: new Date('2026-01-01T00:00:00Z'),
     }));
     repo.save.mockImplementation(async (row: any) => row);
-    svc = new ProductsService(repo as any, recipeRepo as any);
+    stock.availabilityFor.mockImplementation(async () => new Map());
+    svc = new ProductsService(repo as any, recipeRepo as any, stock as any);
   });
 
   describe('listCatalog', () => {
@@ -129,8 +137,45 @@ describe('ProductsService', () => {
         name: 'Torta de chocolate',
         price: 35,
         soldOut: false,
+        available: null,
+        nextExpiry: null,
         createdAt: new Date('2026-01-01T00:00:00Z'),
       });
+    });
+
+    it('says how many units are left and when they expire', async () => {
+      const expiresAt = new Date('2026-11-22T00:00:00Z');
+      repo.find.mockImplementation(findWithFilter([productRow({ stockTracked: true })]));
+      stock.availabilityFor.mockImplementation(async () =>
+        new Map([[PRODUCT_ID, { available: 6, nextExpiry: expiresAt }]]),
+      );
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.available).toBe(6);
+      expect(item.nextExpiry).toEqual(expiresAt);
+      expect(item.soldOut).toBe(false);
+    });
+
+    it('marks the product as exhausted when there is no stock left', async () => {
+      repo.find.mockImplementation(findWithFilter([productRow({ stockTracked: true })]));
+      stock.availabilityFor.mockImplementation(async () =>
+        new Map([[PRODUCT_ID, { available: 0, nextExpiry: null }]]),
+      );
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.available).toBe(0);
+      expect(item.soldOut).toBe(true);
+    });
+
+    it('says nothing about the stock of a product without stock control', async () => {
+      repo.find.mockImplementation(findWithFilter([productRow()]));
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.available).toBeNull();
+      expect(item.nextExpiry).toBeNull();
     });
   });
 

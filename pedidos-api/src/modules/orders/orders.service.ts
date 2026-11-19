@@ -8,12 +8,14 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Between,
+  DataSource,
   LessThanOrEqual,
   MoreThanOrEqual,
   Repository,
 } from 'typeorm';
 import { Order } from './order.entity';
 import { Product } from '../products/product.entity';
+import { StockService } from '../production/stock.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { WebpushService } from '../push/webpush.service';
 
@@ -89,6 +91,8 @@ export class OrdersService {
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
     private readonly webpush: WebpushService,
+    private readonly stock: StockService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -157,7 +161,19 @@ export class OrdersService {
       unitPrice: product.price,
       productName: product.name,
     });
-    return this.orders.save(order);
+
+    // A product with stock control is sold with the units of its
+    // production: the order and the units it takes are written together
+    // or not at all, so an order never exists without the stock it
+    // reserved.
+    if (!product.stockTracked) {
+      return this.orders.save(order);
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const saved = await manager.save(Order, order);
+      await this.stock.reserve(manager, saved.id, product.id, dto.quantity);
+      return saved;
+    });
   }
 
   /**
@@ -319,6 +335,12 @@ export class OrdersService {
     order.status = requested;
     const saved = await this.orders.save(order);
 
+    // The units of the order were sold: they were not available since the
+    // order was placed, but the panel tells apart what is reserved from
+    // what is already gone.
+    if (saved.status === 'ENTREGADO') {
+      await this.stock.markDelivered(saved.id);
+    }
     if (saved.status === 'LISTO' && saved.buyerDeviceId) {
       try {
         await this.webpush.sendToDevice(
