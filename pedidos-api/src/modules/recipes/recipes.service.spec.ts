@@ -55,6 +55,7 @@ const baseRecipe = (overrides: Partial<Recipe> = {}): Recipe =>
     manoObra: 20,
     totalCost: 6.9,
     suggestedPrice: 9.315,
+    shelfLifeDays: 3,
     createdById: VENDOR_A,
     createdBy: undefined,
     createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -446,6 +447,33 @@ describe('RecipesService', () => {
       expect(result.utilidad).toBe(existing.utilidad);
       expect(ingredientsRepo.find).not.toHaveBeenCalled();
       expect(repo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('clears the useful life when the field is emptied', async () => {
+      // The useful life is the one optional field where `null` means
+      // something: the baker emptied it, so the recipe stops having one and
+      // its batches have to bring their own expiration.
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      const result = await svc.update(RECIPE_ID, VENDOR_A, {
+        shelfLifeDays: null,
+      } as unknown as UpdateRecipeDto);
+
+      expect(result.shelfLifeDays).toBeNull();
+    });
+
+    it('keeps the useful life when the field is not sent', async () => {
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      const result = await svc.update(RECIPE_ID, VENDOR_A, {
+        name: 'Pan renombrado',
+      });
+
+      expect(result.shelfLifeDays).toBe(existing.shelfLifeDays);
     });
 
     it('treats a null ingredients field as not provided and does not throw', async () => {

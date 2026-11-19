@@ -44,10 +44,12 @@ export class UpdateRecipeDto {
    * The useful life of what the recipe makes, in days.
    *
    * It is the default expiration of the production batches made with it.
+   * A `null` clears it: the recipe stops having a useful life and its
+   * batches have to bring their own expiration.
    */
   @IsInt()
   @IsOptional()
   @Min(1)
   @Max(3650)
-  shelfLifeDays?: number;
+  shelfLifeDays?: number | null;
 }

@@ -54,5 +54,5 @@ export class CreateRecipeDto {
   @IsOptional()
   @Min(1)
   @Max(3650)
-  shelfLifeDays?: number;
+  shelfLifeDays?: number | null;
 }

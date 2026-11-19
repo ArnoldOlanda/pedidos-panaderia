@@ -155,7 +155,13 @@ export class RecipesService {
     const manoObra = dto.manoObra ?? undefined;
     // The useful life of what the recipe makes, in days: it is the default
     // expiration of the production batches made with it.
-    const shelfLifeDays = dto.shelfLifeDays ?? undefined;
+    //
+    // It is the one optional field where `null` means something: the baker
+    // emptied it, so the recipe stops having a useful life. The other
+    // optional fields keep the convention of the repo (`null` = "not
+    // provided"), because there `null` would force a silent recomputation.
+    const shelfLifeDays =
+      dto.shelfLifeDays === null ? null : dto.shelfLifeDays ?? undefined;
     // Short-circuit recalc when neither ingredients, utilidad nor manoObra
     // change: a pure name update must preserve the persisted cost + suggested
     // price (avoids float drift from re-running calculate on identical inputs).
