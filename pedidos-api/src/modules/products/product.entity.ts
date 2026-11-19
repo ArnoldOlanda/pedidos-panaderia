@@ -58,6 +58,16 @@ export class Product {
   })
   visibility!: ProductVisibility;
 
+  /**
+   * Whether the product is sold from its production batches.
+   *
+   * The control of the stock is per product: a cake is made in batches and
+   * expires, but a pack of napkins is not. A product without stock control
+   * is ordered the way it always was, on its visibility alone.
+   */
+  @Column({ type: 'boolean', default: false })
+  stockTracked!: boolean;
+
   @Column({ type: 'uuid' })
   createdById!: string;
 

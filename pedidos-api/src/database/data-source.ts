@@ -17,6 +17,8 @@ import { Business } from '../modules/businesses/business.entity';
 import { Ingredient } from '../modules/ingredients/ingredient.entity';
 import { Order } from '../modules/orders/order.entity';
 import { Product } from '../modules/products/product.entity';
+import { ProductionBatch } from '../modules/production/production-batch.entity';
+import { OrderBatchAllocation } from '../modules/production/order-batch-allocation.entity';
 import { PushSubscription } from '../modules/push/push-subscription.entity';
 import { RecipeIngredient } from '../modules/recipes/recipe-ingredient.entity';
 import { Recipe } from '../modules/recipes/recipe.entity';
@@ -45,6 +47,8 @@ export default new DataSource({
     Ingredient,
     Product,
     Order,
+    ProductionBatch,
+    OrderBatchAllocation,
     PushSubscription,
     Session,
     PasswordResetToken,
