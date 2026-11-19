@@ -107,10 +107,10 @@ La producción por lotes también es lo que hace que los insumos (F5) tengan sen
 
 ## Tareas
 
-- [ ] **T1** — Tracker + rama `feat/produccion-lotes` + espejo Engram — Spec: S1-S13 — route: inline — commit: pendiente
-- [ ] **T2** — Migración `ProductionBatches`: `production_batches`, `order_batch_allocations`, `products.stockTracked`, `recipes.shelfLifeDays` + las entidades y su registro en `app.module.ts` y `data-source.ts` — Spec: S2, S4 — route: inline — commit: pendiente
-- [ ] **T3** — API de producción: `POST/GET/DELETE /production/batches`, `PATCH /products/:id/stock`, la vida útil de la receta en su DTO — Spec: S2, S3, S9, S10 — route: inline — commit: pendiente
-- [ ] **T4** — La disponibilidad y la reserva: el catálogo público y el panel dicen qué hay y qué caduca, y el pedido reserva stock primero lo que vence antes — Spec: S4, S5, S6, S7, S8 — route: inline — commit: pendiente
+- [x] **T1** — Tracker + rama `feat/produccion-lotes` + espejo Engram — Spec: S1-S13 — route: inline — commit: `4d320aa`
+- [x] **T2** — Migración `ProductionBatches`: `production_batches`, `order_batch_allocations`, `products.stockTracked`, `recipes.shelfLifeDays` + las entidades y su registro en `app.module.ts` y `data-source.ts` — Spec: S2, S4 — route: inline — commit: `bb54759`
+- [x] **T3** — API de producción: `POST/GET/DELETE /production/batches`, `PATCH /products/:id/stock`, la vida útil de la receta en su DTO — Spec: S2, S3, S9, S10 — route: inline — commit: `9037b8f`
+- [x] **T4** — La disponibilidad y la reserva: el catálogo público y el panel dicen qué hay y qué caduca, y el pedido reserva stock primero lo que vence antes — Spec: S4, S5, S6, S7, S8 — route: inline — commit: `e928cd5`
 - [ ] **T5** — Frontend: el panel registra y muestra los lotes, el catálogo público dice lo que hay disponible y cuándo caduca, la publicación del producto deja encender el control de stock — Spec: S6, S10 — route: subagente — commit: pendiente
 - [ ] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (lote con vencimiento, disponibilidad en el catálogo, pedido que reserva, pedido sin stock rechazado, lote que caduca, `BUYER` sin acceso) — Spec: S12 — route: inline — commit: pendiente
 - [ ] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S11, S13 — route: inline — commit: pendiente
@@ -143,3 +143,50 @@ El plan de Engram definía F3 en una línea ("lotes, `producedAt`, `expiresAt`, 
 2. **¿De dónde sale el vencimiento?** → **de la receta** (`recipes.shelfLifeDays`) cuando el lote no lo trae escrito, y **escrito a mano** cuando el lote sí lo trae. Ninguna de las dos es la única: el panadero conoce la vida útil de su torta, y la receta la escribe una vez.
 3. **¿El pedido reserva o sólo consulta?** → **reserva**, FIFO por vencimiento más próximo. Sin reserva el catálogo promete de más, que es justo lo que F3 viene a arreglar.
 4. **¿Se puede cancelar un pedido?** → **hoy no existe el estado cancelado**, así que la reserva no se libera. Es una limitación real, anotada en D11, y el código queda preparado para una ruta de liberación.
+
+### L4 — 2026-11-19 — la entrega del backend, task por task
+
+| Tarea | Commit | Qué entró |
+|---|---|---|
+| T1 | `4d320aa` | tracker + rama `feat/produccion-lotes` |
+| T2 | `bb54759` | migración `ProductionBatches`, las dos entidades, `products.stockTracked` y `recipes.shelfLifeDays`, y el registro de las entidades en `app.module.ts` y `data-source.ts` |
+| T3 | `9037b8f` | módulo `production` (servicio, controlador, DTO), `PATCH /products/:id/stock`, la vida útil de la receta en su DTO, el cableado de los módulos |
+| T4 | `e928cd5` | la disponibilidad en el catálogo público y en el panel, la reserva de stock al pedir y sus specs |
+
+**El RED se vio**: los specs de `production` y de `stock` se escribieron primero y fallaron con `Cannot find module './stock.service'` antes de que existiera la implementación. Recién ahí se escribió el código.
+
+**Frontera de slice**: cada work unit va en su propio commit (262, ~560, ~470 y ~330 líneas authored). La rama completa arrastra las cuatro entregas anteriores (~20.700 líneas desde `origin/main`).
+
+### L5 — 2026-11-19 — el e2e contra el Postgres local (API)
+
+**Migración**: `ProductionBatches1700000015000` aplicada contra `127.0.0.1:5433/pedidos`. `production_batches` quedó con `businessId`, `productId`, `quantity`, `producedAt`/`expiresAt` (`timestamptz`), `createdById` y los tres índices; `order_batch_allocations` con `orderId`, `batchId`, `quantity`, `delivered`; `products.stockTracked` NOT NULL default `false`; `recipes.shelfLifeDays` int nullable.
+
+**Suite**: API **43 suites / 527 tests** en verde (la suite anterior era de 41/508: se agregaron las de `production`, las de `stock` y los casos nuevos de `products` y `orders`).
+
+**e2e con `curl` contra la API real** (dueño, comprador registrado y verificado):
+
+| Prueba | Resultado |
+|---|---|
+| `POST /recipes` con `shelfLifeDays: 3` | **201** con `shelfLifeDays: 3` |
+| `POST /products` | **201**, `stockTracked: false` y `available: null` (sin control de stock no se dice nada del stock) |
+| `GET /products/catalog` sin control de stock | **200** con `available: null` y `nextExpiry: null` |
+| `PATCH /products/:id/stock` con `{"stockTracked":true}` | **200**, `stockTracked: true` y `available: 0` (todavía no hay lotes: el producto aparece agotado) |
+| `POST /production/batches` sin vencimiento | **201**, `expiresAt` = hoy + 3 días (la vida útil de la receta) |
+| `GET /products/catalog` | **200** con `available: 5` y `nextExpiry` del lote |
+| `GET /production/batches?productId=` | **200** con el lote: `reserved: 0`, `available: 5`, `state: DISPONIBLE` |
+| `POST /orders` (comprador verificado) de 2 unidades | **201** y el catálogo pasa a `available: 3` |
+| `POST /orders` de 4 unidades | **400** "No hay stock suficiente" |
+| `GET /production/batches` | **200**, el lote con `reserved: 2` y `available: 3` |
+| `DELETE /production/batches/:id` del lote reservado | **409** "El lote tiene pedidos reservados: no se puede borrar" |
+| `GET /production/batches` como `BUYER` | **403** |
+| dos lotes (vence 20/11 y 20/12) y un pedido de 3 | el pedido tomó **3 del lote que vence antes** (`reserved: 3` en el del 20/11) |
+| `POST /production/batches` de un producto cuya receta no tiene vida útil, sin vencimiento | **400** "Indica la fecha de vencimiento o define la vida útil en la receta" |
+| `POST /production/batches` con `quantity: 0` | **400** |
+| pedido `PENDIENTE → LISTO → ENTREGADO` | la reserva pasa de `delivered: false` a `delivered: true` en la base, y el lote muestra `delivered: 2`, `reserved: 0` |
+
+Los datos de prueba se borraron al terminar; la base local quedó como se la encontró (2 recetas, 1 insumo, 8 usuarios, 0 productos y 0 pedidos).
+
+### L6 — 2026-11-19 — dos cosas que el e2e enseñó
+
+1. **`POST /auth/verify-email` exige sesión**: el enlace de confirmación viaja por correo, así que sólo el dueño de la cuenta lo puede confirmar. Un script de e2e que lo llame sin cookie recibe 401.
+2. **El correo se guarda en minúsculas**: la consulta de e2e tiene que comparar con `lower(email)`, o no encuentra al comprador que acaba de registrarse.
