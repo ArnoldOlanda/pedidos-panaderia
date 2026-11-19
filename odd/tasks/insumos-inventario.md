@@ -102,9 +102,9 @@ Con stock real, el negocio compra harina, el stock de la harina baja, la producc
 - [x] **T2** — Migración `Inventory`: `ingredient_purchases`, `ingredient_consumptions`, `ingredients.stockTracked` + las entidades y su registro en `app.module.ts` y `data-source.ts` + el archivo compartido `costing.ts` — Spec: S2, S4 — route: inline — commit: `91e5d08`
 - [x] **T3** — API del inventario: registrar compra (actualiza el precio del insumo, recalcula las recetas y reprecia sus productos), listar compras y el stock en la lista de insumos — Spec: S2, S3, S4, S7, S8, S10, S11 — route: inline — commit: `61880a9`
 - [x] **T4** — El consumo en la producción: registrar un lote consume los insumos de la receta; sin stock no hay lote; borrar el lote devuelve los insumos — Spec: S5, S6, S9 — route: inline — commit: `43e9937` (+ `beca451`, el bug que encontró el e2e)
-- [ ] **T5** — Frontend: el panel de insumos muestra el stock y las compras, registra una compra y enciende o apaga el control de stock — Spec: S10, S11 — route: subagente — commit: pendiente
-- [ ] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada (y revertida) contra el Postgres local y e2e con `curl` (compra que actualiza el precio y reprecia el producto, stock que baja al producir, producción sin stock rechazada, lote borrado que devuelve los insumos, `BUYER` sin acceso) — Spec: S13 — route: inline — commit: pendiente
-- [ ] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S12, S13 — route: inline — commit: pendiente
+- [x] **T5** — Frontend: el panel de insumos muestra el stock y las compras, registra una compra y enciende o apaga el control de stock — Spec: S10, S11 — route: subagente — commit: `2999057`
+- [x] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada (y revertida) contra el Postgres local y e2e con `curl` (compra que actualiza el precio y reprecia el producto, stock que baja al producir, producción sin stock rechazada, lote borrado que devuelve los insumos, `BUYER` sin acceso) — Spec: S13 — route: inline — commit: `chore(odd): verify the inventory delivery`
+- [x] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S12, S13 — route: inline — commit: `chore(odd): close the ingredient inventory feature`
 
 ## Log
 
@@ -197,3 +197,36 @@ Los datos de prueba se borraron al terminar; la base local quedó como se la enc
 - **La compra reprecia en el momento**: si la misma compra se registra dos veces, el precio se recalcula dos veces (idempotente en el resultado, no en la operación).
 - **La merma no existe**: no hay "baja de stock" (material que se tira, se estropea o se pierde). Sólo las compras y el consumo mueven el stock.
 - **Sin merge, sin push, sin deploy** (S12): la producción sigue con el login viejo por DNI y sin inventario.
+
+### L9 — 2026-11-19 — el frontend (T5) y la higiene del historial
+
+El frontend lo escribió un subagente (10 archivos: los tipos y las llamadas en `lib/ingredients.ts`, los tres hooks de compras y de control de stock, el diálogo de compras, la card de compra móvil, el botón de control de stock, la columna de stock del panel y la etiqueta "Último precio pagado"). El padre revisó el diff completo: todo quedó dentro de `pedidos-web/src/**` y sin dependencias nuevas.
+
+**Un mistake del padre que hubo que deshacer**: dos commits del parent (`fix(api): the stock control…` y `fix(api): the ingredients are locked…`) se tragaron archivos del subagente, porque el parent usó `git add -A` mientras el subagente escribía. El historial se recompuso (`git reset --soft` + commits con rutas explícitas) para que cada commit diga lo que tiene: la API de las correcciones, el frontend, y el tracker. **La lección**: con un escritor en paralelo, `git add -A` es una trampa; hay que stagear rutas explícitas.
+
+**Lo que el subagente dejó dicho y el padre verificó**: el backend no aceptaba `stockTracked` en el `PATCH /ingredients/:id` cuando el subagente empezó (L6), y el hook compara la respuesta del backend con lo que se pidió para avisar si el control no se movió.
+
+### L10 — 2026-11-19 — verificación (T6)
+
+**Suite y compilación**: API **44 suites / 546 tests** en verde; `npx tsc --noEmit` del API en 0; `npm run build` del API en verde; `npm run typecheck` y `npm run build` del web en verde (sólo el aviso de chunk >500 kB, preexistente).
+
+**Migración**: `Inventory1700000016000` aplicada, **revertida** y aplicada otra vez contra el Postgres local: el `down` borra las dos tablas y la columna, y la segunda aplicación deja el esquema igual.
+
+**El e2e del API** está en L7. Lo que **no** se pudo probar: el frontend no tiene runner de pruebas (`pedidos-web` no tiene vitest ni jest, y añadir uno estaba fuera del alcance), así que su verificación fue typecheck + build + revisión del diff; la UI no se abrió en un navegador contra la API real.
+
+**Differential check**: no se corrió contra el commit base. Los cambios de contrato son **aditivos** (`stockTracked` y `available` en el insumo, dos rutas nuevas) salvo por uno que sí cambia el comportamiento: **el precio de un insumo ahora mueve el costo de las recetas y el precio de los productos**. Es el objetivo de la feature (S7), y por eso el e2e lo comprobó en vivo.
+
+### L11 — 2026-11-19 — estado al cerrar
+
+**CERRADA**. Commits: `483f851` (tracker), `91e5d08` (migración, entidades y `costing.ts`), `61880a9` (API del inventario), `43e9937` (el consumo en la producción), `dbf143f` (el control de stock del insumo y el costo que corre con una corrección manual), `2999057` (web), más el cierre. Rama `feat/insumos-inventario`, apilada sobre `feat/produccion-lotes` → `feat/catalogo-permanente` → `feat/operacion-del-negocio` → `feat/buyer-account` → `feat/secure-auth`.
+
+**Qué quedó funcionando**:
+
+- El negocio registra compras al proveedor y el **precio del insumo pasa a ser el último pagado**.
+- El **costo corre**: las recetas que usan el insumo se recalculan y sus productos se reprecian, tanto con una compra como con una corrección a mano.
+- El **stock es real** (lo comprado menos lo consumido), opt-in por insumo, y la producción lo consume: sin stock no hay lote, con el mensaje que dice qué falta.
+- Borrar un lote devuelve los insumos; el panel muestra el stock, las compras y el control de stock.
+
+**Sin merge, sin push, sin deploy** (S12): la producción sigue con el login viejo por DNI y sin inventario.
+
+**Lo que sigue del plan de Engram** (`ecommerce-pasteleria-plan`): el **carrito y checkout** y la **ficha del producto** (foto y descripción) de F4, que no se pidieron; y **F6** (integraciones: Yape y Delivey), que con las decisiones tomadas quedan manuales. Quedan abiertas: la **cancelación de pedidos** (que libere las unidades reservadas y los insumos consumidos), la **baja de merma** y el **FIFO por precio de compra** (el stock es un fondo común: no se sabe cuánto se pagó por lo que se consumió), y el **precio** (hoy sale de la receta, sin ajuste manual por producto).
