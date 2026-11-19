@@ -45,12 +45,15 @@ describe('IngredientsService', () => {
   // The stock of the ingredients: what was bought minus what was used.
   const inventory = {
     stockOf: jest.fn(async () => new Map()),
+    repriceRecipesUsing: jest.fn(async () => undefined),
   };
 
   beforeEach(() => {
     (Object.values(repo) as jest.Mock[]).forEach((m) => m.mockReset());
     inventory.stockOf.mockReset();
     inventory.stockOf.mockResolvedValue(new Map());
+    inventory.repriceRecipesUsing.mockReset();
+    inventory.repriceRecipesUsing.mockResolvedValue(undefined);
     svc = new IngredientsService(repo as any, inventory as any);
   });
 
@@ -156,6 +159,35 @@ describe('IngredientsService', () => {
   });
 
   describe('update', () => {
+    it('turns the stock control of the ingredient on and off', async () => {
+      repo.findOne.mockResolvedValue(baseIngredient());
+      repo.save.mockImplementation(async (row: any) => row);
+
+      const on = await svc.update(INGREDIENT_ID, { stockTracked: true });
+      const off = await svc.update(INGREDIENT_ID, { stockTracked: false });
+
+      expect(on.stockTracked).toBe(true);
+      expect(off.stockTracked).toBe(false);
+    });
+
+    it('runs the cost through the recipes when the price is corrected by hand', async () => {
+      repo.findOne.mockResolvedValue(baseIngredient({ purchasePrice: 5 }));
+      repo.save.mockImplementation(async (row: any) => row);
+
+      await svc.update(INGREDIENT_ID, { purchasePrice: 6.5 });
+
+      expect(inventory.repriceRecipesUsing).toHaveBeenCalledWith(INGREDIENT_ID);
+    });
+
+    it('does not run the cost through the recipes when the price does not change', async () => {
+      repo.findOne.mockResolvedValue(baseIngredient({ purchasePrice: 5 }));
+      repo.save.mockImplementation(async (row: any) => row);
+
+      await svc.update(INGREDIENT_ID, { purchasePrice: 5 });
+
+      expect(inventory.repriceRecipesUsing).not.toHaveBeenCalled();
+    });
+
     it('merges the effective pair when only purchaseUnit changes to an invalid one', async () => {
       repo.findOne.mockResolvedValue(
         baseIngredient({

@@ -185,6 +185,9 @@ export class InventoryService {
     const ids = [...new Set(requirements.map((r) => r.ingredientId))];
     const ingredients = await manager.find(Ingredient, {
       where: { id: In(ids) },
+      // The ingredients are locked while the units are taken: two batches
+      // registered at the same time cannot both take the last of a stock.
+      lock: { mode: 'pessimistic_write' },
     });
     const available = await this.availableByIngredient(ids, manager);
 
@@ -269,8 +272,12 @@ export class InventoryService {
    * The cost of a recipe and the price of a product are the same chain as
    * the one that runs when the recipe itself is saved: the same formula, so
    * the numbers cannot drift apart.
+   *
+   * It is public because the price of an ingredient can also change by hand
+   * (a correction of the staff), and that correction has to run the same
+   * chain as a purchase.
    */
-  private async repriceRecipesUsing(ingredientId: string): Promise<void> {
+  async repriceRecipesUsing(ingredientId: string): Promise<void> {
     const lines = await this.recipeIngredients.find({
       where: { ingredientId },
     });

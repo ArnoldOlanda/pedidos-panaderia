@@ -111,11 +111,26 @@ export class IngredientsService {
     ingredient.usageUnit = usageUnit;
     ingredient.purchaseUnit = purchaseUnit;
     ingredient.conversionFactor = conversionFactor;
+    // The price of the ingredient is the cost of the recipes that use it:
+    // when it changes, the cost has to run through the recipes and their
+    // products. A correction made by hand runs the same chain as a
+    // purchase.
+    const priceChanged =
+      dto.purchasePrice !== undefined &&
+      dto.purchasePrice !== null &&
+      dto.purchasePrice !== ingredient.purchasePrice;
     if (dto.purchasePrice !== undefined && dto.purchasePrice !== null) {
       ingredient.purchasePrice = dto.purchasePrice;
     }
+    if (dto.stockTracked !== undefined && dto.stockTracked !== null) {
+      ingredient.stockTracked = dto.stockTracked;
+    }
     try {
-      return await this.repo.save(ingredient);
+      const saved = await this.repo.save(ingredient);
+      if (priceChanged) {
+        await this.inventory.repriceRecipesUsing(saved.id);
+      }
+      return saved;
     } catch (err) {
       if (this.driverCode(err) === IngredientsService.PG_UNIQUE_VIOLATION) {
         throw new ConflictException(DUPLICATE_NAME);
