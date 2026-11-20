@@ -84,14 +84,14 @@ Cuerpo:    Hola <nombre>,
 
 ## Tareas
 
-- [ ] **T1** — Tracker + rama `feat/usuarios-del-negocio` + espejo Engram — Spec: S1 — route: inline
-- [ ] **T2** — API del CRUD: módulo `users` (controller, service, DTOs), `GET/POST/PATCH /users` y `POST /users/:id/send-credentials`, generador de contraseñas, correo con las credenciales, `UserView` sin datos sensibles, specs del service y del controller — Spec: S3-S6, S9-S11 — route: subagente
-- [ ] **T3** — El flujo de invitaciones se borra: migración `DropInvitations`, entidad, rutas y servicios de invitación, `auth.module`, `data-source`, `app.module`, seed, specs y trackers que lo mencionan — Spec: S2 — route: inline + subagente (specs)
-- [ ] **T4** — Web del CRUD: pantalla `/admin/users` (listar, crear con contraseña escrita o generada, editar, desactivar/activar, mandar credenciales), en vez de Invitaciones; nav del panel con "Usuarios" — Spec: S3-S6, S9-S10 — route: subagente
-- [ ] **T5** — El login por ruta: `/login` (compradores) y `/admin/login` (equipo) con el mismo componente y copy distinto; el destino depende de la ruta y del rol; el footer público lleva a `/admin/login` — Spec: S7-S8 — route: subagente
-- [ ] **T6** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada, e2e con `curl` (alta con contraseña escrita, alta con generada, correo con credenciales, listado, desactivación, reenvío, `BUYER` y `EMPLOYEE` con 403, ruta de invitación con 404) — Spec: S11 — route: inline
-- [ ] **T7** — Verificación del web: `typecheck` + `build`, capturas de `/admin/users` y de los dos logins, revisión del diff — Spec: S10-S11 — route: inline
-- [ ] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
+- [x] **T1** — Tracker + rama `feat/usuarios-del-negocio` + espejo Engram — Spec: S1 — route: inline
+- [x] **T2** — API del CRUD: módulo `users` (controller, service, DTOs), `GET/POST/PATCH /users` y `POST /users/:id/send-credentials`, generador de contraseñas, correo con las credenciales, `UserView` sin datos sensibles, specs del service y del controller — Spec: S3-S6, S9-S11 — route: subagente
+- [x] **T3** — El flujo de invitaciones se borra: migración `DropInvitations`, entidad, rutas y servicios de invitación, `auth.module`, `data-source`, `app.module`, seed, specs y trackers que lo mencionan — Spec: S2 — route: inline + subagente (specs)
+- [x] **T4** — Web del CRUD: pantalla `/admin/users` (listar, crear con contraseña escrita o generada, editar, desactivar/activar, mandar credenciales), en vez de Invitaciones; nav del panel con "Usuarios" — Spec: S3-S6, S9-S10 — route: subagente
+- [x] **T5** — El login por ruta: `/login` (compradores) y `/admin/login` (equipo) con el mismo componente y copy distinto; el destino depende de la ruta y del rol; el footer público lleva a `/admin/login` — Spec: S7-S8 — route: subagente
+- [x] **T6** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada, e2e con `curl` (alta con contraseña escrita, alta con generada, correo con credenciales, listado, desactivación, reenvío, `BUYER` y `EMPLOYEE` con 403, ruta de invitación con 404) — Spec: S11 — route: inline
+- [x] **T7** — Verificación del web: `typecheck` + `build`, capturas de `/admin/users` y de los dos logins, revisión del diff — Spec: S10-S11 — route: inline
+- [x] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
 
 ## Log
 
@@ -120,3 +120,53 @@ Cuerpo:    Hola <nombre>,
 - **El login ya devuelve el rol** (`publicUserFields` incluye `role`), pero **no los permisos**: el web pide `GET /auth/me` después. La redirección actual es `canPublishProducts ? '/admin/products' : '/catalog'`.
 - **La tabla `invitations`** la crea `1700000008000-SecureAuth.ts` (con FKs CASCADE a `businesses` y `users`). La última migración aplicada es `1700000018000-ProductListing`.
 - **El `users` tiene `UQ_users_business_email (businessId, lower(email))`**: el correo es único **por negocio**, así que el dueño no puede crear dos cuentas con el mismo correo en su negocio.
+
+### L4 — 2026-11-20 — cómo se hizo (evidencia)
+
+| Commit | Qué |
+|---|---|
+| `bf669cb` | tracker de la feature y rama `feat/usuarios-del-negocio` |
+| `2230ce2` | nota en los trackers previos sobre el reemplazo de invitaciones |
+| `867eadf` | **API**: módulo `users` (`GET/POST/PATCH /users`, `POST /users/:id/send-credentials`, DTOs, generador de contraseñas sin caracteres ambiguos, envío de credenciales por correo, `UserView` sin secretos), eliminación del flujo de invitaciones (`DropInvitations1700000019000`, entidad, DTOs, rutas, env, seed), D11 en login de cuentas desactivadas y specs |
+| `556f34e` | **Web**: pantalla `/admin/users` (tabla y tarjetas, diálogo de alta con generador y opción de correo, edición, activar/desactivar, reenvío de credenciales y diálogo de contraseña única), login por ruta (`/login` vs `/admin/login`) con redirección por rol, link del footer público a `/admin/login` y eliminación de pantallas/hooks de invitaciones |
+
+### L5 — 2026-11-20 — verificación observada (T6 y T7)
+
+**Revisión del diff (hallazgos corregidos antes de cerrar)**:
+1. `UsersService.findInBusiness` no filtraba por rol `OWNER`/`EMPLOYEE`, por lo que un dueño podía alcanzar una cuenta `BUYER` del mismo negocio por UUID en `PATCH /users/:id` o `POST /users/:id/send-credentials`. Se restringió la búsqueda a `role: In(['OWNER', 'EMPLOYEE'])` con su test unitario y prueba e2e (`404`).
+2. `UserView.email` en `pedidos-web/src/lib/users.ts` estaba tipado como `string` aunque el API devuelve `string | null` (hay cuentas heredadas inactivas sin correo). Se alineó el tipo a `string | null`, se muestra `—` cuando falta y se deshabilita el botón «Mandar credenciales» en cuentas sin correo.
+
+**API**:
+- Suite completa: **47 suites / 593 tests** en verde (`npm test`).
+- Typecheck: `npx tsc --noEmit` en 0.
+- Migración `DropInvitations1700000019000`: aplicada (`DROP TABLE IF EXISTS "invitations"`), **revertida** (recreó tabla, índices y FKs) y **reaplicada** contra Postgres local (`127.0.0.1:5433/pedidos`). Las 20 migraciones figuran ejecutadas y `to_regclass('public.invitations')` devuelve `null`.
+
+**e2e con `curl` contra la API real (`http://localhost:3000/api`)**:
+
+| Prueba | Resultado |
+|---|---|
+| `POST /api/auth/login` como `OWNER` | **200** |
+| `GET /api/users` como `OWNER` | **200** (solo equipo, sin compradores, sin `passwordHash` ni `twoFactorSecret`) |
+| `POST /api/users` con contraseña escrita (envío por correo activo) | **201**, cuenta activa y correo verificado |
+| `POST /api/users` con contraseña generada y `sendEmail: false` | **201**, contraseña de 16 caracteres (mayúscula, minúscula, dígito, símbolo, sin `0O1lI`) |
+| `POST /api/users` correo duplicado | **409** |
+| `POST /api/users` contraseña corta | **400** |
+| `GET /api/users` como `EMPLOYEE` | **403** |
+| `PATCH /api/users/:id` edición de nombre y teléfono | **200**, cambios persistidos |
+| `PATCH /api/users/:ownerId` auto-desactivación del dueño | **400** |
+| `PATCH /api/users/:id` desactivación (`isActive: false`) | **200**, sesión previa del empleado revocada (`GET /api/auth/me` → **401**), login con contraseña incorrecta → **401** `"Credenciales inválidas"` (D11), login con contraseña correcta → **401** mensaje de cuenta desactivada (D11) |
+| `PATCH /api/users/:id` reactivación (`isActive: true`) | **200**, el empleado vuelve a iniciar sesión (**200**) |
+| `POST /api/users/:id/send-credentials` | **202** `{ password }`, la contraseña anterior falla (**401**) y la nueva ingresa (**200**) |
+| `POST /api/auth/register` (`BUYER`) + `GET /api/users` | **201** registro intacto; `GET /api/users` → **403**; `PATCH /api/users/:buyerId` como `OWNER` → **404** |
+| `POST /api/auth/invitations` y `POST /api/auth/invitations/accept` | **404** en ambas |
+| Auditoría en `auth_audit_log` | Eventos `user.created`, `user.updated`, `user.deactivated`, `user.reactivated` y `user.credentials_sent` registrados |
+
+La base local quedó limpia: se borraron los usuarios temporales del e2e y sus 13 eventos de auditoría.
+
+**Web**:
+- `npm run typecheck` y `npm run build` en verde (SPA compilada y sincronizada en `pedidos-api/public/`).
+- Capturas verificadas en headless Brave (1280×900): `/login` (copy comprador con enlace a registro), `/admin/login` (copy «Acceso del equipo» sin enlace a registro y con enlace «Volver a la tienda»), `/admin/users` (navegación con «Usuarios», tabla con estados y botón «Mandar credenciales» deshabilitado para cuentas sin correo) y diálogo «Agregar usuario» con generador de contraseña activo.
+
+### L6 — 2026-11-20 — cierre
+
+**CERRADA el 2026-11-20**. Quedan **sin merge, sin push y sin deploy** (S12).
