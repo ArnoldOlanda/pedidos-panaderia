@@ -368,14 +368,17 @@ export class OrdersService {
     }
     // An order can hold several products, so the orders of a product are
     // the ones that have a line of it.
+    //
+    // The alias is `o` and not `order`: `order` is a reserved word in SQL and
+    // the alias would have to be quoted in every clause of the query.
     const rows = await this.orders
-      .createQueryBuilder('order')
-      .leftJoinAndSelect('order.items', 'item')
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.items', 'item')
       .where('item."productId" = :productId', { productId })
-      .andWhere('order."businessId" = :businessId', {
+      .andWhere('o."businessId" = :businessId', {
         businessId: staff.businessId,
       })
-      .orderBy('order."createdAt"', 'DESC')
+      .orderBy('o."createdAt"', 'DESC')
       .getMany();
     return rows.map((order) => this.toView(order));
   }

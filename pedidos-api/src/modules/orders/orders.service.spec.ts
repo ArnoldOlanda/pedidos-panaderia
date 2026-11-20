@@ -578,6 +578,33 @@ describe('OrdersService', () => {
       expect(result[0].items).toHaveLength(1);
     });
 
+    it('does not use "order" as the alias of the query', async () => {
+      // `order` is a reserved word in SQL: with that alias the query fails
+      // with "syntax error at or near order" and the route answers 500.
+      // The specs with a mocked builder cannot see it, so the alias is
+      // pinned here.
+      const rows = [order()];
+      products.findOne.mockResolvedValue(product());
+      const builder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(rows),
+      };
+      orders.createQueryBuilder.mockReturnValue(builder);
+
+      await svc.listByProduct(PRODUCT_ID, owner());
+
+      expect(orders.createQueryBuilder).toHaveBeenCalledWith('o');
+      expect(builder.leftJoinAndSelect).toHaveBeenCalledWith('o.items', 'item');
+      expect(builder.andWhere).toHaveBeenCalledWith(
+        'o."businessId" = :businessId',
+        { businessId: BUSINESS_ID },
+      );
+      expect(builder.orderBy).toHaveBeenCalledWith('o."createdAt"', 'DESC');
+    });
+
     it('lets an employee of the business see a product published by somebody else', async () => {
       // The boundary is the business, not the publisher of the product.
       products.findOne.mockResolvedValue(
