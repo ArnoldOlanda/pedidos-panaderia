@@ -1,12 +1,17 @@
-import { ShoppingBag } from 'lucide-react';
+import { useState } from 'react';
+import { ShoppingCart } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { useAddToCart } from '../hooks/use-cart';
 import { useProduct } from '../hooks/use-product';
 import { formatDate, formatPrice, formatUnits } from '../lib/format';
 import { toApiError } from '../lib/api';
+import { MAX_UNITS_PER_PRODUCT } from '../store/cart';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function DetailSkeleton() {
@@ -28,6 +33,8 @@ export function ProductDetailPage() {
   const { data, isLoading, isError, error, refetch } = useProduct(id);
   const apiError = isError ? toApiError(error) : null;
   const isNotFound = apiError?.status === 404;
+  const addToCart = useAddToCart();
+  const [quantity, setQuantity] = useState(1);
 
   return (
     <section className="space-y-4">
@@ -100,12 +107,38 @@ export function ProductDetailPage() {
                 </Button>
               </>
             ) : (
-              <Button asChild>
-                <Link to={`/orders/new?productId=${data.id}`}>
-                  <ShoppingBag aria-hidden="true" />
-                  Pedir
-                </Link>
-              </Button>
+              <div className="space-y-3">
+                <Field className="w-32">
+                  <FieldLabel htmlFor="quantity">Cantidad</FieldLabel>
+                  <Input
+                    id="quantity"
+                    type="number"
+                    min={1}
+                    max={MAX_UNITS_PER_PRODUCT}
+                    value={quantity}
+                    onChange={(e) => {
+                      const raw = Number.parseInt(e.target.value, 10);
+                      if (Number.isNaN(raw)) {
+                        setQuantity(1);
+                        return;
+                      }
+                      setQuantity(
+                        Math.min(MAX_UNITS_PER_PRODUCT, Math.max(1, raw)),
+                      );
+                    }}
+                  />
+                  <FieldDescription>máx. {MAX_UNITS_PER_PRODUCT}</FieldDescription>
+                </Field>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    addToCart(data, quantity);
+                  }}
+                >
+                  <ShoppingCart aria-hidden="true" />
+                  Agregar al carrito
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>

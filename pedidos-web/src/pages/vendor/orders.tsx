@@ -52,9 +52,9 @@ function OrderRow({ order }: { order: Order }) {
   const isThisPaymentPending =
     updatePayment.isPending && updatePayment.variables?.orderId === order.id;
 
-  // The total comes from the snapshot of the order: the price that was
-  // charged, not the current price of the catalog.
-  const total = order.unitPrice * order.quantity;
+  // The total comes from the server: it is the sum of the lines of the
+  // order, with the price that was charged, not the current price of the
+  // catalog.
   const address =
     order.deliveryChannel === 'PICKUP'
       ? 'Recojo en tienda'
@@ -77,10 +77,17 @@ function OrderRow({ order }: { order: Order }) {
               {order.buyerNote && (
                 <p className="text-xs text-muted-foreground">Nota: {order.buyerNote}</p>
               )}
-              <p className="text-sm">
-                {order.productName} × {order.quantity}{' '}
-                {order.quantity === 1 ? 'unidad' : 'unidades'}
-              </p>
+              <ul className="space-y-1">
+                {order.items.map((item) => (
+                  <li key={item.id} className="text-sm">
+                    {item.productName} × {item.quantity}{' '}
+                    {item.quantity === 1 ? 'unidad' : 'unidades'}{' '}
+                    <span className="text-muted-foreground">
+                      ({formatPrice(item.unitPrice)} c/u)
+                    </span>
+                  </li>
+                ))}
+              </ul>
               <p className="text-xs text-muted-foreground">
                 {TIME_FORMAT.format(new Date(order.createdAt))}
               </p>
@@ -95,7 +102,7 @@ function OrderRow({ order }: { order: Order }) {
                 {PAYMENT_METHOD_LABEL[order.paymentMethod]}
               </p>
               <p className="text-sm font-medium text-foreground">
-                {formatPrice(total)}
+                {formatPrice(order.total)}
               </p>
               {/* role=status rather than aria-live on a conditionally mounted node:
                   the live region has to pre-exist and announce its own content change. */}

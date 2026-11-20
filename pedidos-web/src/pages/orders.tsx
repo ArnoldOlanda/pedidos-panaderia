@@ -20,9 +20,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function OrderCard({ order }: { order: Order }) {
-  // The total comes from the snapshot of the order: the price the buyer was
-  // charged, not the current price of the catalog.
-  const total = order.unitPrice * order.quantity;
   return (
     <article>
       <Card>
@@ -30,8 +27,19 @@ function OrderCard({ order }: { order: Order }) {
           <div className="space-y-1">
             {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. */}
             <h2 className="font-heading text-lg font-semibold">
-              {order.productName} × {order.quantity}
+              Pedido de {order.items.length}{' '}
+              {order.items.length === 1 ? 'producto' : 'productos'}
             </h2>
+            <ul className="space-y-1">
+              {order.items.map((item) => (
+                <li key={item.id} className="text-sm">
+                  {item.productName} × {item.quantity}{' '}
+                  <span className="text-muted-foreground">
+                    ({formatPrice(item.unitPrice)} c/u)
+                  </span>
+                </li>
+              ))}
+            </ul>
             <p className="text-xs text-muted-foreground">
               {TIME_FORMAT.format(new Date(order.createdAt))}
             </p>
@@ -67,7 +75,9 @@ function OrderCard({ order }: { order: Order }) {
               {DELIVERY_CHANNEL_LABEL[order.deliveryChannel]} ·{' '}
               {PAYMENT_METHOD_LABEL[order.paymentMethod]}
             </p>
-            <p className="text-sm font-medium text-foreground">{formatPrice(total)}</p>
+            <p className="text-sm font-medium text-foreground">
+              {formatPrice(order.total)}
+            </p>
           </div>
         </CardContent>
       </Card>

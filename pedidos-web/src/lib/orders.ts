@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, toApiError } from './api';
 
 /**
  * Where the order is delivered.
@@ -20,25 +20,39 @@ export type OrderPaymentMethod = 'YAPE' | 'CASH';
 export type OrderPaymentStatus = 'PENDING' | 'PAID';
 
 /**
+ * A line of an order.
+ *
+ * The price is a snapshot: `unitPrice` is the unit price that was charged
+ * and `productName` is the name the product had on that day. The catalog can
+ * change its price afterwards; the order does not.
+ */
+export interface OrderItem {
+  id: string;
+  productId: string;
+  /** The name of the product the day it was ordered. */
+  productName: string;
+  /** How many units of the product were ordered. */
+  quantity: number;
+  /** The unit price charged: the snapshot of the catalog price of the day. */
+  unitPrice: number;
+}
+
+/**
  * An order as the API returns it.
  *
- * The buyer data is a snapshot: it is what the buyer wrote on the day of the
- * order, so the business still sees it even if the buyer changes their
- * address later or deletes their account. The DNI and the "carrera" are gone
- * (they are meaningless in a business); the historical orders that still
- * carry them simply come back without those fields.
+ * An order is a purchase: the header says who bought it and how it is
+ * delivered and paid, and the `items` say what was bought. The buyer data is
+ * a snapshot: it is what the buyer wrote on the day of the order, so the
+ * business still sees it even if the buyer changes their address later or
+ * deletes their account.
  *
- * The price of the order is a snapshot too: `unitPrice` is the unit price
- * that was charged and `productName` is the name the product had on that
- * day. The catalog can change its price afterwards; the order does not.
+ * The total is derived from the lines by the server: it is never a column of
+ * the order, because a column that holds the total ends up lying.
  */
 export interface Order {
   id: string;
-  productId: string;
-  /** The unit price charged: the snapshot of the catalog price of the day. */
-  unitPrice: number;
-  /** The name of the product the day it was ordered. */
-  productName: string;
+  /** The business that sells the products of the order. */
+  businessId: string;
   /** The account that placed the order. `null` in the historical orders. */
   buyerId: string | null;
   buyerName: string;
@@ -46,7 +60,10 @@ export interface Order {
   buyerAddress: string | null;
   buyerNote: string | null;
   buyerDeviceId: string | null;
-  quantity: number;
+  /** The lines of the order: one per product of the cart. */
+  items: OrderItem[];
+  /** The total of the order, calculated by the server from its lines. */
+  total: number;
   status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
   /** Where the order is delivered. */
   deliveryChannel: OrderDeliveryChannel;
@@ -66,8 +83,8 @@ export interface Order {
  * asked for at that moment, not of the profile of the buyer.
  */
 export interface PlaceOrderInput {
-  productId: string;
-  quantity: number;
+  /** The lines of the cart: the order is the whole cart, not one product. */
+  items: { productId: string; quantity: number }[];
   name: string;
   phone: string;
   /** Only the delivery needs an address: a pickup in the store goes without it. */
@@ -114,11 +131,6 @@ export async function placeOrder(input: PlaceOrderInput): Promise<Order> {
   return data;
 }
 
-export async function listOrdersByProduct(productId: string): Promise<Order[]> {
-  const { data } = await api.get<Order[]>(`/orders/by-product/${productId}`);
-  return data;
-}
-
 export async function updateOrderStatus(
   orderId: string,
   status: 'LISTO' | 'ENTREGADO',
@@ -153,4 +165,18 @@ export async function updateOrderPayment(
     paymentStatus,
   });
   return data;
+}
+
+/**
+ * The message of an error of the API, in one line.
+ *
+ * The validation of the server answers with a list of messages; the one that
+ * matters is the first. When the error has no usable message, the fallback
+ * is what the caller says.
+ */
+export function orderErrorMessage(err: unknown, fallback: string): string {
+  const raw = (toApiError(err) as { message?: unknown }).message;
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof first === 'string' && first.trim().length > 0) return first;
+  return fallback;
 }

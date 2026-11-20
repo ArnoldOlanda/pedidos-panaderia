@@ -1,5 +1,6 @@
-import { ArrowRight, ShoppingBag } from 'lucide-react';
+import { ArrowRight, ShoppingCart } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAddToCart } from '../hooks/use-cart';
 import { useCatalogProducts } from '../hooks/use-catalog-products';
 import { formatDate, formatPrice, formatUnits } from '../lib/format';
 import type { Product } from '../lib/products';
@@ -10,6 +11,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function ProductCard({ product }: { product: Product }) {
+  const addToCart = useAddToCart();
   // The stock is only shown for the products that have the control on: the
   // others are sold as before, and the catalog says nothing about units.
   const available = typeof product.available === 'number' ? product.available : 0;
@@ -36,11 +38,15 @@ function ProductCard({ product }: { product: Product }) {
         {product.soldOut && <Badge variant="destructive">Agotado</Badge>}
         <div className="mt-3 flex flex-wrap items-center gap-3">
           {!product.soldOut && (
-            <Button type="button" size="sm" asChild>
-              <Link to={`/orders/new?productId=${product.id}`}>
-                <ShoppingBag aria-hidden="true" />
-                Pedir
-              </Link>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                addToCart(product, 1);
+              }}
+            >
+              <ShoppingCart aria-hidden="true" />
+              Agregar al carrito
             </Button>
           )}
           <Link

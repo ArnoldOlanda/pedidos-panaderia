@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { placeOrder, type PlaceOrderInput } from '../lib/orders';
+import { orderErrorMessage, placeOrder, type PlaceOrderInput } from '../lib/orders';
 import { toast } from '../lib/toast';
 
 export function usePlaceOrder() {
@@ -12,7 +12,11 @@ export function usePlaceOrder() {
       toast.success('Pedido enviado');
     },
     onError: (err) => {
-      toast.error(err, { fallback: 'No pudimos enviar el pedido' });
+      // The message of the server is the one that matters (the cart is
+      // empty, the product is sold out, the email is not confirmed…): it is
+      // normalized into one line before it is shown.
+      const message = orderErrorMessage(err, 'No pudimos enviar el pedido');
+      toast.error(message, { fallback: 'No pudimos enviar el pedido' });
     },
   });
 }

@@ -12,7 +12,8 @@ import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
 import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
-import { OrderNewPage } from './pages/order-new';
+import { CartPage } from './pages/cart';
+import { CheckoutPage } from './pages/checkout';
 import { VendorProductsPage } from './pages/vendor/products';
 import { VendorOrdersPage } from './pages/vendor/orders';
 import { VendorRecipesPage } from './pages/vendor/recipes';
@@ -34,6 +35,8 @@ export const router = createBrowserRouter([
       { path: 'accept-invitation', element: <AcceptInvitationPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
+      { path: 'cart', element: <CartPage /> },
+      { path: 'checkout', element: <CheckoutPage /> },
       {
         path: 'orders',
         element: (
@@ -42,7 +45,6 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      { path: 'orders/new', element: <OrderNewPage /> },
       {
         path: 'sessions',
         element: (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogOut, Menu, X } from 'lucide-react';
+import { LogOut, Menu, ShoppingCart, X } from 'lucide-react';
 import {
   Link,
   NavLink,
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../store/auth';
+import { useCartTotalUnits } from '../hooks/use-cart';
 import { usePermissions } from '../hooks/use-permissions';
 import { useLogout } from '../hooks/use-logout';
 import { useResendVerification } from '../hooks/use-resend-verification';
@@ -31,6 +32,9 @@ export function Layout() {
   const resend = useResendVerification();
   const navigate = useNavigate();
   const location = useLocation();
+  // The cart is public: anybody can browse the catalog and fill a cart, so
+  // the counter is visible with or without a session.
+  const cartUnits = useCartTotalUnits();
 
   const [open, setOpen] = useState(false);
   const togglerRef = useRef<HTMLButtonElement>(null);
@@ -88,7 +92,7 @@ export function Layout() {
   // NavLink sets aria-current="page" on the active link, so keyboard and
   // screen-reader users get the current page. The active item uses the full
   // foreground colour; the rest stay muted.
-  const navLinkClassName = ({ isActive }: NavLinkRenderProps) =>
+  const navLinkClassName = ({ isActive }: Pick<NavLinkRenderProps, 'isActive'>) =>
     cn(
       'py-2 px-4 rounded-xl transition-colors hover:bg-primary/10',
       isActive
@@ -124,6 +128,23 @@ export function Layout() {
           </Link>
         </div>
         <nav className="flex gap-4 text-sm items-center">
+          <NavLink
+            to="/cart"
+            className={({ isActive }) =>
+              cn(navLinkClassName({ isActive }), 'inline-flex items-center gap-1')
+            }
+            aria-label={
+              cartUnits > 0 ? `Carrito, ${cartUnits} unidades` : 'Carrito'
+            }
+          >
+            <ShoppingCart aria-hidden="true" className="size-4" />
+            Carrito
+            {cartUnits > 0 && (
+              <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                {cartUnits}
+              </span>
+            )}
+          </NavLink>
           {!user && (
             <NavLink to="/login" className={navLinkClassName}>
               Ingresar
