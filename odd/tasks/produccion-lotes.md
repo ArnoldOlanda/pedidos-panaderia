@@ -113,7 +113,7 @@ La producción por lotes también es lo que hace que los insumos (F5) tengan sen
 - [x] **T4** — La disponibilidad y la reserva: el catálogo público y el panel dicen qué hay y qué caduca, y el pedido reserva stock primero lo que vence antes — Spec: S4, S5, S6, S7, S8 — route: inline — commit: `e928cd5`
 - [x] **T5** — Frontend: el panel registra y muestra los lotes, el catálogo público dice lo que hay disponible y cuándo caduca, la publicación del producto deja encender el control de stock — Spec: S6, S10 — route: subagente — commit: `548b2c3` (web), `5018988` (el backend que deja limpiar la vida útil)
 - [x] **T6** — Verificación: suite completa, `tsc --noEmit` del API, typecheck y build del web, migración aplicada contra el Postgres local y e2e con `curl` (lote con vencimiento, disponibilidad en el catálogo, pedido que reserva, pedido sin stock rechazado, lote que caduca, `BUYER` sin acceso) — Spec: S12 — route: inline — commit: `chore(odd): verify the production batches delivery`
-- [ ] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S11, S13 — route: inline — commit: pendiente
+- [x] **T7** — Cierre: este tracker cerrado y espejo Engram actualizado — Spec: S11, S13 — route: inline — commit: `9209623`
 
 ## Log
 
