@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 
 /**
- * One-off secrets (session tokens, reset tokens, invitation tokens) are
+ * One-off secrets (session tokens, reset tokens, challenge tokens) are
  * random and long enough to be unguessable.
  */
 export function generateSecret(bytes = 32): string {

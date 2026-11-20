@@ -10,7 +10,8 @@ import { ResendMailer } from './resend.mailer';
  * that would leak a secret.
  *
  * The `none` provider writes the message to the server log instead of
- * sending it, and the message of a password reset or an invitation carries
+ * sending it, and the message of a password reset or of the credentials of
+ * the team carries
  * the link that gives access to the account. In production that means the
  * token ends up in the log of the server, so the application refuses to
  * start with that provider instead of pretending that the mail was sent.
@@ -30,7 +31,7 @@ export function createMailer(config: ConfigService): Mailer {
   if (isProd && provider === 'none') {
     throw new Error(
       'MAILER_PROVIDER="none" is not allowed in production: the password reset ' +
-        'and invitation links would be written to the server log. Set ' +
+        'and the credentials of the team would be written to the server log. Set ' +
         'MAILER_PROVIDER=resend with RESEND_API_KEY and MAIL_FROM.',
     );
   }

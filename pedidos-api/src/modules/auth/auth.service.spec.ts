@@ -1,14 +1,14 @@
 import {
   BadRequestException,
-  ConflictException,
-  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
   AuthService,
+  DEACTIVATED_ACCOUNT_MESSAGE,
   GENERIC_FORGOT_PASSWORD_MESSAGE,
+  INVALID_CREDENTIALS_MESSAGE,
   INVALID_RESET_TOKEN_MESSAGE,
 } from './auth.service';
 
@@ -124,7 +124,6 @@ function usersRepo(result: unknown, storedEmail?: string): Repo {
 function makeService(options: {
   user?: unknown;
   resetToken?: unknown;
-  invitation?: unknown;
   challenge?: unknown;
   challenges?: Array<Record<string, unknown>>;
   verify?: jest.Mock;
@@ -144,21 +143,6 @@ function makeService(options: {
     update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
       if (resetRow && resetRow.usedAt === null && 'usedAt' in patch) {
         resetRow.usedAt = patch.usedAt;
-        return { affected: 1 };
-      }
-      return { affected: 0 };
-    }),
-    createQueryBuilder: jest.fn(),
-  };
-  const invitationRow = options.invitation as Record<string, unknown> | null;
-  const invitations: Repo = {
-    create: jest.fn((data: unknown) => data),
-    save: jest.fn(async (row: unknown) => row),
-    findOne: jest.fn().mockResolvedValue(options.invitation ?? null),
-    find: jest.fn().mockResolvedValue([]),
-    update: jest.fn(async (_criteria: unknown, patch: Record<string, unknown>) => {
-      if (invitationRow && invitationRow.acceptedAt === null && 'acceptedAt' in patch) {
-        invitationRow.acceptedAt = patch.acceptedAt;
         return { affected: 1 };
       }
       return { affected: 0 };
@@ -251,7 +235,6 @@ function makeService(options: {
   const service = new AuthService(
     users as never,
     resetTokens as never,
-    invitations as never,
     challenges as never,
     businesses as never,
     sessions as never,
@@ -268,7 +251,6 @@ function makeService(options: {
     service,
     users,
     resetTokens,
-    invitations,
     challenges,
     businesses,
     sessions,
@@ -300,9 +282,8 @@ async function captureError(promise: Promise<unknown>): Promise<Error> {
 }
 
 describe('AuthService.login', () => {
-  it('rejects an unknown email, an inactive user and a wrong password with the very same message', async () => {
+  it('rejects an unknown email and a wrong password with the very same message', async () => {
     const unknown = makeService({ user: null });
-    const inactive = makeService({ user: user({ isActive: false }) });
     const wrongPassword = makeService({
       user: user(),
       verify: jest.fn().mockResolvedValue(false),
@@ -313,9 +294,6 @@ describe('AuthService.login', () => {
         unknown.service.login({ email: 'nadie@example.com', password: 'x' }, META),
       ),
       captureError(
-        inactive.service.login({ email: 'ana@example.com', password: 'x' }, META),
-      ),
-      captureError(
         wrongPassword.service.login({ email: 'ana@example.com', password: 'x' }, META),
       ),
     ]);
@@ -323,14 +301,49 @@ describe('AuthService.login', () => {
     for (const err of errors) {
       expect(err).toBeInstanceOf(UnauthorizedException);
     }
-    // The response body must be indistinguishable: a different message would
-    // tell an attacker whether the account exists.
     const bodies = errors.map((err) =>
       JSON.stringify((err as UnauthorizedException).getResponse()),
     );
     expect(new Set(bodies).size).toBe(1);
   });
 
+  it('answers a deactivated account with a wrong password as any other failure', async () => {
+    // The account exists, but the password does not match: the answer is
+    // the generic one, so nothing is told about the state of the account.
+    const { service } = makeService({
+      user: user({ isActive: false }),
+      verify: jest.fn().mockResolvedValue(false),
+    });
+
+    const err = await captureError(
+      service.login({ email: 'ana@example.com', password: 'x' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).getResponse()).toEqual(
+      expect.objectContaining({ message: INVALID_CREDENTIALS_MESSAGE }),
+    );
+  });
+
+  it('tells a deactivated account apart when the password is right', async () => {
+    // Whoever knows the password is the account itself: the team needs to
+    // know that the account is deactivated instead of insisting with the
+    // same password.
+    const { service, sessions } = makeService({
+      user: user({ isActive: false }),
+    });
+
+    const err = await captureError(
+      service.login({ email: 'ana@example.com', password: 'x' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).getResponse()).toEqual(
+      expect.objectContaining({ message: DEACTIVATED_ACCOUNT_MESSAGE }),
+    );
+    // A deactivated account does not get a session.
+    expect(sessions.create).not.toHaveBeenCalled();
+  });
   it('looks the user up by the lowercased email', async () => {
     const { service, users } = makeService({ user: user() });
 
@@ -752,77 +765,6 @@ describe('AuthService.resetPassword', () => {
   });
 });
 
-describe('AuthService.createInvitation', () => {
-  const OWNER = { id: 'owner-1', role: 'OWNER' as const, businessId: 'business-1' };
-
-  it('lets the owner invite an employee and mails the link', async () => {
-    const { service, invitations, mailer } = makeService({ user: null });
-
-    const { invitation } = await service.createInvitation(OWNER, {
-      email: 'nuevo@example.com',
-      role: 'EMPLOYEE',
-    });
-
-    expect(invitation).not.toHaveProperty('tokenHash');
-    const row = invitations.save.mock.calls[0][0];
-    expect(row.businessId).toBe('business-1');
-    expect(row.email).toBe('nuevo@example.com');
-    expect(row.role).toBe('EMPLOYEE');
-    expect(row.invitedById).toBe('owner-1');
-    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(row.acceptedAt).toBeNull();
-    expect(mailer.send).toHaveBeenCalledTimes(1);
-    expect(mailer.send.mock.calls[0][2]).toContain(
-      'https://pedidos.example.com',
-    );
-  });
-
-  it('refuses an invitation from somebody who is not the owner', async () => {
-    const { service, invitations } = makeService({ user: null });
-
-    const err = await captureError(
-      service.createInvitation(
-        { id: 'emp-1', role: 'EMPLOYEE', businessId: 'business-1' },
-        { email: 'nuevo@example.com', role: 'EMPLOYEE' },
-      ),
-    );
-
-    expect(err).toBeInstanceOf(ForbiddenException);
-    expect(invitations.save).not.toHaveBeenCalled();
-  });
-
-  it('refuses to invite an email that already belongs to a user', async () => {
-    const { service, invitations } = makeService({ user: user() });
-
-    const err = await captureError(
-      service.createInvitation(OWNER, {
-        email: 'ana@example.com',
-        role: 'EMPLOYEE',
-      }),
-    );
-
-    expect(err).toBeInstanceOf(ConflictException);
-    expect(invitations.save).not.toHaveBeenCalled();
-  });
-
-  it('refuses an email that already exists in a different case', async () => {
-    const { service, invitations } = makeService({
-      user: user({ email: 'Ana@Example.com' }),
-      storedEmail: 'Ana@Example.com',
-    });
-
-    const err = await captureError(
-      service.createInvitation(OWNER, {
-        email: 'ana@example.com',
-        role: 'EMPLOYEE',
-      }),
-    );
-
-    expect(err).toBeInstanceOf(ConflictException);
-    expect(invitations.save).not.toHaveBeenCalled();
-  });
-});
-
 describe('AuthService.getMe', () => {
   const withBusiness = (over: Record<string, unknown> = {}) =>
     user({
@@ -955,162 +897,7 @@ describe('AuthService.revokeSession', () => {
   });
 });
 
-describe('AuthService.acceptInvitation', () => {
-  // A fresh invitation per test: the service marks it as accepted, so a
-  // shared one would leak the state of the previous test.
-  const makeInvitation = () => ({
-    id: 'invitation-1',
-    businessId: 'business-1',
-    email: 'nuevo@example.com',
-    role: 'EMPLOYEE' as const,
-    tokenHash: 'hash',
-    invitedById: 'owner-1',
-    expiresAt: new Date(Date.now() + 60_000),
-    acceptedAt: null as Date | null,
-  });
-
-  it('creates the user with the invited role and starts a session', async () => {
-    const invitation = makeInvitation();
-    const { service, users, sessions, passwords } = makeService({
-      user: null,
-      invitation,
-    });
-
-    const result = await service.acceptInvitation(
-      {
-        token: 'raw-token',
-        password: 'a-very-long-password',
-        name: 'Nueva',
-      },
-      META,
-    );
-
-    expect(passwords.hash).toHaveBeenCalledWith('a-very-long-password');
-    const created = users.create.mock.calls[0][0];
-    expect(created.email).toBe('nuevo@example.com');
-    expect(created.role).toBe('EMPLOYEE');
-    expect(created.businessId).toBe('business-1');
-    expect(created.isActive).toBe(true);
-    expect(invitation.acceptedAt).toBeInstanceOf(Date);
-    expect(sessions.create).toHaveBeenCalledTimes(1);
-    expect(result.user.email).toBe('nuevo@example.com');
-    expect(result.user).not.toHaveProperty('passwordHash');
-  });
-
-  it('accepts an invitation exactly once', async () => {
-    const invitation = makeInvitation();
-    const { service } = makeService({ user: null, invitation });
-
-    await service.acceptInvitation(
-      {
-        token: 'raw-token',
-        password: 'a-very-long-password',
-        name: 'Nueva',
-      },
-      META,
-    );
-
-    const second = await captureError(
-      service.acceptInvitation(
-        {
-          token: 'raw-token',
-          password: 'a-very-long-password',
-          name: 'Nueva',
-        },
-        META,
-      ),
-    );
-    expect(second).toBeInstanceOf(BadRequestException);
-  });
-
-  it('rejects an expired invitation', async () => {
-    const { service } = makeService({
-      user: null,
-      invitation: { ...makeInvitation(), expiresAt: new Date(Date.now() - 1000) },
-    });
-
-    const err = await captureError(
-      service.acceptInvitation(
-        {
-          token: 'raw-token',
-          password: 'a-very-long-password',
-          name: 'Nueva',
-        },
-        META,
-      ),
-    );
-
-    expect(err).toBeInstanceOf(BadRequestException);
-  });
-
-  it('refuses an invitation whose email already exists in a different case', async () => {
-    const { service, users } = makeService({
-      user: user({ email: 'Nuevo@Example.com' }),
-      storedEmail: 'Nuevo@Example.com',
-      invitation: makeInvitation(),
-    });
-
-    const err = await captureError(
-      service.acceptInvitation(
-        {
-          token: 'raw-token',
-          password: 'a-very-long-password',
-          name: 'Nueva',
-        },
-        META,
-      ),
-    );
-
-    expect(err).toBeInstanceOf(ConflictException);
-    expect(users.save).not.toHaveBeenCalled();
-  });
-
-  it('turns a duplicate email into a conflict instead of a server error', async () => {
-    // The unique index is on `lower(email)`: a row that arrived between the
-    // check and the insert ends as a violation of the index, and that has
-    // to be an answer the client understands.
-    const { service, users } = makeService({
-      user: null,
-      invitation: makeInvitation(),
-    });
-    users.save.mockRejectedValue(
-      Object.assign(
-        new Error('duplicate key value violates unique constraint'),
-        { code: '23505' },
-      ),
-    );
-
-    const err = await captureError(
-      service.acceptInvitation(
-        {
-          token: 'raw-token',
-          password: 'a-very-long-password',
-          name: 'Nueva',
-        },
-        META,
-      ),
-    );
-
-    expect(err).toBeInstanceOf(ConflictException);
-    expect((err as ConflictException).getResponse()).toEqual(
-      expect.objectContaining({ message: 'Ese correo ya está registrado' }),
-    );
-  });
-});
-
 describe('the audit trail of the authentication events', () => {
-  const OWNER = { id: 'owner-1', role: 'OWNER' as const, businessId: 'business-1' };
-  const invitation = () => ({
-    id: 'invitation-1',
-    businessId: 'business-1',
-    email: 'nuevo@example.com',
-    role: 'EMPLOYEE' as const,
-    tokenHash: 'hash',
-    invitedById: 'owner-1',
-    expiresAt: new Date(Date.now() + 60_000),
-    acceptedAt: null as Date | null,
-  });
-
   it('records a successful login with the session it opened', async () => {
     const { service, audit, sessions } = makeService({ user: user() });
 
@@ -1176,26 +963,6 @@ describe('the audit trail of the authentication events', () => {
         event: 'session.revoked',
         userId: 'user-1',
         metadata: { sessionId: 'session-1' },
-      }),
-    );
-  });
-
-  it('records the invitation and its acceptance', async () => {
-    const { service, audit } = makeService({
-      user: null,
-      invitation: invitation(),
-    });
-
-    await service.createInvitation(OWNER, {
-      email: 'nuevo@example.com',
-      role: 'EMPLOYEE',
-    });
-
-    expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: 'invitation.created',
-        userId: OWNER.id,
-        email: 'nuevo@example.com',
       }),
     );
   });
@@ -1550,6 +1317,29 @@ describe('the verification of the code', () => {
     expect(err).toBeInstanceOf(UnauthorizedException);
   });
 
+
+  it('refuses a deactivated account even with the right code', async () => {
+    // The challenge was issued while the account was active: a deactivated
+    // account does not enter with it either.
+    const { service, sessions } = makeService({
+      user: user({
+        isActive: false,
+        twoFactorEnabled: true,
+        twoFactorSecret: 'enc:JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      }),
+      challenge: challenge(),
+    });
+
+    const err = await captureError(
+      service.verifyTwoFactor({ challengeToken: 'token', code: '123456' }, META),
+    );
+
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect((err as UnauthorizedException).getResponse()).toEqual(
+      expect.objectContaining({ message: DEACTIVATED_ACCOUNT_MESSAGE }),
+    );
+    expect(sessions.create).not.toHaveBeenCalled();
+  });
   it('leaves a trace when the challenge is unknown', async () => {
     // An unknown, expired or already used challenge is the sign of
     // somebody who is guessing the codes: it has to be in the trail.

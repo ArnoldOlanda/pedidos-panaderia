@@ -1,14 +1,14 @@
 import type { User, UserRole } from '../users/user.entity';
 
 export interface AuthPermissions {
-  /** Invite staff and manage the team of the business. */
+  /** Manage the team of the business. */
   canManageStaff: boolean;
   /**
    * The catalog of the business: recipes, ingredients and products.
    *
    * The whole staff writes it: the employees need to put a price to a
    * product and to bring it back to the menu when it comes back. The owner
-   * keeps what is exclusively his: the team and the invitations.
+   * keeps what is exclusively his: the team.
    */
   canManageCatalog: boolean;
   /** Publish products to the public catalog. */

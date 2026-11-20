@@ -5,7 +5,8 @@ import { Logger } from '@nestjs/common';
  * deployment that has not got its key yet).
  *
  * The message is written to the server log instead of being sent, so the
- * reset and invitation links can be followed without a real inbox. It must
+ * reset links and the credentials of the team can be read without a real
+ * inbox. It must
  * never be used in production: the links are only as secret as the log.
  */
 export class NoopMailer {

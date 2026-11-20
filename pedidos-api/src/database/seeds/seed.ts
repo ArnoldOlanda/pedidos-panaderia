@@ -5,7 +5,6 @@ import 'reflect-metadata';
 import { DataSource, type Repository } from 'typeorm';
 import { postgresSslOption } from '../../config/database-url';
 import { loadAndValidateEnvSync } from '../../config/validate-env';
-import { Invitation } from '../../modules/auth/invitation.entity';
 import { PasswordResetToken } from '../../modules/auth/password-reset-token.entity';
 import { Session } from '../../modules/auth/session.entity';
 import { Business } from '../../modules/businesses/business.entity';
@@ -22,7 +21,8 @@ import {
 // The course-era vendors (DNI 11111111 and 33333333) were published in the
 // README, so they are compromised by definition: the rows that already
 // exist stay deactivated and can be deleted by a later cleanup. The staff
-// joins by invitation, and the only account the seed creates is the owner,
+// is created by the owner from the panel, and the only account the seed
+// creates is the owner,
 // whose email and password come from the environment.
 //
 // The seed runs on every release (it is part of the Pre-deploy Command), so
@@ -50,7 +50,6 @@ const ds = new DataSource({
     User,
     Session,
     PasswordResetToken,
-    Invitation,
   ],
   synchronize: false,
   logging: false,

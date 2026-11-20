@@ -40,7 +40,7 @@ const VERIFY_EMAIL_PATH = '/verify-email';
  * The confirmation of the email of an account.
  *
  * The token is random and only its hash is stored, the same way the reset
- * and the invitation tokens work: a leaked database row cannot be turned
+ * and the reset tokens work: a leaked database row cannot be turned
  * back into a working link.
  */
 @Injectable()

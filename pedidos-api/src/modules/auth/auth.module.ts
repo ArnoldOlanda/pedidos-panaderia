@@ -14,7 +14,6 @@ import { EmailVerification } from './email-verification.entity';
 import { VerificationService } from './email-verification.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
-import { Invitation } from './invitation.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
 import { PasswordService } from './password.service';
 import { Session } from './session.entity';
@@ -29,7 +28,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       User,
       Session,
       PasswordResetToken,
-      Invitation,
       AuthEvent,
       TwoFactorChallenge,
       EmailVerification,
@@ -60,6 +58,13 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     RolesGuard,
     JwtAuthGuard,
   ],
-  exports: [AuthService, PasswordService, SessionService, JwtAuthGuard, RolesGuard],
+  exports: [
+    AuthService,
+    AuthAuditService,
+    PasswordService,
+    SessionService,
+    JwtAuthGuard,
+    RolesGuard,
+  ],
 })
 export class AuthModule {}

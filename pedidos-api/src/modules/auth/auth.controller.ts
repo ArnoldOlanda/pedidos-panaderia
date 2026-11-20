@@ -21,8 +21,6 @@ import {
   AuthService,
   type JwtPayload,
 } from './auth.service';
-import { AcceptInvitationDto } from './dto/accept-invitation.dto';
-import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -290,43 +288,6 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ user: unknown }> {
     const { user, token } = await this.auth.resetPassword(dto, {
-      ip: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    this.setAuthCookie(res, token);
-    return { user };
-  }
-
-  /** The owner invites the staff of the business. */
-  @Post('invitations')
-  @HttpCode(201)
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER')
-  async createInvitation(
-    @Req() req: AuthedRequest,
-    @Body() dto: CreateInvitationDto,
-  ): Promise<{ invitation: unknown }> {
-    const { invitation } = await this.auth.createInvitation(
-      {
-        id: req.user.id,
-        role: req.user.role,
-        businessId: req.user.businessId,
-      },
-      dto,
-    );
-    return { invitation };
-  }
-
-  /** The invited person sets their password and joins the business. */
-  @Post('invitations/accept')
-  @HttpCode(200)
-  @AuthRateLimit()
-  async acceptInvitation(
-    @Body() dto: AcceptInvitationDto,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ user: unknown }> {
-    const { user, token } = await this.auth.acceptInvitation(dto, {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
     });

@@ -41,7 +41,7 @@ export class AuthEvent {
 
   /**
    * Extra context of the event: the id of the session, the role of the
-   * invitation. It never carries a password, a hash or a token.
+   * account. It never carries a password, a hash or a token.
    */
   @Column({ type: 'jsonb', nullable: true })
   metadata!: Record<string, unknown> | null;

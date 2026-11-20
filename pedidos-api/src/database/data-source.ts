@@ -9,7 +9,6 @@ import { postgresSslOption } from '../config/database-url';
 import { loadAndValidateEnvSync } from '../config/validate-env';
 import { AuthEvent } from '../modules/auth/auth-event.entity';
 import { EmailVerification } from '../modules/auth/email-verification.entity';
-import { Invitation } from '../modules/auth/invitation.entity';
 import { PasswordResetToken } from '../modules/auth/password-reset-token.entity';
 import { Session } from '../modules/auth/session.entity';
 import { TwoFactorChallenge } from '../modules/auth/two-factor-challenge.entity';
@@ -58,7 +57,6 @@ export default new DataSource({
     PushSubscription,
     Session,
     PasswordResetToken,
-    Invitation,
     AuthEvent,
     TwoFactorChallenge,
     EmailVerification,

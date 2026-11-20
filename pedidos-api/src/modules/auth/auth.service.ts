@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -25,14 +24,11 @@ import {
   type AuthContext,
   type PublicUserFields,
 } from './auth-context';
-import { AcceptInvitationDto } from './dto/accept-invitation.dto';
-import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerificationService } from './email-verification.service';
-import { Invitation } from './invitation.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
 import { PasswordService } from './password.service';
 import { generateSecret, hashSecret } from './secret';
@@ -81,8 +77,6 @@ export const AUTH_EVENTS = {
   LOGOUT_ALL: 'logout_all',
   PASSWORD_RESET_REQUESTED: 'password_reset.requested',
   PASSWORD_RESET_COMPLETED: 'password_reset.completed',
-  INVITATION_CREATED: 'invitation.created',
-  INVITATION_ACCEPTED: 'invitation.accepted',
   SESSION_REVOKED: 'session.revoked',
   TWO_FACTOR_SETUP: 'two_factor.setup',
   TWO_FACTOR_ENABLED: 'two_factor.enabled',
@@ -92,6 +86,11 @@ export const AUTH_EVENTS = {
   TWO_FACTOR_CHALLENGE: 'two_factor.challenge',
   ACCOUNT_REGISTERED: 'account.registered',
   EMAIL_VERIFIED: 'email.verified',
+  USER_CREATED: 'user.created',
+  USER_UPDATED: 'user.updated',
+  USER_DEACTIVATED: 'user.deactivated',
+  USER_REACTIVATED: 'user.reactivated',
+  USER_CREDENTIALS_SENT: 'user.credentials_sent',
 } as const;
 
 /**
@@ -131,6 +130,17 @@ const TWO_FACTOR_ISSUER = 'Pedidos Panadería';
  * different message would tell an attacker which accounts exist.
  */
 export const INVALID_CREDENTIALS_MESSAGE = 'Credenciales inválidas';
+
+/**
+ * The answer of a login of an account that the owner deactivated.
+ *
+ * It is only given when the password is right: whoever knows the password
+ * is the account itself, and the team needs to know that the account is
+ * deactivated instead of thinking that it wrote the password wrong. A
+ * wrong password, and an unknown email, get the generic answer.
+ */
+export const DEACTIVATED_ACCOUNT_MESSAGE =
+  'Esta cuenta está desactivada. Pide al dueño del negocio que la active.';
 
 /**
  * The answer of "forgot my password", the same whether or not the account
@@ -177,24 +187,14 @@ const DUMMY_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$8TR0ZO/OMF6VNuH5OBu//A$IEMJc9VSzXTbJ3RZEylIgNLKsSRxZpDONlOAFRvNLzE';
 
 const DEFAULT_PASSWORD_RESET_TTL_SECONDS = 30 * 60;
-const DEFAULT_INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 /** Where the user is sent to set a new password. */
 const RESET_PASSWORD_PATH = '/reset-password';
-/** Where the user is sent to accept an invitation. */
-const ACCEPT_INVITATION_PATH = '/accept-invitation';
 
 export interface RequestMeta {
   ip?: string | null;
   userAgent?: string | null;
-}
-
-/** The identity of the user performing an action. */
-export interface Inviter {
-  id: string;
-  role: UserRole;
-  businessId: string;
 }
 
 /**
@@ -207,14 +207,6 @@ export interface Inviter {
  */
 export type PublicUser = PublicUserFields;
 
-/** The invitation without the digest of its token. */
-export type PublicInvitation = Omit<Invitation, 'tokenHash'>;
-
-export function withoutTokenHash(invitation: Invitation): PublicInvitation {
-  const { tokenHash: _tokenHash, ...rest } = invitation;
-  return rest;
-}
-
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -225,7 +217,7 @@ function normalizeEmail(email: string): string {
  * Postgres reports it with the code `23505`, both directly and inside the
  * driver error of the query runner.
  */
-function isUniqueViolation(err: unknown): boolean {
+export function isUniqueViolation(err: unknown): boolean {
   const candidate = err as { code?: string; driverError?: { code?: string } };
   return (
     candidate?.code === '23505' || candidate?.driverError?.code === '23505'
@@ -241,8 +233,6 @@ export class AuthService {
     private readonly users: Repository<User>,
     @InjectRepository(PasswordResetToken)
     private readonly resetTokens: Repository<PasswordResetToken>,
-    @InjectRepository(Invitation)
-    private readonly invitations: Repository<Invitation>,
     @InjectRepository(TwoFactorChallenge)
     private readonly challenges: Repository<TwoFactorChallenge>,
     @InjectRepository(Business)
@@ -260,8 +250,9 @@ export class AuthService {
   /**
    * Creates the account of a buyer and opens its session.
    *
-   * The buyer signs up on their own: the staff of the business still joins by
-   * invitation, but the customers are the ones the app is for. The account is
+   * The buyer signs up on their own: the staff of the business is created by
+   * the owner from the panel, but the customers are the ones the app is for.
+   * The account is
    * a `BUYER` of the default business, it is active, and it is not verified
    * yet: the mail of the verification is sent right away, and until it is
    * answered the buyer can browse the catalog but not order.
@@ -395,9 +386,23 @@ export class AuthService {
     const passwordMatches =
       !!stored && (await this.passwords.verify(stored, dto.password));
 
-    if (!user.isActive || !passwordMatches) {
+    if (!passwordMatches) {
       await this.recordLoginFailure(email, meta, user.id);
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    // The account was deactivated by the owner: it does not enter any more.
+    // The check is after the password on purpose: whoever does not know the
+    // password gets the generic answer, and nobody can find out which
+    // accounts exist.
+    if (!user.isActive) {
+      await this.recordLoginFailure(
+        email,
+        meta,
+        user.id,
+        DEACTIVATED_ACCOUNT_MESSAGE,
+      );
+      throw new UnauthorizedException(DEACTIVATED_ACCOUNT_MESSAGE);
     }
 
     // The password is only the first factor: when the account has the
@@ -659,14 +664,16 @@ export class AuthService {
     }
 
     const user = await this.findUserWithTwoFactor(challenge.userId);
-    if (
-      !user ||
-      !user.isActive ||
-      !user.twoFactorEnabled ||
-      !user.twoFactorSecret
-    ) {
+    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       await this.recordTwoFactorFailure(challenge.userId, meta, 'verify');
       throw new UnauthorizedException(INVALID_TWO_FACTOR_MESSAGE);
+    }
+
+    // The account was deactivated while the challenge was pending: the
+    // challenge cannot open a session either.
+    if (!user.isActive) {
+      await this.recordTwoFactorFailure(challenge.userId, meta, 'verify');
+      throw new UnauthorizedException(DEACTIVATED_ACCOUNT_MESSAGE);
     }
 
     const secret = this.decryptTwoFactorSecret(user);
@@ -1034,134 +1041,6 @@ export class AuthService {
   }
 
   /**
-   * Invites somebody to the business. Staff only joins by invitation: there
-   * is no public registration.
-   */
-  async createInvitation(
-    inviter: Inviter,
-    dto: CreateInvitationDto,
-  ): Promise<{ invitation: PublicInvitation }> {
-    if (inviter.role !== 'OWNER') {
-      throw new ForbiddenException(
-        'Solo el dueño del negocio puede invitar a otros usuarios',
-      );
-    }
-
-    const email = normalizeEmail(dto.email);
-    const existing = await this.findUserByEmail(email);
-    if (existing) {
-      throw new ConflictException('Ese correo ya está registrado');
-    }
-
-    const secret = generateSecret();
-    const invitation = this.invitations.create({
-      businessId: inviter.businessId,
-      email,
-      role: dto.role,
-      tokenHash: hashSecret(secret),
-      invitedById: inviter.id,
-      expiresAt: new Date(
-        Date.now() + this.invitationTtlSeconds() * 1000,
-      ),
-      acceptedAt: null,
-    });
-    const saved = await this.invitations.save(invitation);
-
-    const link = this.buildLink(ACCEPT_INVITATION_PATH, secret);
-    await this.mailer.send(
-      email,
-      'Te invitaron a Pedidos',
-      `Hola, te invitaron a unirte al negocio.\n\n` +
-        `Elige tu contraseña y acepta la invitación en este enlace:\n${link}\n\n` +
-        `El enlace vence en ${Math.round(
-          this.invitationTtlSeconds() / 3600,
-        )} horas. Si no fuiste tú, ignora este mensaje.`,
-    );
-
-    await this.recordAudit({
-      userId: inviter.id,
-      email,
-      event: AUTH_EVENTS.INVITATION_CREATED,
-      metadata: { invitationId: saved.id, role: invitation.role },
-    });
-
-    return { invitation: withoutTokenHash(saved) };
-  }
-
-  /**
-   * Accepts an invitation: the account is created with the invited role and
-   * the invitation cannot be used again.
-   */
-  async acceptInvitation(
-    dto: AcceptInvitationDto,
-    meta: RequestMeta = {},
-  ): Promise<{ user: PublicUser; token: string }> {
-    const invitation = await this.invitations.findOne({
-      where: { tokenHash: hashSecret(dto.token) },
-    });
-
-    if (
-      !invitation ||
-      invitation.acceptedAt ||
-      invitation.expiresAt.getTime() <= Date.now()
-    ) {
-      throw new BadRequestException('La invitación no es válida o ya venció');
-    }
-
-    const existing = await this.findUserByEmail(invitation.email);
-    if (existing) {
-      throw new ConflictException('Ese correo ya está registrado');
-    }
-
-    const passwordHash = await this.passwords.hash(dto.password);
-
-    // The invitation is consumed before the account is created: the
-    // conditional update is what makes it single-use, and it cannot be
-    // undone.
-    const accepted = await this.invitations.update(
-      { id: invitation.id, acceptedAt: IsNull() },
-      { acceptedAt: new Date() },
-    );
-    if (accepted.affected !== 1) {
-      throw new BadRequestException('La invitación no es válida o ya venció');
-    }
-    invitation.acceptedAt = new Date();
-
-    const user = this.users.create({
-      name: dto.name,
-      email: invitation.email,
-      passwordHash,
-      role: invitation.role,
-      businessId: invitation.businessId,
-      tokenVersion: 1,
-      isActive: true,
-    });
-    let saved: User;
-    try {
-      saved = await this.users.save(user);
-    } catch (err) {
-      // The unique index is on `lower(email)`: a row that arrived between
-      // the check and the insert ends as a violation of the index. That is
-      // a conflict the client understands, not a server error.
-      if (isUniqueViolation(err)) {
-        throw new ConflictException('Ese correo ya está registrado');
-      }
-      throw err;
-    }
-
-    const { token, sessionId } = await this.startSession(saved, meta);
-    await this.recordAudit({
-      userId: saved.id,
-      email: invitation.email,
-      event: AUTH_EVENTS.INVITATION_ACCEPTED,
-      ip: meta.ip ?? null,
-      userAgent: meta.userAgent ?? null,
-      metadata: { invitationId: invitation.id, role: saved.role },
-    });
-    return { user: publicUserFields(saved), token };
-  }
-
-  /**
    * The context of the current user: who it is, which business it belongs
    * to and what it may do.
    *
@@ -1280,6 +1159,7 @@ export class AuthService {
     email: string,
     meta: RequestMeta,
     userId?: string,
+    message: string = INVALID_CREDENTIALS_MESSAGE,
   ): Promise<void> {
     await this.recordAudit({
       userId: userId ?? null,
@@ -1287,7 +1167,7 @@ export class AuthService {
       event: AUTH_EVENTS.LOGIN_FAILURE,
       ip: meta.ip ?? null,
       userAgent: meta.userAgent ?? null,
-      metadata: { message: INVALID_CREDENTIALS_MESSAGE },
+      metadata: { message },
     });
   }
 
@@ -1335,13 +1215,6 @@ export class AuthService {
     return this.numberEnv(
       'PASSWORD_RESET_TTL_SECONDS',
       DEFAULT_PASSWORD_RESET_TTL_SECONDS,
-    );
-  }
-
-  private invitationTtlSeconds(): number {
-    return this.numberEnv(
-      'INVITATION_TTL_SECONDS',
-      DEFAULT_INVITATION_TTL_SECONDS,
     );
   }
 

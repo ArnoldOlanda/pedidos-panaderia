@@ -109,7 +109,6 @@ function makeService(options: { existing?: unknown } = {}) {
     users as never,
     { findOne: jest.fn(), update: jest.fn() } as never,
     { findOne: jest.fn(), update: jest.fn() } as never,
-    { findOne: jest.fn(), update: jest.fn() } as never,
     businesses as never,
     sessions as never,
     passwords as never,

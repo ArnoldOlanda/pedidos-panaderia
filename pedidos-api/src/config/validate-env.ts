@@ -42,7 +42,6 @@ export interface EnvValidated {
   AUTH_RATE_LIMIT_TTL_MS?: string;
   SESSION_TTL_SECONDS?: string;
   PASSWORD_RESET_TTL_SECONDS?: string;
-  INVITATION_TTL_SECONDS?: string;
   OWNER_EMAIL?: string;
   OWNER_PASSWORD?: string;
   OWNER_NAME?: string;

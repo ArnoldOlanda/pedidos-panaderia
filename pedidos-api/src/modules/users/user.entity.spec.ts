@@ -13,7 +13,7 @@ import { User } from './user.entity';
  *   nullable scope is how cross-tenant leaks start.
  * - `email` and `dni` are nullable because they arrive at different times:
  *   `dni` only exists for the legacy rows, `email` only after the owner
- *   invites the user (or the user signs in with Google).
+ *   creates the user (or the user signs in with Google).
  * - `role` carries the three roles the small-business model needs.
  */
 

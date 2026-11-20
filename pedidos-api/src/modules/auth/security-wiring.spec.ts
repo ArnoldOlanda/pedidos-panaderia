@@ -10,6 +10,7 @@ import { RecipesController } from '../recipes/recipes.controller';
 import { AuthController } from './auth.controller';
 import { ROLES_KEY } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { UsersController } from '../users/users.controller';
 
 // @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The services
 // import it transitively, so it is stubbed the same way the other specs in
@@ -61,9 +62,6 @@ describe('the rate limit of the credential routes', () => {
     expect(hasAuthRateLimit(AuthController.prototype, 'resetPassword')).toBe(
       true,
     );
-    expect(
-      hasAuthRateLimit(AuthController.prototype, 'acceptInvitation'),
-    ).toBe(true);
     // The second factor is a credential too: the code is a guessable
     // secret and this is the route that consumes it.
     expect(hasAuthRateLimit(AuthController.prototype, 'verifyTwoFactor')).toBe(
@@ -190,8 +188,13 @@ describe('the roles of the routes', () => {
     }
   });
 
-  it('lets only the owner invite the staff', () => {
-    expect(rolesOf(AuthController.prototype, 'createInvitation')).toEqual([
+  it('lets only the owner manage the team', () => {
+    // Managing the staff is what `canManageStaff` means, and it belongs to
+    // the owner alone.
+    expect(rolesOf(UsersController.prototype, 'list')).toEqual(['OWNER']);
+    expect(rolesOf(UsersController.prototype, 'create')).toEqual(['OWNER']);
+    expect(rolesOf(UsersController.prototype, 'update')).toEqual(['OWNER']);
+    expect(rolesOf(UsersController.prototype, 'sendCredentials')).toEqual([
       'OWNER',
     ]);
   });
@@ -222,9 +225,10 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(AuthController.prototype, 'me')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'sessions')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'revokeSession')).toBe(true);
-    expect(hasJwtGuard(AuthController.prototype, 'createInvitation')).toBe(
-      true,
-    );
+    expect(hasJwtGuard(UsersController.prototype, 'list')).toBe(true);
+    expect(hasJwtGuard(UsersController.prototype, 'create')).toBe(true);
+    expect(hasJwtGuard(UsersController.prototype, 'update')).toBe(true);
+    expect(hasJwtGuard(UsersController.prototype, 'sendCredentials')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'logout')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'logoutAll')).toBe(true);
   });
@@ -288,9 +292,6 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(AuthController.prototype, 'login')).toBe(false);
     expect(hasJwtGuard(AuthController.prototype, 'forgotPassword')).toBe(false);
     expect(hasJwtGuard(AuthController.prototype, 'resetPassword')).toBe(false);
-    expect(hasJwtGuard(AuthController.prototype, 'acceptInvitation')).toBe(
-      false,
-    );
     expect(hasJwtGuard(ProductsController.prototype, 'listCatalog')).toBe(false);
     expect(hasJwtGuard(ProductsController.prototype, 'findOne')).toBe(false);
     // The registration is public: the buyer signs up on their own.

@@ -55,8 +55,7 @@ function controller(nodeEnv: string) {
     logoutAll: jest.fn().mockResolvedValue(undefined),
     clearCookie: jest.fn(),
     getMe: jest.fn(),
-    createInvitation: jest.fn(),
-    acceptInvitation: jest
+    resetPassword: jest
       .fn()
       .mockResolvedValue({ user: { id: 'u1' }, token: 'jwt' }),
   } as unknown as AuthService;
@@ -90,11 +89,10 @@ describe('auth cookie flags', () => {
   it('never sets SameSite=none, which would expose the session to CSRF', async () => {
     for (const env of ['production', 'development']) {
       const { res, calls } = recordingResponse();
-      await controller(env).acceptInvitation(
+      await controller(env).resetPassword(
         {
           token: 'a'.repeat(40),
           password: 'a-long-password',
-          name: 'Ana',
         },
         REQUEST,
         res,
@@ -108,7 +106,6 @@ describe('auth cookie flags', () => {
     // The real service, so the flags come from auth.service.ts and not from a
     // fake that would only prove the fake is consistent with itself.
     const service = new AuthService(
-      {} as never,
       {} as never,
       {} as never,
       {} as never,
