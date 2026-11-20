@@ -202,9 +202,10 @@ export function PublicLayout() {
               </Link>
             )}
           </nav>
-          {/* The staff of the business come to the panel from here. */}
+          {/* The staff of the business come to the panel from here: without a
+              session they land on the door of the team, not on an expulsion. */}
           <Link
-            to="/admin/orders"
+            to="/admin/login"
             className="motion-link w-fit hover:text-foreground"
           >
             Panel del negocio

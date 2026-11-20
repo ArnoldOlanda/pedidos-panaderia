@@ -1,5 +1,5 @@
 import { api, toApiError } from './api';
-import type { AuthContext, AuthUser, AuthUserRole } from '../store/auth';
+import type { AuthContext, AuthUser } from '../store/auth';
 
 /**
  * A session as the "mis sesiones" screen shows it: enough to recognize a
@@ -14,24 +14,6 @@ export interface SessionSummary {
   userAgent: string | null;
   /** Whether this is the session of the request that is reading the list. */
   current: boolean;
-}
-
-/** The roles an owner can invite. `BUYER` does not join the team. */
-export type InvitableRole = Extract<AuthUserRole, 'OWNER' | 'EMPLOYEE'>;
-
-/**
- * An invitation as the API returns it: the token is never part of it, the
- * invited person receives the link by mail.
- */
-export interface Invitation {
-  id: string;
-  businessId: string;
-  email: string;
-  role: InvitableRole;
-  invitedById: string;
-  createdAt: string;
-  expiresAt: string;
-  acceptedAt: string | null;
 }
 
 /**
@@ -126,8 +108,8 @@ export async function disableTwoFactorRequest(password: string): Promise<void> {
 /**
  * The data a buyer gives when they create their own account.
  *
- * The buyer registers without an invitation: name, email, password, phone
- * and address are enough to open the session.
+ * The buyer registers on their own: name, email, password, phone and
+ * address are enough to open the session.
  */
 export interface RegisterInput {
   name: string;
@@ -205,27 +187,6 @@ export async function forgotPasswordRequest(email: string): Promise<string> {
 /** Sets a new password with the token of the reset link. */
 export async function resetPasswordRequest(token: string, password: string): Promise<void> {
   await api.post('/auth/reset-password', { token, password });
-}
-
-/** The owner invites somebody to the business. */
-export async function createInvitationRequest(
-  email: string,
-  role: InvitableRole,
-): Promise<Invitation> {
-  const { data } = await api.post<{ invitation: Invitation }>('/auth/invitations', {
-    email,
-    role,
-  });
-  return data.invitation;
-}
-
-/** The invited person sets their password and joins the business. */
-export async function acceptInvitationRequest(
-  token: string,
-  password: string,
-  name: string,
-): Promise<void> {
-  await api.post('/auth/invitations/accept', { token, password, name });
 }
 
 /** The sessions of the user that are still alive. */

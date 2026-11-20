@@ -8,7 +8,6 @@ import { RegisterPage } from './pages/register';
 import { VerifyEmailPage } from './pages/verify-email';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { ResetPasswordPage } from './pages/reset-password';
-import { AcceptInvitationPage } from './pages/accept-invitation';
 import { SessionsPage } from './pages/sessions';
 import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
@@ -21,7 +20,7 @@ import { AdminProductsPage } from './pages/admin/products';
 import { AdminOrdersPage } from './pages/admin/orders';
 import { AdminRecipesPage } from './pages/admin/recipes';
 import { AdminIngredientsPage } from './pages/admin/ingredients';
-import { AdminInvitationsPage } from './pages/admin/invitations';
+import { AdminUsersPage } from './pages/admin/users';
 import { NotFoundPage } from './pages/not-found';
 
 /**
@@ -45,7 +44,6 @@ export const router = createBrowserRouter([
       { path: 'verify-email', element: <VerifyEmailPage /> },
       { path: 'forgot-password', element: <ForgotPasswordPage /> },
       { path: 'reset-password', element: <ResetPasswordPage /> },
-      { path: 'accept-invitation', element: <AcceptInvitationPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
       { path: 'cart', element: <CartPage /> },
@@ -76,6 +74,16 @@ export const router = createBrowserRouter([
       },
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    /*
+     * The door of the team. It lives outside the panel: it is an entrance
+     * for the people who work with the business, and it is open to the
+     * visitors that are not signed in.
+     */
+    path: '/admin/login',
+    element: <PublicLayout />,
+    children: [{ index: true, element: <LoginPage variant="staff" /> }],
   },
   {
     path: '/admin',
@@ -119,10 +127,10 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: 'invitations',
+        path: 'users',
         element: (
           <ProtectedRoute permission="canManageStaff">
-            <AdminInvitationsPage />
+            <AdminUsersPage />
           </ProtectedRoute>
         ),
       },
@@ -139,9 +147,5 @@ export const router = createBrowserRouter([
   {
     path: '/vendor/ingredients',
     element: <Navigate to="/admin/ingredients" replace />,
-  },
-  {
-    path: '/vendor/invitations',
-    element: <Navigate to="/admin/invitations" replace />,
   },
 ]);

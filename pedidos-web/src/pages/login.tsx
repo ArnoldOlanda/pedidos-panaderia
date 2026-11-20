@@ -23,12 +23,25 @@ function safeNext(value: string | null): string | null {
   return value;
 }
 
-export function LoginPage() {
+/**
+ * The two entrances of the app.
+ *
+ * `buyer` is the door of the shop, for the buyers. `staff` is the door of
+ * the panel, for the team of the business: same component, same endpoint,
+ * same session and same second factor; only the copy and the destination
+ * change.
+ */
+export type LoginVariant = 'buyer' | 'staff';
+
+export function LoginPage({ variant = 'buyer' }: { variant?: LoginVariant }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [serverMessage, setServerMessage] = useState<string | null>(null);
-  const { login, verify, challengeToken, reset } = useLogin();
+  const { login, verify, challengeToken, notStaff, reset } = useLogin(
+    variant === 'staff' ? 'staff' : 'buyer',
+  );
+  const isStaffEntry = variant === 'staff';
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -61,9 +74,12 @@ export function LoginPage() {
   // panel for the team).
   useEffect(() => {
     if (authStatus !== 'authenticated') return;
+    // An account that is not of the team stays on the screen, with the
+    // explanation: there is no route to send it to.
+    if (notStaff) return;
     if (!next) return;
     navigate(next, { replace: true });
-  }, [authStatus, next, navigate]);
+  }, [authStatus, notStaff, next, navigate]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -170,15 +186,43 @@ export function LoginPage() {
     );
   }
 
+  if (notStaff) {
+    return (
+      <div className="mx-auto w-full max-w-md space-y-6">
+        <header className="space-y-2">
+          {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">
+            Esta cuenta no es del equipo del negocio
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Esta entrada es para las personas que trabajan con el negocio. La
+            tuya es una cuenta de comprador: puede pedir, ver sus pedidos y
+            nada más.
+          </p>
+        </header>
+
+        <Card className="motion-card">
+          <CardContent>
+            <Button asChild className="motion-button w-full">
+              <Link to="/catalog">Ir a la tienda</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-md space-y-6">
       <header className="space-y-2">
         {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
-          Ingresar
+          {isStaffEntry ? 'Acceso del equipo' : 'Ingresar'}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Pedidos por encargo, con entrega a domicilio o recojo en tienda.
+          {isStaffEntry
+            ? 'Entra con el correo y la contraseña que te dio el dueño del negocio.'
+            : 'Pedidos por encargo, con entrega a domicilio o recojo en tienda.'}
         </p>
       </header>
 
@@ -236,15 +280,18 @@ export function LoginPage() {
       </Card>
 
       <div className="space-y-2 text-center text-sm text-muted-foreground">
-        <p>
-          ¿No tienes una cuenta?{' '}
-          <Link
-            to={registerHref}
-            className="motion-link font-medium text-foreground underline-offset-2 hover:underline"
-          >
-            Crear una cuenta
-          </Link>
-        </p>
+        {/* The team does not register: the owner creates the accounts. */}
+        {!isStaffEntry && (
+          <p>
+            ¿No tienes una cuenta?{' '}
+            <Link
+              to={registerHref}
+              className="motion-link font-medium text-foreground underline-offset-2 hover:underline"
+            >
+              Crear una cuenta
+            </Link>
+          </p>
+        )}
         <p>
           ¿Olvidaste tu contraseña?{' '}
           <Link
@@ -254,10 +301,16 @@ export function LoginPage() {
             Restablecerla
           </Link>
         </p>
-        <p className="text-xs">
-          Si te invitaron a formar parte del negocio, abre el enlace que te
-          enviamos por correo.
-        </p>
+        {isStaffEntry && (
+          <p>
+            <Link
+              to="/catalog"
+              className="motion-link font-medium text-foreground underline-offset-2 hover:underline"
+            >
+              Volver a la tienda
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );

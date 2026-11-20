@@ -4,6 +4,7 @@ import {
   ClipboardList,
   LogOut,
   Menu,
+  MonitorSmartphone,
   Package,
   ShoppingBasket,
   Users,
@@ -63,8 +64,8 @@ const NAV_ITEMS = [
     permission: 'canManageCatalog' as const,
   },
   {
-    to: '/admin/invitations',
-    label: 'Invitaciones',
+    to: '/admin/users',
+    label: 'Usuarios',
     icon: Users,
     permission: 'canManageStaff' as const,
   },
@@ -263,7 +264,7 @@ export function AdminLayout() {
             {user && (
               <>
                 <NavLink to="/sessions" className={navLinkClassName} title="Mis sesiones">
-                  <Users aria-hidden="true" className="size-4 shrink-0" />
+                  <MonitorSmartphone aria-hidden="true" className="size-4 shrink-0" />
                   <span>Mis sesiones</span>
                 </NavLink>
                 <NavLink
