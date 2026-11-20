@@ -36,6 +36,8 @@ const productRow = (
     visibility: ProductVisibility;
     stockTracked: boolean;
     recipeId: string;
+    imageUrl: string | null;
+    description: string | null;
     createdById: string;
     createdBy: { id: string; name: string };
     recipe: ReturnType<typeof recipe>;
@@ -48,6 +50,8 @@ const productRow = (
   visibility: 'VISIBLE' as ProductVisibility,
   stockTracked: false,
   recipeId: RECIPE_ID,
+  imageUrl: null,
+  description: null,
   createdById: VENDOR_ID,
   createdBy: { id: VENDOR_ID, name: 'Empleado E2E' },
   recipe: recipe(),
@@ -137,10 +141,28 @@ describe('ProductsService', () => {
         name: 'Torta de chocolate',
         price: 35,
         soldOut: false,
+        imageUrl: null,
+        description: null,
         available: null,
         nextExpiry: null,
         createdAt: new Date('2026-01-01T00:00:00Z'),
       });
+    });
+
+    it('shows the photograph and the description of the product', async () => {
+      repo.find.mockImplementation(
+        findWithFilter([
+          productRow({
+            imageUrl: '/photos/torta.webp',
+            description: 'Torta de chocolate de tres capas.',
+          }),
+        ]),
+      );
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.imageUrl).toBe('/photos/torta.webp');
+      expect(item.description).toBe('Torta de chocolate de tres capas.');
     });
 
     it('says how many units are left and when they expire', async () => {
@@ -362,12 +384,12 @@ describe('ProductsService', () => {
     });
   });
 
-  describe('rename', () => {
+  describe('updateListing', () => {
     it('changes the name and nothing else', async () => {
       const row = productRow();
       repo.findOne.mockResolvedValue(row);
 
-      const result = await svc.rename(PRODUCT_ID, {
+      const result = await svc.updateListing(PRODUCT_ID, {
         name: 'Torta de chocolate Trufa',
       });
 
@@ -383,11 +405,39 @@ describe('ProductsService', () => {
       expect(result.price).toBe(35);
     });
 
+    it('saves the photograph and the description of the product', async () => {
+      repo.findOne.mockResolvedValue(productRow());
+
+      const result = await svc.updateListing(PRODUCT_ID, {
+        imageUrl: '/photos/torta.webp',
+        description: 'Torta de chocolate de tres capas.',
+      });
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: PRODUCT_ID,
+          imageUrl: '/photos/torta.webp',
+          description: 'Torta de chocolate de tres capas.',
+        }),
+      );
+      expect(result.imageUrl).toBe('/photos/torta.webp');
+      expect(result.description).toBe('Torta de chocolate de tres capas.');
+    });
+
+    it('refuses a listing that carries no change at all', async () => {
+      repo.findOne.mockResolvedValue(productRow());
+
+      await expect(svc.updateListing(PRODUCT_ID, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
     it('answers 404 when the product does not exist', async () => {
       repo.findOne.mockResolvedValue(null);
 
       await expect(
-        svc.rename(PRODUCT_ID, { name: 'Torta' }),
+        svc.updateListing(PRODUCT_ID, { name: 'Torta' }),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(repo.save).not.toHaveBeenCalled();
     });

@@ -18,7 +18,7 @@ import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { ProductsService } from './products.service';
 import type { CatalogProduct, PanelProduct } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
-import { RenameProductDto } from './dto/rename-product.dto';
+import { UpdateProductListingDto } from './dto/update-product-listing.dto';
 import { UpdateProductStockDto } from './dto/update-product-stock.dto';
 import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
 
@@ -75,17 +75,21 @@ export class ProductsController {
   }
 
   /**
-   * Renames a product.
+   * Changes the listing of a product: its name, its photograph and its
+   * description.
+   *
+   * The price is not part of it: it comes from the recipe. The visibility
+   * and the stock control have their own routes.
    */
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('OWNER', 'EMPLOYEE')
   @HttpCode(200)
-  rename(
+  updateListing(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: RenameProductDto,
+    @Body() dto: UpdateProductListingDto,
   ): Promise<PanelProduct> {
-    return this.service.rename(id, dto);
+    return this.service.updateListing(id, dto);
   }
 
   /**

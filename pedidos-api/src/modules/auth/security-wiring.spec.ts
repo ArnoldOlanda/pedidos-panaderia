@@ -116,7 +116,7 @@ describe('the roles of the routes', () => {
       'OWNER',
       'EMPLOYEE',
     ]);
-    expect(rolesOf(ProductsController.prototype, 'rename')).toEqual([
+    expect(rolesOf(ProductsController.prototype, 'updateListing')).toEqual([
       'OWNER',
       'EMPLOYEE',
     ]);
@@ -243,7 +243,9 @@ describe('the session guard of the routes', () => {
   it('guards the routes of the staff', () => {
     expect(hasJwtGuard(ProductsController.prototype, 'listPanel')).toBe(true);
     expect(hasJwtGuard(ProductsController.prototype, 'create')).toBe(true);
-    expect(hasJwtGuard(ProductsController.prototype, 'rename')).toBe(true);
+    expect(hasJwtGuard(ProductsController.prototype, 'updateListing')).toBe(
+      true,
+    );
     expect(hasJwtGuard(ProductsController.prototype, 'setVisibility')).toBe(
       true,
     );

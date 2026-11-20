@@ -90,7 +90,7 @@ describe('the routes of the catalog', () => {
     findOnePublic: jest.fn(),
     listPanel: jest.fn(),
     create: jest.fn(),
-    rename: jest.fn(),
+    updateListing: jest.fn(),
     setVisibility: jest.fn(),
   };
 
@@ -126,7 +126,7 @@ describe('the routes of the catalog', () => {
     service.findOnePublic.mockReset();
     service.listPanel.mockReset();
     service.create.mockReset();
-    service.rename.mockReset();
+    service.updateListing.mockReset();
     service.setVisibility.mockReset();
   });
 
@@ -255,21 +255,57 @@ describe('the routes of the catalog', () => {
     expect(service.setVisibility).not.toHaveBeenCalled();
   });
 
-  it('renames a product of the catalog', async () => {
+  it('changes the listing of a product of the catalog', async () => {
     currentUser = EMPLOYEE;
-    service.rename.mockResolvedValue({
+    service.updateListing.mockResolvedValue({
       ...PANEL_PRODUCT,
       name: 'Torta de chocolate Trufa',
+      imageUrl: '/photos/torta.webp',
+      description: 'Torta de chocolate de tres capas.',
     });
 
     const response = await request(app.getHttpServer())
       .patch(`/products/${PRODUCT_ID}`)
-      .send({ name: 'Torta de chocolate Trufa' })
+      .send({
+        name: 'Torta de chocolate Trufa',
+        imageUrl: '/photos/torta.webp',
+        description: 'Torta de chocolate de tres capas.',
+      })
       .expect(200);
 
-    expect(service.rename).toHaveBeenCalledWith(PRODUCT_ID, {
+    expect(service.updateListing).toHaveBeenCalledWith(PRODUCT_ID, {
       name: 'Torta de chocolate Trufa',
+      imageUrl: '/photos/torta.webp',
+      description: 'Torta de chocolate de tres capas.',
     });
     expect(response.body.name).toBe('Torta de chocolate Trufa');
+    expect(response.body.imageUrl).toBe('/photos/torta.webp');
+  });
+
+  it('refuses a photograph that is not an address', async () => {
+    currentUser = OWNER;
+
+    const response = await request(app.getHttpServer())
+      .patch(`/products/${PRODUCT_ID}`)
+      .send({ imageUrl: 'no es una dirección' })
+      .expect(400);
+
+    expect(response.body.message).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('La dirección de la foto'),
+      ]),
+    );
+    expect(service.updateListing).not.toHaveBeenCalled();
+  });
+
+  it('keeps the listing of the product away from the buyer', async () => {
+    currentUser = BUYER;
+
+    await request(app.getHttpServer())
+      .patch(`/products/${PRODUCT_ID}`)
+      .send({ name: 'Otra cosa' })
+      .expect(403);
+
+    expect(service.updateListing).not.toHaveBeenCalled();
   });
 });

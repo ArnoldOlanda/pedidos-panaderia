@@ -10,7 +10,7 @@ import { Recipe } from '../recipes/recipe.entity';
 import { StockService, type StockAvailability } from '../production/stock.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
-import { RenameProductDto } from './dto/rename-product.dto';
+import { UpdateProductListingDto } from './dto/update-product-listing.dto';
 import { UpdateProductStockDto } from './dto/update-product-stock.dto';
 
 /**
@@ -25,6 +25,13 @@ export interface CatalogProduct {
   price: number;
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
+  /**
+   * The photograph of the product, or `null` when it has none: the public
+   * view shows the brand mark in its place.
+   */
+  imageUrl: string | null;
+  /** What the product is, in words. */
+  description: string | null;
   /**
    * The units that can still be sold.
    *
@@ -58,6 +65,10 @@ export interface PanelProduct {
   margin: number;
   visibility: ProductVisibility;
   soldOut: boolean;
+  /** The photograph of the product, or `null` when it has none. */
+  imageUrl: string | null;
+  /** What the product is, in words. */
+  description: string | null;
   /**
    * Whether the product is sold from its production batches.
    */
@@ -127,6 +138,8 @@ export class ProductsService {
       name: p.name,
       price: p.price,
       soldOut: p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      imageUrl: p.imageUrl ?? null,
+      description: p.description ?? null,
       available,
       nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
       createdAt: p.createdAt,
@@ -180,6 +193,8 @@ export class ProductsService {
       visibility: p.visibility,
       soldOut:
         p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      imageUrl: p.imageUrl ?? null,
+      description: p.description ?? null,
       stockTracked: p.stockTracked,
       available,
       nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
@@ -207,6 +222,8 @@ export class ProductsService {
       name: dto.name,
       price: recipe.suggestedPrice,
       visibility: 'VISIBLE',
+      imageUrl: dto.imageUrl ?? null,
+      description: dto.description ?? null,
       createdById,
     });
     const saved = await this.repo.save(product);
@@ -221,15 +238,34 @@ export class ProductsService {
     );
   }
   /**
-   * Renames a product.
+   * Changes the listing of a product: its name, its photograph and its
+   * description.
    *
    * The name of the catalog and the name of the recipe are two different
    * things: the recipe is the recipe, the product is what the buyer is
    * offered ("Torta de chocolate 1kg" out of "Torta de chocolate").
+   *
+   * A request that carries none of the three fields has nothing to change:
+   * it is refused instead of answering "everything is fine" without having
+   * touched anything.
    */
-  async rename(id: string, dto: RenameProductDto): Promise<PanelProduct> {
+  async updateListing(
+    id: string,
+    dto: UpdateProductListingDto,
+  ): Promise<PanelProduct> {
     const product = await this.findWithRelations(id);
-    product.name = dto.name;
+    if (
+      dto.name === undefined &&
+      dto.imageUrl === undefined &&
+      dto.description === undefined
+    ) {
+      throw new BadRequestException(
+        'No hay cambios: envía el nombre, la foto o la descripción',
+      );
+    }
+    if (dto.name !== undefined) product.name = dto.name;
+    if (dto.imageUrl !== undefined) product.imageUrl = dto.imageUrl;
+    if (dto.description !== undefined) product.description = dto.description;
     await this.repo.save(product);
     return this.toPanelProductOf(product);
   }

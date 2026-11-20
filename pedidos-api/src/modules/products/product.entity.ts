@@ -68,6 +68,26 @@ export class Product {
   @Column({ type: 'boolean', default: false })
   stockTracked!: boolean;
 
+  /**
+   * The photograph of the product.
+   *
+   * It is a **URL**, not an uploaded file: the panel offers the photographs
+   * of the starter set and accepts any URL of its own. A product without a
+   * photograph is not broken: the public view shows the brand mark in its
+   * place.
+   */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  imageUrl!: string | null;
+
+  /**
+   * What the product is, in words.
+   *
+   * Plain text, not HTML: it is what the public view reads under the
+   * photograph of the product.
+   */
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
   @Column({ type: 'uuid' })
   createdById!: string;
 
