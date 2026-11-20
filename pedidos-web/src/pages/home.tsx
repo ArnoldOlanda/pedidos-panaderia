@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useCatalogProducts } from '@/hooks/use-catalog-products';
+import { useCatalogProducts } from '@/hooks/use-products';
 import { formatPrice } from '@/lib/format';
 import { STARTER_PHOTOS } from '@/lib/photos';
 import { Button } from '@/components/ui/button';

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useRecipes } from '../../hooks/use-recipes';
-import type { PublishProductInput } from '../../hooks/use-publish-product';
+import type { PublishProductInput } from '../../hooks/use-products';
 import { formatPrice } from '@/lib/format';
 import type { Recipe } from '@/lib/recipes';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';

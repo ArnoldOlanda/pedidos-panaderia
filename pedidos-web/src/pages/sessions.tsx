@@ -1,7 +1,6 @@
 import { RefreshCw } from 'lucide-react';
-import { useSessions } from '../hooks/use-sessions';
-import { useRevokeSession } from '../hooks/use-revoke-session';
-import { useLogoutAll } from '../hooks/use-logout';
+import { useRevokeSession, useSessions } from '../hooks/use-sessions';
+import { useLogoutAll } from '../hooks/use-auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

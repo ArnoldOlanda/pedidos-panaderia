@@ -6,15 +6,12 @@ import {
   twoFactorStatusRequest,
 } from '../lib/auth';
 import { toast } from '../lib/toast';
-
-/** The state of the second factor is part of the account, so it lives next
- * to the other account queries and is invalidated on every change. */
-const TWO_FACTOR_QUERY_KEY = ['auth', 'two-factor'];
+import { authKeys } from './use-auth';
 
 /** Whether the account has the second factor active. */
 export function useTwoFactorStatus() {
   return useQuery({
-    queryKey: TWO_FACTOR_QUERY_KEY,
+    queryKey: authKeys.twoFactor,
     queryFn: () => twoFactorStatusRequest(),
     staleTime: 10_000,
   });
@@ -52,8 +49,8 @@ export function useEnableTwoFactor() {
     onSuccess: () => {
       // The cache is updated right away so the screen does not show the
       // "desactivada" state for a moment after the activation.
-      queryClient.setQueryData(TWO_FACTOR_QUERY_KEY, true);
-      void queryClient.invalidateQueries({ queryKey: TWO_FACTOR_QUERY_KEY });
+      queryClient.setQueryData(authKeys.twoFactor, true);
+      void queryClient.invalidateQueries({ queryKey: authKeys.twoFactor });
       toast.success('Activaste la verificación en dos pasos');
     },
     onError: (err) => {
@@ -68,8 +65,8 @@ export function useDisableTwoFactor() {
   return useMutation({
     mutationFn: (password: string) => disableTwoFactorRequest(password),
     onSuccess: () => {
-      queryClient.setQueryData(TWO_FACTOR_QUERY_KEY, false);
-      void queryClient.invalidateQueries({ queryKey: TWO_FACTOR_QUERY_KEY });
+      queryClient.setQueryData(authKeys.twoFactor, false);
+      void queryClient.invalidateQueries({ queryKey: authKeys.twoFactor });
       toast.success('Desactivaste la verificación en dos pasos');
     },
     onError: (err) => {

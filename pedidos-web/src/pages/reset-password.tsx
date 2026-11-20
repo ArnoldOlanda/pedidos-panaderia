@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useResetPassword } from '../hooks/use-reset-password';
+import { useResetPassword } from '../hooks/use-auth';
 import { toApiError } from '../lib/auth';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
