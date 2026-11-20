@@ -75,17 +75,17 @@ La migración es **aditiva**: no toca ni borra datos existentes y su `down` borr
 
 - [x] **T1** — Tracker + rama `feat/vistas-publica-admin` (desde `feat/carrito-checkout`) + espejo Engram + bookkeeping de los checkboxes que mentían — Spec: S1, S12 — route: inline — commit: `a4525ca`
 - [x] **T2** — API de la ficha: migración aditiva (`imageUrl`, `description`), entidad, `CreateProductDto` y `UpdateProductListingDto` (ficha: `name?`, `imageUrl?`, `description?`), `PATCH /products/:id` como ficha, `imageUrl`/`description` en las tres formas de producto, specs de los servicios y del controller — Spec: S9, S11 — route: inline + subagente (specs) — commit: `acfccb1`
-- [ ] **T3** — Web de la ficha: tipos y hooks (`lib/products.ts`, `use-update-product-listing`), editor de ficha en el panel (selector de fotos de arranque + URL propia + descripción), card y detalle con la foto y la descripción — Spec: S9, S10 — route: subagente
+- [x] **T3** — Web de la ficha: tipos y hooks (`lib/products.ts`, `use-update-product-listing`), editor de ficha en el panel (selector de fotos de arranque + URL propia + descripción), card y detalle con la foto y la descripción — Spec: S9, S10 — route: subagente — commit: `74a0c2d`
 - [x] **T4** — Router de dos vistas: `PublicLayout` y `AdminLayout`, prefijo `/admin`, redirección `/vendor/*` → `/admin/*`, `BUYER` expulsado de `/admin` (`StaffRoute`), rutas públicas intactas, guarda de permisos por entrada del admin — Spec: S6, S7 — route: inline — commit: `d8d815a`
 - [x] **T5** — Layout administrativo: sidebar de iconos (tokens `--sidebar*`), colapso a iconos en pantalla angosta, `aria-current` en el activo, iconos y tooltip, navegación por permisos; el header del admin **no** lleva carrito — Spec: S6 — route: inline — commit: `d8d815a`
-- [ ] **T6** — Layout público (taste): header con los dos estados (invitado / autenticado), navegación (Catálogo, Mis pedidos, carrito con contador), footer con datos del negocio, enlace al panel y **una sola línea de crédito** de fotos; grounds planos, sin `aside`, sin card con borde en el chrome — Spec: S2, S3, S5, S10, S13 — route: inline (base) + subagente
-- [ ] **T7** — Home + catálogo públicos (taste): hero con fotografía de la pastelería y un dato duro, reja del catálogo permanente con foto, nombre, precio y estado agotado, botón verbo + objeto, card enlazada que levanta 2 px y foto con zoom 1.02–1.03, bordes de contenido iguales, una sección por pantalla — Spec: S2, S3, S8, S13 — route: subagente
-- [ ] **T8** — Detalle de producto público: foto grande, descripción, precio, disponibilidad y fecha de vencimiento, agregar al carrito; sin caption bajo la foto — Spec: S2, S9 — route: subagente
-- [ ] **T9** — Carrito y checkout públicos: estética pública coherente, carrito sin sesión, checkout que pide cuenta al confirmar y vuelve al checkout al iniciar sesión, estado de agotado con aviso — Spec: S3, S4 — route: subagente
-- [ ] **T10** — Login y registro (sección pública): login, registro, verificación, recuperación, restablecimiento, invitación y 2FA con la estética pública; enlaces de ida y vuelta; mensajes en español neutral — Spec: S5 — route: subagente
-- [ ] **T11** — Copy del panel sin "publicar diario": "Catálogo" en vez de productos publicados, "Agregar al catálogo" en vez de "Publicar producto", la visibilidad como mecanismo real, el buscador de pedidos intacto — Spec: S8 — route: subagente
-- [ ] **T12** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada contra el Postgres local, e2e con `curl` (ficha guardada y leída en las tres formas; `price` sigue rechazado; `PATCH` de ficha; `BUYER` con 403 en las rutas de panel) — Spec: S11 — route: inline
-- [ ] **T13** — Verificación del web: `typecheck` + `build`, capturas de la vista pública a 1440/1024/768/390 con `shoot.mjs` y `CHROME_PATH=/usr/bin/brave-browser`, revisión a ojo contra la lista de taste, diff revisado por el padre — Spec: S2, S13 — route: inline
+- [x] **T6** — Layout público (taste): header con los dos estados (invitado / autenticado), navegación (Catálogo, Mis pedidos, carrito con contador), footer con datos del negocio, enlace al panel y **una sola línea de crédito** de fotos; grounds planos, sin `aside`, sin card con borde en el chrome — Spec: S2, S3, S5, S10, S13 — route: inline (base) + subagente — commits: `d8d815a`, `895572c`
+- [x] **T7** — Home + catálogo públicos (taste): hero con fotografía de la pastelería y un dato duro, reja del catálogo permanente con foto, nombre, precio y estado agotado, botón verbo + objeto, card enlazada que levanta 2 px y foto con zoom 1.02–1.03, bordes de contenido iguales, una sección por pantalla — Spec: S2, S3, S8, S13 — route: subagente — commit: `895572c`
+- [x] **T8** — Detalle de producto público: foto grande, descripción, precio, disponibilidad y fecha de vencimiento, agregar al carrito; sin caption bajo la foto — Spec: S2, S9 — route: subagente — commit: `895572c`
+- [x] **T9** — Carrito y checkout públicos: estética pública coherente, carrito sin sesión, checkout que pide cuenta al confirmar y vuelve al checkout al iniciar sesión, estado de agotado con aviso — Spec: S3, S4 — route: subagente — commit: `895572c`
+- [x] **T10** — Login y registro (sección pública): login, registro, verificación, recuperación, restablecimiento, invitación y 2FA con la estética pública; enlaces de ida y vuelta; mensajes en español neutral — Spec: S5 — route: subagente — commit: `895572c`
+- [x] **T11** — Copy del panel sin "publicar diario": "Catálogo" en vez de productos publicados, "Agregar al catálogo" en vez de "Publicar producto", la visibilidad como mecanismo real, el buscador de pedidos intacto — Spec: S8 — route: subagente — commit: `74a0c2d`
+- [x] **T12** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada contra el Postgres local, e2e con `curl` (ficha guardada y leída en las tres formas; `price` sigue rechazado; `PATCH` de ficha; `BUYER` con 403 en las rutas de panel) — Spec: S11 — route: inline — commit: `acfccb1`
+- [x] **T13** — Verificación del web: `typecheck` + `build`, capturas de la vista pública a 1440/1024/768/390 con `shoot.mjs` y `CHROME_PATH=/usr/bin/brave-browser`, revisión a ojo contra la lista de taste, diff revisado por el padre — Spec: S2, S13 — route: inline
 - [ ] **T14** — Cierre: este tracker cerrado, espejo Engram actualizado, memoria de continuidad actualizada — Spec: S12 — route: inline
 
 ## Log
@@ -125,3 +125,57 @@ La migración es **aditiva**: no toca ni borra datos existentes y su `down` borr
 - **Riesgo item 3 (contrato compartido)**: `PATCH /products/:id` cambia de forma (renombrado → ficha) y las tres formas de producto agregan campos. Los consumidores están en este repo (`pedidos-web`).
 - **Riesgo item 6 (sin test que lo detecte)**: el diseño de la vista pública no lo cubre ningún test: se compensa con capturas y revisión visual (T13).
 - **Deuda que se arrastra y no se toca**: la ficha de producto con **upload de archivo** (multer + almacenamiento) queda fuera; el precio manual por producto, la cancelación de pedidos, la baja de merma y el FIFO por precio de compra siguen abiertos del plan de Engram; los jobs de retención (`auth_audit_log`, `two_factor_challenges`, `email_verifications`) siguen pendientes.
+
+### L5 — 2026-11-20 — cómo se hizo (evidencia)
+
+**El plan primero**: el tracker se escribió con las cuatro decisiones del usuario ya tomadas (taste adaptado al React, invitado que arma carrito y el checkout le pide cuenta, ficha con foto y descripción, prefijo `/admin`). Las tareas se repartieron en tres subagentes con **superficies disjuntas** (la tienda, la compra y la cuenta, el panel) y el resto inline (el router, los dos layouts, la capa de tokens y la verificación).
+
+**Lo que entró**:
+
+| Commit | Qué |
+|---|---|
+| `a4525ca` | el tracker y la rama |
+| `acfccb1` | **API**: migración `ProductListing` (`imageUrl`, `description`), `UpdateProductListingDto`, `PATCH /products/:id` como ficha (el renombrado se subsume), el validador `IsImageUrl`, `imageUrl`/`description` en las tres formas de producto, `RenameProductDto` borrado, specs |
+| `d8d815a` | **la partición**: `PublicLayout` y `AdminLayout`, `StaffRoute`, el router con las dos ramas y `/admin`, `pages/vendor/` → `pages/admin/`, el rail de iconos del panel, el set de fotos en `public/photos/` |
+| `895572c` | **la tienda**: home, catálogo, detalle, carrito, checkout, login, registro, verificación, recuperación, restablecimiento, invitación, 2FA, sesiones y "Mis pedidos", más la capa `[data-view='public']` de taste y el set de fotos con su crédito |
+| `74a0c2d` | **el panel**: el diálogo de la ficha (selector de fotos + URL propia + descripción), el alta con foto y descripción, y la copy sin "publicar" |
+| `a142cc1` | **el fix**: cada dirección vieja `/vendor/*` cae en su pantalla y no en la primera |
+
+### L6 — 2026-11-20 — verificación observada (T12 y T13)
+
+**API**: suite **44 suites / 567 tests** en verde; `npx tsc --noEmit` en 0. La migración `ProductListing1700000018000` aplicada, **revertida** y reaplicada contra el Postgres local: el `down` borra las dos columnas y no toca las filas.
+
+**e2e con `curl` contra la API real**:
+
+| Prueba | Resultado |
+|---|---|
+| `PATCH /products/:id` con foto y descripción | **200**, las dos formas del panel y las dos del público los leen |
+| `PATCH /products/:id` con `{"imageUrl": null, "description": null}` | **200**: la foto y la descripción se quitan |
+| `PATCH /products/:id` con `{}` | **400** "No hay cambios: envía el nombre, la foto o la descripción" |
+| `PATCH /products/:id` con `imageUrl: "no es una dirección"` | **400** "La dirección de la foto no es válida" |
+| `PATCH /products/:id` con una descripción de 1200 caracteres | **400** "La descripción es demasiado larga" |
+| `POST /products` con `price` | **400** "El precio no se envía: sale de la receta" (el precio sigue sin escribirse a mano) |
+| `GET /products` y `PATCH /products/:id` como `BUYER` | **403** en las dos |
+
+**Web**: `npm run typecheck` y `npm run build` en verde (el aviso de chunk >500 kB es preexistente).
+
+**Capturas** (`shoot.mjs` de taste con `CHROME_PATH=/usr/bin/brave-browser`, contra el dev server): home a 1440 y a 390, catálogo, detalle con foto, carrito, checkout con el carrito lleno y con el invitado, login y panel con sesión (esta última con un script propio de CDP, porque la cookie de sesión es httpOnly y no se puede poner desde la página). Lo que se corrigió **después de mirarlas** (el padre, no los subagentes):
+
+1. El hero no llenaba la primera pantalla: ahora el bloque del hero mide la pantalla completa en escritorio (`md:min-h-[calc(100vh-4rem)]`).
+2. El botón de notificaciones competía con la acción principal del header: bajó al footer y quedó como botón secundario.
+3. El crédito de las fotos nombraba dos veces al mismo autor: ahora el autor repetido se nombra una vez.
+4. El segundo "Ver el catálogo" era un botón que repetía el del hero: ahora es un enlace de texto con la misma palabra.
+5. El header se rompía en 390 (la marca partía en dos líneas y el nav se amontonaba): la marca no parte, el carrito es el ícono solo y los enlaces de cuenta bajaron al footer.
+6. La redirección `/vendor/*` caía en `/admin/orders` en vez de en la pantalla que pedía: ahora cada dirección vieja cae en la suya.
+
+**La base local quedó como estaba**: la foto y la descripción de prueba se quitaron del producto y la cuenta de comprador del e2e se borró.
+
+### L7 — 2026-11-20 — riesgos y pendientes que deja esta entrega
+
+- **Riesgo item 1 (datos)**: la migración agrega dos columnas y reescribe el contrato de `PATCH /products/:id` (el renombrado pasa a ser la ficha). Se aplicó y se revirtió contra la base real; el `down` funciona.
+- **Riesgo item 3 (contrato compartido)**: `GET /products/catalog`, `GET /products/:id` y `GET /products` agregan dos campos, y `PATCH /products/:id` cambia de forma. El único consumidor es este repo.
+- **Riesgo item 6 (sin test que lo detecte)**: el diseño de la tienda no lo cubre ningún test. Se compensó con capturas y revisión a ojo; la única verificación automática del web sigue siendo `typecheck` + `build`.
+- **Lo que taste no pudo cumplir y por qué**: los `checkers` de la skill (`consistency.mjs`, `check.mjs`, `perf.mjs`) miden el markup del kit HTML estático y **no corren sobre la SPA**: se verificó a mano contra la lista. No hay fotos de los productos de este negocio: el set de arranque son cuatro cuadros del oficio, con su crédito en el footer, y el producto sin foto muestra la marca.
+- **El upload de archivo sigue fuera**: la foto es una URL. Subir archivos es otra entrega (almacenamiento, bucket, limpieza).
+- **Los subagentes pueden editar fuera de la superficie**: pasó con el editor de la ficha, que importa `BrandMark` de `components/public/` (de otro subagente). Se revisó el diff completo y el import es correcto; queda como acoplamiento a vigilar.
+- **Sin merge, sin push, sin deploy** (S12): la producción sigue con la app de una sola vista.
