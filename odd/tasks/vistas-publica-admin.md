@@ -179,3 +179,13 @@ La migración es **aditiva**: no toca ni borra datos existentes y su `down` borr
 - **El upload de archivo sigue fuera**: la foto es una URL. Subir archivos es otra entrega (almacenamiento, bucket, limpieza).
 - **Los subagentes pueden editar fuera de la superficie**: pasó con el editor de la ficha, que importa `BrandMark` de `components/public/` (de otro subagente). Se revisó el diff completo y el import es correcto; queda como acoplamiento a vigilar.
 - **Sin merge, sin push, sin deploy** (S12): la producción sigue con la app de una sola vista.
+
+### L8 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: la pantalla de Invitaciones del panel pasa a ser la de Usuarios, y la pantalla pública de aceptar una invitación se borra: el login del equipo pasa a ser `/admin/login` (mismo endpoint, copy distinto según la ruta).
+
+**Lo que NO cambia**: la partición de las dos vistas, el prefijo `/admin`, el rediseño con taste de la tienda y la ficha del producto.

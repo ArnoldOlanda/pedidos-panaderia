@@ -295,3 +295,13 @@ La feature que lo implementó es `odd/tasks/catalogo-permanente.md` (rama `feat/
 4. **Se sigue con la entrega 2 (2FA TOTP)**, y las implementaciones pendientes quedan guardadas en Engram para continuar en otra sesión.
 
 **Dónde quedó guardado**: la memoria `pedidos-panaderia/session-continuation` (estado para retomar) y esta entrada. El tracker de la entrega 2 es `odd/tasks/two-factor-auth.md`.
+
+### L17 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: el alta del personal por invitación (`POST /auth/invitations` y `POST /auth/invitations/accept`, la tabla `invitations`, el correo con token y la pantalla de Invitaciones) se borra y la reemplaza el CRUD de usuarios (`GET/POST/PATCH /users` y `POST /users/:id/send-credentials`), con la contraseña escrita o generada y el correo con las credenciales. Los eventos de auditoría `invitation.created` y `invitation.accepted` desaparecen con la tabla.
+
+**Lo que NO cambia**: la arquitectura de auth que este tracker entregó: argon2id, sesiones revocables, rate limiting, roles, 2FA, verificación de correo, reset de contraseña y el contrato de `/auth/me` con sus permisos. `canManageStaff` conserva el nombre y el significado (gestionar el equipo): lo que cambia es el mecanismo, y sigue siendo exclusivo del dueño.

@@ -182,3 +182,13 @@ Los datos de prueba (dueño de prueba, empleado, comprador, producto y pedidos) 
 **Sin merge, sin push, sin deploy** (S9): la producción sigue con el login viejo por DNI y sin esta entrega.
 
 **Lo que sigue del plan de Engram** (`ecommerce-pasteleria-plan`): **F3** (producción por lotes y vencimientos), **F4** (catálogo permanente y carrito/checkout), **F5** (insumos con inventario y costo que fluye a la receta), **F6** (integraciones externas: Yape y Delivey, que con las decisiones de L2 quedan como despacho y confirmación manuales). Las decisiones abiertas del plan que **siguen sin tomar** son: el precio del producto (¿lo define el producto y la receta sólo informa el costo?), el catálogo permanente vs. del día, y quién puede crear productos.
+
+### L10 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: la gestión del equipo deja de ser por invitación y pasa a ser el CRUD de usuarios del dueño.
+
+**Lo que NO cambia**: la lectura de los costos por el empleado y el resto de F1 y F2.

@@ -117,3 +117,13 @@ El usuario decidió (2026-11-18) **no implementar todavía Google OAuth** y, en 
 **Estado al cerrar**: `feat/buyer-account` con 4 commits sobre `feat/secure-auth`. **Sin merge, sin push y sin deploy** (S2: decisión del usuario). La entrega 1 y la 2 siguen en `feat/secure-auth`, también sin mergear.
 
 **Pendiente que se dejó a propósito**: la limpieza programada de `email_verifications` vencidas (misma política que falta para `auth_audit_log` y `two_factor_challenges`).
+
+### L7 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: la frase "el personal del negocio sigue entrando por invitación del dueño" queda desactualizada: el dueño crea la cuenta del equipo desde el panel y le manda las credenciales por correo.
+
+**Lo que NO cambia**: el registro público del comprador, que sigue igual: el comprador se registra solo, con verificación por correo, y no hay invitaciones para él.

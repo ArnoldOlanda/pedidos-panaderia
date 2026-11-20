@@ -161,3 +161,13 @@ La corrección es una línea en `app.module.ts` más una spec de guarda, `src/ap
 Las dos migraciones (`1700000010000-TwoFactorAuth` y `1700000011000-TwoFactorAntiReplay`) se aplicaron sin errores en la base de desarrollo.
 
 **Estado al cerrar la entrega 2**: 37 suites / 403 tests verdes, typecheck y build limpios en backend y frontend, working tree limpio. La entrega **no** está mergeada, pusheada ni desplegada (S3, decisión del usuario). La entrega 1 sigue en la misma rama, sin mergear.
+
+### L8 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: la mención a las invitaciones como ejemplo del patrón de "consumo único con `UPDATE ... WHERE usedAt IS NULL`" queda sin objeto: la tabla `invitations` se borra. El patrón en sí sigue vigente para el reset de contraseña y la verificación de correo.
+
+**Lo que NO cambia**: el 2FA tal como se entregó: el challenge de un solo uso, la ventana de cinco minutos, el anti-replay y el resto.

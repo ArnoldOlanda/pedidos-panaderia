@@ -224,3 +224,13 @@ La migración reescribe la tabla `orders`, así que la feature escaló a **item 
 **Otra lección que se repite**: los specs con repos mockeados no ven ni los errores de SQL real (el alias `order` reservado) ni los mensajes del pipe (los paths y el idioma). Sólo el e2e y una verificación independiente los ven.
 
 ### L8 — 2026-11-20 — decisiones de diseño que se tomaron sin preguntar al usuario
+
+### L9 — 2026-11-20 — cambio de requisito: el CRUD de usuarios reemplaza a las invitaciones
+
+El usuario cambió el enfoque del alta del equipo (tracker `odd/tasks/usuarios-del-negocio.md`): el dueño **crea la cuenta** en un CRUD de usuarios del panel, con la contraseña **escrita a mano o generada**, y le **manda las credenciales por correo**. El flujo de invitaciones (tabla `invitations`, `POST /auth/invitations`, `POST /auth/invitations/accept` y las pantallas correspondientes) **se borra**.
+
+**Qué NO se reescribe acá**: los specs de este tracker se dejan como están; esta anotación dice qué cambió y por qué.
+
+**Lo que cambia en este tracker**: la nota de que "el personal entra por invitación del dueño (`POST /auth/invitations`, sólo `OWNER`)" queda desactualizada: el dueño crea la cuenta desde el panel y manda las credenciales por correo.
+
+**Lo que NO cambia**: todo lo demás de la entrega (el carrito en el navegador, el checkout como una compra, el snapshot por línea y la reserva de stock).
