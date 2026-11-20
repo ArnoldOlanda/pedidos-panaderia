@@ -199,6 +199,26 @@ describe('the routes of the orders', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
+  it('refuses a cart whose lines are not products, in Spanish', async () => {
+    // Without this check the pipe answers with the message of
+    // class-validator in English: the buyer reads Spanish.
+    const response = await request(app.getHttpServer())
+      .post('/orders')
+      .send({
+        items: ['hola'],
+        name: 'Bruno',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      })
+      .expect(400);
+    const messages = JSON.stringify(response.body.message);
+    expect(messages).toContain(
+      'Cada línea del carrito tiene que ser un producto',
+    );
+    expect(messages).not.toContain('must be either object or array');
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
   it('refuses a line without a product', async () => {
     const response = await request(app.getHttpServer())
       .post('/orders')

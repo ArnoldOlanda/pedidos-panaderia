@@ -10,6 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { CreateOrderItemDto } from './create-order-item.dto';
+import { IsCartLines } from './is-cart-lines.constraint';
 
 /**
  * The order of a buyer.
@@ -40,7 +41,11 @@ export class CreateOrderDto {
    */
   @IsOptional()
   @IsArray({ message: 'El carrito debe ser una lista de productos' })
-  @ValidateNested({ each: true })
+  @IsCartLines({ message: 'Cada línea del carrito tiene que ser un producto' })
+  @ValidateNested({
+    each: true,
+    message: 'Cada línea del carrito tiene que ser un producto',
+  })
   @Type(() => CreateOrderItemDto)
   items?: CreateOrderItemDto[];
 

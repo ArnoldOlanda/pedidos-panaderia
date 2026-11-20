@@ -34,7 +34,7 @@ export class OrderItems1700000017000 implements MigrationInterface {
         "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
         "orderId" uuid NOT NULL,
         "productId" uuid NOT NULL,
-        "position" int NOT NULL,
+        "position" int NOT NULL DEFAULT 0,
         "quantity" int NOT NULL,
         "unitPrice" double precision NOT NULL,
         "productName" varchar(200) NOT NULL,
@@ -59,30 +59,63 @@ export class OrderItems1700000017000 implements MigrationInterface {
       ON "order_items" ("productId")
     `);
 
-    // Every order that exists becomes one line: the order it was, with the
-    // price and the name it was charged. The four columns of the order are
-    // NOT NULL, so the copy cannot lose anything.
-    //
-    // The copy only happens for the orders that do not have a line yet: the
-    // migration can be applied again without duplicating them.
+    // The place of the line in the cart. It is added here and not in the
+    // `CREATE TABLE` because a base that already has the table (the
+    // migration applied by an earlier version of it) does not have the
+    // column: without this, the code would ask for a column that is not
+    // there.
     await queryRunner.query(`
-      INSERT INTO "order_items"
-        ("orderId", "productId", "position", "quantity", "unitPrice", "productName", "createdAt")
-      SELECT o."id", o."productId", 0, o."quantity", o."unitPrice", o."productName", o."createdAt"
-      FROM "orders" o
-      WHERE NOT EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o."id")
+      ALTER TABLE "order_items"
+      ADD COLUMN IF NOT EXISTS "position" int NOT NULL DEFAULT 0
+    `);
+    await queryRunner.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'CHK_order_items_position_nonnegative'
+            AND conrelid = 'order_items'::regclass
+        ) THEN
+          ALTER TABLE "order_items"
+            ADD CONSTRAINT "CHK_order_items_position_nonnegative"
+            CHECK ("position" >= 0);
+        END IF;
+      END $$;
     `);
 
-    const missing = await queryRunner.query(`
-      SELECT COUNT(*)::int AS count FROM "orders" o
-      WHERE NOT EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o."id")
+    // Every order that exists becomes one line: the order it was, with the
+    // price and the name it was charged.
+    //
+    // The copy only happens when the order **still has** its product: a base
+    // that is already migrated does not have those columns anymore, and the
+    // query would not even parse. The copy is also only for the orders that
+    // do not have a line yet, so applying the migration again does not
+    // duplicate them.
+    const hasProductColumns = await queryRunner.query(`
+      SELECT COUNT(*)::int AS count
+      FROM information_schema.columns
+      WHERE table_name = 'orders' AND column_name = 'productId'
     `);
-    const orphans = Number(missing?.[0]?.count ?? 0);
-    if (orphans > 0) {
-      throw new Error(
-        `Cannot apply OrderItems: ${orphans} order(s) have no line. ` +
-          `The backfill did not cover every order.`,
-      );
+    if (Number(hasProductColumns?.[0]?.count ?? 0) > 0) {
+      await queryRunner.query(`
+        INSERT INTO "order_items"
+          ("orderId", "productId", "position", "quantity", "unitPrice", "productName", "createdAt")
+        SELECT o."id", o."productId", 0, o."quantity", o."unitPrice", o."productName", o."createdAt"
+        FROM "orders" o
+        WHERE NOT EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o."id")
+      `);
+
+      const missing = await queryRunner.query(`
+        SELECT COUNT(*)::int AS count FROM "orders" o
+        WHERE NOT EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o."id")
+      `);
+      const orphans = Number(missing?.[0]?.count ?? 0);
+      if (orphans > 0) {
+        throw new Error(
+          `Cannot apply OrderItems: ${orphans} order(s) have no line. ` +
+            `The backfill did not cover every order.`,
+        );
+      }
     }
 
     // The order keeps the buyer, the channel, the payment and the state.
