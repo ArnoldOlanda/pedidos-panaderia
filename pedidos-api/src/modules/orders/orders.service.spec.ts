@@ -11,7 +11,9 @@ jest.mock('@nestjs/typeorm', () => ({
 const DEVICE_ID = '11111111-1111-1111-1111-111111111111';
 const VENDOR = '22222222-2222-2222-2222-222222222222';
 const ORDER_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const ITEM_ID = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 const PRODUCT_ID = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const OTHER_PRODUCT_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
 const BUYER_ID = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 const BUSINESS_ID = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 const OTHER_BUSINESS_ID = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
@@ -37,10 +39,27 @@ const product = (o: Partial<{
   ...o,
 });
 
+const orderItem = (o: Partial<{
+  id: string;
+  orderId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+}> = {}) => ({
+  id: ITEM_ID,
+  orderId: ORDER_ID,
+  productId: PRODUCT_ID,
+  productName: 'Pan de chocolate',
+  quantity: 2,
+  unitPrice: 35,
+  ...o,
+});
+
 const order = (o: Partial<{
   id: string;
   status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
-  product: ReturnType<typeof product>;
+  items: ReturnType<typeof orderItem>[];
   buyerId: string | null;
   buyerDeviceId: string | null;
   businessId: string;
@@ -51,7 +70,7 @@ const order = (o: Partial<{
 }> = {}) => ({
   id: ORDER_ID,
   status: 'PENDIENTE' as const,
-  product: product(),
+  items: [orderItem()],
   buyerId: BUYER_ID,
   buyerDeviceId: DEVICE_ID,
   businessId: BUSINESS_ID,
@@ -63,8 +82,7 @@ const order = (o: Partial<{
 });
 
 const baseDto = () => ({
-  productId: PRODUCT_ID,
-  quantity: 2,
+  items: [{ productId: PRODUCT_ID, quantity: 2 }],
   name: 'Bruno',
   phone: '999888777',
   address: 'Av. Siempre Viva 742',
@@ -102,15 +120,24 @@ const outsider = (over: Partial<{ id: string; businessId: string }> = {}) => ({
 
 describe('OrdersService', () => {
   let svc: OrdersService;
-  const orders = { findOne: jest.fn(), save: jest.fn(), find: jest.fn(), create: jest.fn() };
-  const products = { findOne: jest.fn() };
+  const orders = {
+    findOne: jest.fn(),
+    save: jest.fn(),
+    find: jest.fn(),
+    create: jest.fn(),
+    createQueryBuilder: jest.fn(),
+  };
+  const orderItems = { create: jest.fn() };
+  const products = { find: jest.fn(), findOne: jest.fn() };
   const webpush = { sendToDevice: jest.fn() };
   // The stock of the production: an order of a product with stock control
   // takes its units from the batches.
   const stock = { reserve: jest.fn(), markDelivered: jest.fn() };
-  // The transaction the order opens when it has to reserve units.
+  // The transaction the order opens: the order, its lines and the units it
+  // reserves are written together or not at all.
   const manager = {
-    save: jest.fn(async (_entity: unknown, row: any) => ({ ...row, id: ORDER_ID })),
+    save: jest.fn(),
+    findOne: jest.fn(),
   };
   const dataSource = {
     transaction: jest.fn(async (work: (m: typeof manager) => Promise<unknown>) => work(manager)),
@@ -122,15 +149,34 @@ describe('OrdersService', () => {
     orders.save.mockReset();
     orders.find.mockReset();
     orders.create.mockReset();
+    orders.createQueryBuilder.mockReset();
+    orderItems.create.mockReset();
+    products.find.mockReset();
     products.findOne.mockReset();
     webpush.sendToDevice.mockReset();
     stock.reserve.mockReset();
     stock.markDelivered.mockReset();
-    manager.save.mockClear();
+    manager.save.mockReset();
+    manager.findOne.mockReset();
     dataSource.transaction.mockClear();
     errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    orders.create.mockImplementation((o: any) => o);
+    orderItems.create.mockImplementation((o: any) => o);
+    // The catalog answers with the products that exist: the service asks
+    // for all of them at once.
+    products.find.mockImplementation(async () => [product()]);
+    manager.save.mockImplementation(async (_entity: unknown, row: any) => {
+      if (Array.isArray(row)) {
+        return row.map((item) => ({ ...item, id: ITEM_ID }));
+      }
+      return { ...row, id: ORDER_ID };
+    });
+    manager.findOne.mockImplementation(async () => order());
+
     svc = new OrdersService(
       orders as any,
+      orderItems as any,
       products as any,
       webpush as any,
       stock as any,
@@ -145,8 +191,7 @@ describe('OrdersService', () => {
   describe('create', () => {
     it('reserves the units of the production when the product has stock control', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product({ stockTracked: true }));
-      orders.create.mockImplementation((o: any) => o);
+      products.find.mockResolvedValue([product({ stockTracked: true })]);
       stock.reserve.mockImplementation(async () => undefined);
 
       await svc.create(dto, buyer());
@@ -155,14 +200,13 @@ describe('OrdersService', () => {
         manager,
         ORDER_ID,
         PRODUCT_ID,
-        dto.quantity,
+        dto.items[0].quantity,
       );
     });
 
     it('does not save the order when there is not enough stock', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product({ stockTracked: true }));
-      orders.create.mockImplementation((o: any) => o);
+      products.find.mockResolvedValue([product({ stockTracked: true })]);
       stock.reserve.mockImplementation(async () => {
         throw new BadRequestException('No hay stock suficiente');
       });
@@ -170,14 +214,14 @@ describe('OrdersService', () => {
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         BadRequestException,
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      // The order is written inside the transaction, so the rejection rolls
+      // the whole thing back: there is no order without its stock.
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
     });
 
     it('does not reserve anything when the product has no stock control', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product());
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
+      products.find.mockResolvedValue([product()]);
 
       await svc.create(dto, buyer());
 
@@ -186,26 +230,17 @@ describe('OrdersService', () => {
 
     it('persists the buyer snapshot and returns the saved order', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product());
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
 
       const saved = await svc.create(dto, buyer());
 
-      expect(products.findOne).toHaveBeenCalledWith({
-        where: { id: dto.productId },
-        relations: { createdBy: true, recipe: true },
-      });
       expect(orders.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          productId: dto.productId,
           buyerId: BUYER_ID,
           buyerName: dto.name,
           buyerPhone: dto.phone,
           buyerAddress: dto.address,
           buyerNote: dto.note,
           buyerDeviceId: dto.buyerDeviceId,
-          quantity: dto.quantity,
           status: 'PENDIENTE',
         }),
       );
@@ -217,37 +252,166 @@ describe('OrdersService', () => {
       expect(saved.buyerId).toBe(BUYER_ID);
     });
 
-    it('keeps a snapshot of the price and the name of the product', async () => {
-      // The price of the catalog moves with the recipe, but the price of an
-      // order already placed does not: the order carries its own snapshot.
-      const dto = baseDto();
-      products.findOne.mockResolvedValue(
-        product({ name: 'Torta de chocolate', price: 35 }),
-      );
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
+    it('makes one order with a line per product of the cart', async () => {
+      // A cart is a purchase: two products, one order, one payment to
+      // confirm.
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: PRODUCT_ID, quantity: 2 },
+          { productId: OTHER_PRODUCT_ID, quantity: 1 },
+        ],
+      };
+      products.find.mockResolvedValue([
+        product(),
+        product({
+          id: OTHER_PRODUCT_ID,
+          name: 'Torta de chocolate',
+          price: 70,
+        }),
+      ]);
 
       const saved = await svc.create(dto, buyer());
 
-      expect(orders.create).toHaveBeenCalledWith(
+      // One order, not one order per product.
+      expect(manager.save).toHaveBeenCalledTimes(2);
+      expect(saved.items).toHaveLength(2);
+      expect(saved.items[0].productName).toBe('Pan de chocolate');
+      expect(saved.items[1].productName).toBe('Torta de chocolate');
+      expect(saved.items[1].quantity).toBe(1);
+    });
+
+    it('keeps a snapshot of the price and the name of each product', async () => {
+      // The price of the catalog moves with the recipe, but the price of an
+      // order already placed does not: the line carries its own snapshot.
+      const dto = baseDto();
+      products.find.mockResolvedValue(
+        [product({ name: 'Torta de chocolate', price: 35 })],
+      );
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(orderItems.create).toHaveBeenCalledWith(
         expect.objectContaining({
           unitPrice: 35,
           productName: 'Torta de chocolate',
+          quantity: 2,
         }),
       );
-      expect(saved.unitPrice).toBe(35);
-      expect(saved.productName).toBe('Torta de chocolate');
+      expect(saved.items[0].unitPrice).toBe(35);
+      expect(saved.items[0].productName).toBe('Torta de chocolate');
+    });
+
+    it('takes the price from the catalog and never from the request', async () => {
+      // The client does not say what a product costs: the backend reads the
+      // product and keeps the snapshot of the price of the day.
+      const dto = {
+        ...baseDto(),
+        items: [{ productId: PRODUCT_ID, quantity: 1, unitPrice: 1, price: 1 }],
+      } as any;
+      products.find.mockResolvedValue([product({ price: 35 })]);
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.items[0].unitPrice).toBe(35);
+    });
+
+    it('adds up the total of the lines', async () => {
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: PRODUCT_ID, quantity: 2 },
+          { productId: OTHER_PRODUCT_ID, quantity: 1 },
+        ],
+      };
+      products.find.mockResolvedValue([
+        product({ price: 35 }),
+        product({ id: OTHER_PRODUCT_ID, price: 70 }),
+      ]);
+      manager.findOne.mockImplementation(async () =>
+        order({
+          items: [
+            orderItem({ productId: PRODUCT_ID, quantity: 2, unitPrice: 35 }),
+            orderItem({
+              id: 'other-item',
+              productId: OTHER_PRODUCT_ID,
+              productName: 'Torta de chocolate',
+              quantity: 1,
+              unitPrice: 70,
+            }),
+          ],
+        }),
+      );
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.total).toBe(140);
+    });
+
+    it('merges two lines of the same product into one', async () => {
+      // The cart is keyed by product: two lines of it are one purchase.
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: PRODUCT_ID, quantity: 1 },
+          { productId: PRODUCT_ID, quantity: 2 },
+        ],
+      };
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.items).toHaveLength(1);
+      expect(saved.items[0].quantity).toBe(3);
+    });
+
+    it('refuses more than ten units of the same product', async () => {
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: PRODUCT_ID, quantity: 6 },
+          { productId: PRODUCT_ID, quantity: 6 },
+        ],
+      };
+
+      await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(dto, buyer())).rejects.toThrow(
+        'El máximo es de 10 unidades por pedido',
+      );
+    });
+
+    it('refuses a cart with products of two businesses', async () => {
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: PRODUCT_ID, quantity: 1 },
+          { productId: OTHER_PRODUCT_ID, quantity: 1 },
+        ],
+      };
+      products.find.mockResolvedValue([
+        product(),
+        product({
+          id: OTHER_PRODUCT_ID,
+          createdBy: { id: 'other-user', businessId: OTHER_BUSINESS_ID },
+        }),
+      ]);
+
+      await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(dto, buyer())).rejects.toThrow(
+        'Los productos del carrito son de negocios distintos',
+      );
     });
 
     it('belongs to the business of the creator of the product, with the default channel and payment', async () => {
       // The order belongs to the business of the product, not to the buyer:
       // that business is the one that will operate the order.
       const dto = baseDto();
-      products.findOne.mockResolvedValue(
+      products.find.mockResolvedValue([
         product({ createdBy: { id: 'other-user', businessId: BUSINESS_ID } }),
-      );
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
+      ]);
 
       const saved = await svc.create(dto, buyer());
 
@@ -259,10 +423,11 @@ describe('OrdersService', () => {
     });
 
     it('keeps the channel and the payment method the buyer declared', async () => {
-      const dto = { ...baseDto(), deliveryChannel: 'PICKUP', paymentMethod: 'YAPE' } as const;
-      products.findOne.mockResolvedValue(product());
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
+      const dto = {
+        ...baseDto(),
+        deliveryChannel: 'PICKUP',
+        paymentMethod: 'YAPE',
+      } as const;
 
       const saved = await svc.create(dto, buyer());
 
@@ -272,8 +437,11 @@ describe('OrdersService', () => {
     });
 
     it('refuses a delivery without address', async () => {
-      const dto = { ...baseDto(), address: undefined, deliveryChannel: 'DELIVERY' } as const;
-      products.findOne.mockResolvedValue(product());
+      const dto = {
+        ...baseDto(),
+        address: undefined,
+        deliveryChannel: 'DELIVERY',
+      } as const;
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         BadRequestException,
@@ -281,37 +449,38 @@ describe('OrdersService', () => {
       await expect(svc.create(dto, buyer())).rejects.toThrow(
         'La dirección es obligatoria para la entrega a domicilio',
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses a delivery with a blank address', async () => {
-      const dto = { ...baseDto(), address: '   ', deliveryChannel: 'DELIVERY' } as const;
-      products.findOne.mockResolvedValue(product());
+      const dto = {
+        ...baseDto(),
+        address: '   ',
+        deliveryChannel: 'DELIVERY',
+      } as const;
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         BadRequestException,
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('accepts a pickup in the store without address and keeps it empty', async () => {
-      const dto = { ...baseDto(), address: undefined, deliveryChannel: 'PICKUP' } as const;
-      products.findOne.mockResolvedValue(product());
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
+      const dto = {
+        ...baseDto(),
+        address: undefined,
+        deliveryChannel: 'PICKUP',
+      } as const;
 
       const saved = await svc.create(dto, buyer());
 
       expect(saved.deliveryChannel).toBe('PICKUP');
       expect(saved.buyerAddress).toBe('');
-      expect(orders.save).toHaveBeenCalledTimes(1);
+      expect(manager.save).toHaveBeenCalledTimes(2);
     });
 
     it('keeps the address of a delivery', async () => {
       const dto = { ...baseDto(), deliveryChannel: 'DELIVERY' } as const;
-      products.findOne.mockResolvedValue(product());
-      orders.create.mockImplementation((o: any) => o);
-      orders.save.mockImplementation(async (o: any) => o);
 
       const saved = await svc.create(dto, buyer());
 
@@ -321,40 +490,42 @@ describe('OrdersService', () => {
 
     it('refuses the order of an account that did not confirm its email', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product());
 
-      await expect(svc.create(dto, buyer({ emailVerified: false }))).rejects.toBeInstanceOf(
-        ForbiddenException,
-      );
+      await expect(
+        svc.create(dto, buyer({ emailVerified: false })),
+      ).rejects.toBeInstanceOf(ForbiddenException);
       await expect(
         svc.create(dto, buyer({ emailVerified: false })),
       ).rejects.toThrow('Confirma tu correo para poder pedir');
-      expect(orders.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses a product that does not exist', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(null);
+      products.find.mockResolvedValue([]);
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         NotFoundException,
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      await expect(svc.create(dto, buyer())).rejects.toThrow(
+        'El producto no existe',
+      );
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses a hidden product: it is not in the menu', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product({ visibility: 'HIDDEN' }));
+      products.find.mockResolvedValue([product({ visibility: 'HIDDEN' })]);
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         NotFoundException,
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses an exhausted product', async () => {
       const dto = baseDto();
-      products.findOne.mockResolvedValue(product({ visibility: 'SOLD_OUT' }));
+      products.find.mockResolvedValue([product({ visibility: 'SOLD_OUT' })]);
 
       await expect(svc.create(dto, buyer())).rejects.toBeInstanceOf(
         BadRequestException,
@@ -362,7 +533,7 @@ describe('OrdersService', () => {
       await expect(svc.create(dto, buyer())).rejects.toThrow(
         'Este producto está agotado',
       );
-      expect(orders.save).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
   });
 
@@ -376,26 +547,35 @@ describe('OrdersService', () => {
       expect(orders.find).toHaveBeenCalledWith({
         where: { buyerId: BUYER_ID },
         order: { createdAt: 'DESC' },
-        relations: { product: true },
+        relations: { items: true },
       });
-      expect(result).toEqual(rows);
+      expect(result).toHaveLength(2);
+      expect(result[0].items).toHaveLength(1);
+      expect(result[0].total).toBe(70);
     });
   });
 
   describe('listByProduct', () => {
-    it('returns the orders of the product for the staff of the business', async () => {
+    it('returns the orders that contain the product for the staff of the business', async () => {
       const rows = [order()];
       products.findOne.mockResolvedValue(product());
-      orders.find.mockResolvedValue(rows);
+      const builder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue(rows),
+      };
+      orders.createQueryBuilder.mockReturnValue(builder);
 
       const result = await svc.listByProduct(PRODUCT_ID, owner());
 
-      expect(orders.find).toHaveBeenCalledWith({
-        where: { productId: PRODUCT_ID },
-        order: { createdAt: 'DESC' },
-        relations: { product: true },
-      });
-      expect(result).toEqual(rows);
+      expect(builder.where).toHaveBeenCalledWith(
+        'item."productId" = :productId',
+        { productId: PRODUCT_ID },
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0].items).toHaveLength(1);
     });
 
     it('lets an employee of the business see a product published by somebody else', async () => {
@@ -403,20 +583,26 @@ describe('OrdersService', () => {
       products.findOne.mockResolvedValue(
         product({ createdBy: { id: 'other-user', businessId: BUSINESS_ID } }),
       );
-      orders.find.mockResolvedValue([order()]);
+      const builder = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([order()]),
+      };
+      orders.createQueryBuilder.mockReturnValue(builder);
 
       const result = await svc.listByProduct(PRODUCT_ID, employee());
 
       expect(result).toHaveLength(1);
-      expect(orders.find).toHaveBeenCalledTimes(1);
     });
 
     it('refuses the product of somebody else', async () => {
       products.findOne.mockResolvedValue(product());
 
-      await expect(svc.listByProduct(PRODUCT_ID, outsider())).rejects.toBeInstanceOf(
-        ForbiddenException,
-      );
+      await expect(
+        svc.listByProduct(PRODUCT_ID, outsider()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 
@@ -430,9 +616,10 @@ describe('OrdersService', () => {
       expect(orders.find).toHaveBeenCalledWith({
         where: { businessId: BUSINESS_ID },
         order: { createdAt: 'DESC' },
-        relations: { product: true },
+        relations: { items: true },
       });
-      expect(result).toEqual(rows);
+      expect(result).toHaveLength(2);
+      expect(result[0].total).toBe(70);
     });
 
     it('filters by the state, the payment, the channel and the dates', async () => {
@@ -458,7 +645,7 @@ describe('OrdersService', () => {
           ),
         },
         order: { createdAt: 'DESC' },
-        relations: { product: true },
+        relations: { items: true },
       });
     });
 
@@ -574,23 +761,46 @@ describe('OrdersService', () => {
 
       expect(saved.status).toBe('LISTO');
       expect(webpush.sendToDevice).toHaveBeenCalledTimes(1);
-      expect(webpush.sendToDevice).toHaveBeenCalledWith(DEVICE_ID, {
-        title: 'Tu pedido está listo',
-        body: 'Recoge tu pedido de Pan de chocolate',
-        tag: `order-${ORDER_ID}`,
-      }, { orderId: ORDER_ID });
+      expect(webpush.sendToDevice).toHaveBeenCalledWith(
+        DEVICE_ID,
+        {
+          title: 'Tu pedido está listo',
+          body: 'Recoge tu pedido de Pan de chocolate',
+          tag: `order-${ORDER_ID}`,
+        },
+        { orderId: ORDER_ID },
+      );
+    });
+
+    it('counts the products when the order has more than one', async () => {
+      orders.findOne.mockResolvedValue(
+        order({
+          items: [
+            orderItem(),
+            orderItem({
+              id: 'other-item',
+              productId: OTHER_PRODUCT_ID,
+              productName: 'Torta de chocolate',
+            }),
+          ],
+        }),
+      );
+      orders.save.mockImplementation(async (o: any) => o);
+      webpush.sendToDevice.mockResolvedValue({ delivered: 1, removed: 0 });
+
+      await svc.updateStatus(ORDER_ID, 'LISTO', owner());
+
+      expect(webpush.sendToDevice).toHaveBeenCalledWith(
+        DEVICE_ID,
+        expect.objectContaining({ body: 'Recoge tu pedido de 2 productos' }),
+        { orderId: ORDER_ID },
+      );
     });
 
     it('lets an employee of the business move an order published by somebody else', async () => {
       // The order belongs to the business, not to the publisher of the
       // product: any employee of the business can move it.
-      orders.findOne.mockResolvedValue(
-        order({
-          product: product({
-            createdBy: { id: 'other-user', businessId: BUSINESS_ID },
-          }),
-        }),
-      );
+      orders.findOne.mockResolvedValue(order());
       orders.save.mockImplementation(async (o: any) => o);
 
       const saved = await svc.updateStatus(ORDER_ID, 'LISTO', employee());

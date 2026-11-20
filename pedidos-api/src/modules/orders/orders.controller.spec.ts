@@ -48,19 +48,28 @@ const EMPLOYEE = {
 
 const ORDER = {
   id: ORDER_ID,
-  productId: PRODUCT_ID,
+  businessId: BUSINESS_ID,
   buyerId: BUYER_ID,
   buyerName: 'Bruno',
   buyerPhone: '999888777',
   buyerAddress: 'Av. Siempre Viva 742',
   buyerNote: null,
   buyerDeviceId: null,
-  quantity: 2,
   status: 'PENDIENTE' as const,
   deliveryChannel: 'DELIVERY' as const,
   paymentMethod: 'CASH' as const,
   paymentStatus: 'PENDING' as const,
   paidAt: null,
+  items: [
+    {
+      id: 'item-1',
+      productId: PRODUCT_ID,
+      productName: 'Torta de chocolate',
+      quantity: 2,
+      unitPrice: 35,
+    },
+  ],
+  total: 70,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
@@ -144,8 +153,7 @@ describe('the routes of the orders', () => {
     const response = await request(app.getHttpServer())
       .post('/orders')
       .send({
-        productId: PRODUCT_ID,
-        quantity: 2,
+        items: [{ productId: PRODUCT_ID, quantity: 2 }],
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',
@@ -154,8 +162,7 @@ describe('the routes of the orders', () => {
 
     expect(service.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        productId: PRODUCT_ID,
-        quantity: 2,
+        items: [{ productId: PRODUCT_ID, quantity: 2 }],
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',
@@ -168,19 +175,68 @@ describe('the routes of the orders', () => {
   it('refuses an order without the data of the buyer', async () => {
     await request(app.getHttpServer())
       .post('/orders')
-      .send({ productId: PRODUCT_ID, quantity: 2 })
+      .send({ items: [{ productId: PRODUCT_ID, quantity: 2 }] })
       .expect(400);
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('creates the order with the channel and the payment method', async () => {
-    service.create.mockResolvedValue(ORDER);
+  it('refuses an order with an empty cart', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/orders')
+      .send({
+        items: [],
+        name: 'Bruno',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      })
+      .expect(400);
+    expect(response.body.message).toContain('El carrito está vacío');
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an order with more than twenty products', async () => {
+    const items = Array.from({ length: 21 }, () => ({
+      productId: PRODUCT_ID,
+      quantity: 1,
+    }));
+    const response = await request(app.getHttpServer())
+      .post('/orders')
+      .send({
+        items,
+        name: 'Bruno',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      })
+      .expect(400);
+    expect(response.body.message).toContain(
+      'El máximo es de 20 productos por pedido',
+    );
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a line with more than ten units', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/orders')
+      .send({
+        items: [{ productId: PRODUCT_ID, quantity: 11 }],
+        name: 'Bruno',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      })
+      .expect(400);
+    // The pipe reports the error of the nested line with its path.
+    expect(JSON.stringify(response.body.message)).toContain(
+      'El máximo es de 10 unidades por pedido',
+    );
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('creates the order with the channel and the payment method', async () => {    service.create.mockResolvedValue(ORDER);
 
     await request(app.getHttpServer())
       .post('/orders')
       .send({
-        productId: PRODUCT_ID,
-        quantity: 2,
+        items: [{ productId: PRODUCT_ID, quantity: 2 }],
         name: 'Bruno',
         phone: '999888777',
         deliveryChannel: 'PICKUP',
@@ -201,8 +257,7 @@ describe('the routes of the orders', () => {
     const response = await request(app.getHttpServer())
       .post('/orders')
       .send({
-        productId: PRODUCT_ID,
-        quantity: 2,
+        items: [{ productId: PRODUCT_ID, quantity: 2 }],
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',
@@ -219,8 +274,7 @@ describe('the routes of the orders', () => {
     await request(app.getHttpServer())
       .post('/orders')
       .send({
-        productId: PRODUCT_ID,
-        quantity: 2,
+        items: [{ productId: PRODUCT_ID, quantity: 2 }],
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',

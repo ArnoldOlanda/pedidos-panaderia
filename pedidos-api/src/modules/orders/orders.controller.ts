@@ -17,11 +17,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { OrdersService } from './orders.service';
+import type { OrderView } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { BusinessOrdersQueryDto } from './dto/business-orders-query.dto';
 import { UpdateOrderPaymentDto } from './dto/update-order-payment.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
-import { Order } from './order.entity';
 
 interface AuthedRequest extends Request {
   user: JwtUser;
@@ -43,7 +43,7 @@ export class OrdersController {
   async create(
     @Body() dto: CreateOrderDto,
     @Req() req: AuthedRequest,
-  ): Promise<Order> {
+  ): Promise<OrderView> {
     return this.orders.create(dto, {
       id: req.user.id,
       emailVerified: req.user.emailVerified,
@@ -58,7 +58,7 @@ export class OrdersController {
    */
   @Get('mine')
   @UseGuards(JwtAuthGuard)
-  async mine(@Req() req: AuthedRequest): Promise<Order[]> {
+  async mine(@Req() req: AuthedRequest): Promise<OrderView[]> {
     return this.orders.listMine(req.user.id);
   }
 
@@ -75,7 +75,7 @@ export class OrdersController {
   async business(
     @Query() query: BusinessOrdersQueryDto,
     @Req() req: AuthedRequest,
-  ): Promise<Order[]> {
+  ): Promise<OrderView[]> {
     return this.orders.listBusiness(
       { id: req.user.id, businessId: req.user.businessId },
       query,
@@ -88,7 +88,7 @@ export class OrdersController {
   async byProduct(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: AuthedRequest,
-  ): Promise<Order[]> {
+  ): Promise<OrderView[]> {
     return this.orders.listByProduct(productId, {
       id: req.user.id,
       businessId: req.user.businessId,
@@ -109,7 +109,7 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderPaymentDto,
     @Req() req: AuthedRequest,
-  ): Promise<Order> {
+  ): Promise<OrderView> {
     return this.orders.updatePayment(id, dto.paymentStatus, {
       id: req.user.id,
       businessId: req.user.businessId,
@@ -124,7 +124,7 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderStatusDto,
     @Req() req: AuthedRequest,
-  ): Promise<Order> {
+  ): Promise<OrderView> {
     return this.orders.updateStatus(id, dto.status, {
       id: req.user.id,
       businessId: req.user.businessId,

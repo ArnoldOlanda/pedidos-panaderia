@@ -1,30 +1,45 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEnum,
-  IsInt,
   IsOptional,
-  IsPositive,
   IsString,
   IsUUID,
-  Max,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { CreateOrderItemDto } from './create-order-item.dto';
 
 /**
  * The order of a buyer.
+ *
+ * An order is a **purchase**: the products of the cart, the data of the
+ * buyer and how the purchase is delivered and paid. The products are the
+ * `items`: one line per product of the cart, with the quantity that was
+ * asked for. The price is not sent: the backend reads the product and
+ * keeps the snapshot of the price of the day.
  *
  * The name, the phone and the address are the ones the buyer wrote on the
  * day of the order: the order is a record of what was asked for at that
  * moment, not of the profile of the buyer.
  */
 export class CreateOrderDto {
-  @IsUUID()
-  productId!: string;
-
-  @IsInt()
-  @IsPositive()
-  @Max(10, { message: 'El máximo es de 10 unidades por pedido' })
-  quantity!: number;
+  /**
+   * The lines of the cart.
+   *
+   * The nested DTO needs `@Type` and `@ValidateNested`: with
+   * `whitelist: true` the pipe drops the fields it does not know, and
+   * without them the lines arrive empty without a word.
+   */
+  @IsArray()
+  @ArrayMinSize(1, { message: 'El carrito está vacío' })
+  @ArrayMaxSize(20, { message: 'El máximo es de 20 productos por pedido' })
+  @ValidateNested({ each: true })
+  @Type(() => CreateOrderItemDto)
+  items!: CreateOrderItemDto[];
 
   @IsString({ message: 'El nombre es obligatorio' })
   @MinLength(1, { message: 'El nombre es obligatorio' })
@@ -76,7 +91,7 @@ export class CreateOrderDto {
 
   /**
    * How the order is paid: `YAPE` or `CASH`. It is a different axis from the
-   * channel: Yape is a way to pay, not a way of delivering.
+   * channel: Yape is a way of paying, not a way of delivering.
    */
   @IsOptional()
   @IsEnum(['YAPE', 'CASH'] as const, {

@@ -9,11 +9,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import {
   Between,
   DataSource,
+  In,
   LessThanOrEqual,
   MoreThanOrEqual,
   Repository,
 } from 'typeorm';
 import { Order } from './order.entity';
+import { OrderItem } from './order-item.entity';
 import { Product } from '../products/product.entity';
 import { StockService } from '../production/stock.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -22,15 +24,15 @@ import { WebpushService } from '../push/webpush.service';
 /**
  * How the order is delivered.
  *
- * It is an axis of its own: `PICKUP` (recojo en tienda) and `DELIVERY` (a
- * domicilio) are ways of delivering, never ways of paying.
+ * It is an axis of its own: `PICKUP` (recojo en tienda) and `DELIVERY`
+ * (a domicilio) are ways of delivering, never ways of paying.
  */
 export type DeliveryChannel = 'DELIVERY' | 'PICKUP';
 
 /**
  * How the order is paid.
  *
- * `YAPE` is a way to pay (like cash), never a way of delivering: the
+ * `YAPE` is a way of paying (like cash), never a way of delivering: the
  * business confirms the payment by hand, because there is no public
  * commerce API for Yape.
  */
@@ -38,6 +40,46 @@ export type PaymentMethod = 'YAPE' | 'CASH';
 
 /** What the business knows about the payment of the order. */
 export type PaymentStatus = 'PENDING' | 'PAID';
+
+/**
+ * One line of the order: a product and how many of it.
+ *
+ * The price and the name are the snapshot of the day of the purchase: the
+ * catalog can be repriced later, and the order does not change.
+ */
+export interface OrderItemView {
+  id: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+/**
+ * The order as the API returns it.
+ *
+ * An order is a purchase: the lines say what was bought and the total says
+ * what it cost. The total is **derived** from the lines, never stored: a
+ * column that holds the total is a column that ends up lying.
+ */
+export interface OrderView {
+  id: string;
+  businessId: string;
+  buyerId: string | null;
+  buyerName: string;
+  buyerPhone: string;
+  buyerAddress: string;
+  buyerNote: string | null;
+  buyerDeviceId: string | null;
+  deliveryChannel: DeliveryChannel;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  paidAt: Date | null;
+  status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
+  items: OrderItemView[];
+  total: number;
+  createdAt: Date;
+}
 
 /**
  * The filters of the board of the business.
@@ -84,11 +126,16 @@ export interface StaffIdentity {
   businessId: string;
 }
 
+/** The most units of one product in one order. */
+const MAX_UNITS_PER_PRODUCT = 10;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
+    @InjectRepository(OrderItem)
+    private readonly orderItems: Repository<OrderItem>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
     private readonly webpush: WebpushService,
     private readonly stock: StockService,
@@ -98,34 +145,55 @@ export class OrdersService {
   /**
    * Places the order of the buyer of the session.
    *
-   * The snapshot of the buyer is what the request carried, not the profile of
-   * the account: the order is a record of what was asked for that day.
+   * The order is a **purchase**: the lines of the cart, the data of the
+   * buyer and how the purchase is delivered and paid. The price of each
+   * line comes from the product, not from the request: the client never
+   * says what a product costs.
+   *
+   * Everything is written together or not at all: the order, its lines and
+   * the units it reserves. If one line has no stock, there is no order.
    */
-  async create(dto: CreateOrderDto, buyer: BuyerIdentity): Promise<Order> {
+  async create(dto: CreateOrderDto, buyer: BuyerIdentity): Promise<OrderView> {
     // A confirmed email is what keeps the accounts of rubbish out: the
     // buyer can browse the catalog without it, but ordering needs it.
     if (!buyer.emailVerified) {
       throw new ForbiddenException('Confirma tu correo para poder pedir');
     }
 
-    // The creator of the product is loaded with its business: the order
-    // belongs to that business, and that is what gives the staff access to
-    // it later.
-    const product = await this.products.findOne({
-      where: { id: dto.productId },
+    const lines = this.mergeLines(dto.items);
+
+    const products = await this.products.find({
+      where: { id: In(lines.map((line) => line.productId)) },
       relations: { createdBy: true, recipe: true },
     });
-    if (!product) {
-      throw new NotFoundException('El producto no existe');
+    const byId = new Map(products.map((product) => [product.id, product]));
+
+    // Every line is checked against the catalog of the day: the product has
+    // to exist, it has to be in the menu and it has to be available.
+    for (const line of lines) {
+      const product = byId.get(line.productId);
+      if (!product) {
+        throw new NotFoundException('El producto no existe');
+      }
+      // A hidden product is not in the menu and an exhausted one is sold
+      // out: neither of them can be ordered.
+      if (product.visibility === 'HIDDEN') {
+        throw new NotFoundException('El producto no existe');
+      }
+      if (product.visibility === 'SOLD_OUT') {
+        throw new BadRequestException('Este producto está agotado');
+      }
     }
 
-    // A hidden product is not in the menu and an exhausted one is sold out:
-    // neither of them can be ordered.
-    if (product.visibility === 'HIDDEN') {
-      throw new NotFoundException('El producto no existe');
-    }
-    if (product.visibility === 'SOLD_OUT') {
-      throw new BadRequestException('Este producto está agotado');
+    // The purchase belongs to one business: the staff of the business see
+    // the orders of the business, and a cart cannot mix two of them.
+    const businessIds = new Set(
+      products.map((product) => product.createdBy.businessId),
+    );
+    if (businessIds.size > 1) {
+      throw new BadRequestException(
+        'Los productos del carrito son de negocios distintos',
+      );
     }
 
     const deliveryChannel: DeliveryChannel = dto.deliveryChannel ?? 'DELIVERY';
@@ -142,38 +210,128 @@ export class OrdersService {
     }
 
     const order = this.orders.create({
-      productId: dto.productId,
-      businessId: product.createdBy.businessId,
+      businessId: [...businessIds][0],
       buyerId: buyer.id,
       buyerName: dto.name,
       buyerPhone: dto.phone,
       buyerAddress: deliveryChannel === 'DELIVERY' ? address : '',
       buyerNote: dto.note ?? null,
       buyerDeviceId: dto.buyerDeviceId ?? null,
-      quantity: dto.quantity,
       status: 'PENDIENTE',
       deliveryChannel,
       paymentMethod,
       paymentStatus: 'PENDING',
       paidAt: null,
-      // The snapshot of what the buyer was offered: the catalog price moves
-      // with the recipe, but the price of an order already placed does not.
-      unitPrice: product.price,
-      productName: product.name,
     });
 
-    // A product with stock control is sold with the units of its
-    // production: the order and the units it takes are written together
-    // or not at all, so an order never exists without the stock it
+    // The snapshot of what the buyer was offered: the catalog price moves
+    // with the recipe, but the price of an order already placed does not.
+    const items = lines.map((line) => {
+      const product = byId.get(line.productId)!;
+      return this.orderItems.create({
+        orderId: '',
+        productId: product.id,
+        quantity: line.quantity,
+        unitPrice: product.price,
+        productName: product.name,
+      });
+    });
+
+    // The order and its lines and the units they reserve are written
+    // together or not at all, so an order never exists without the stock it
     // reserved.
-    if (!product.stockTracked) {
-      return this.orders.save(order);
-    }
-    return this.dataSource.transaction(async (manager) => {
-      const saved = await manager.save(Order, order);
-      await this.stock.reserve(manager, saved.id, product.id, dto.quantity);
+    const linesSaved = await this.dataSource.transaction(async (manager) => {
+      const orderSaved = await manager.save(Order, order);
+      const itemsSaved = items.map((item) => {
+        item.orderId = orderSaved.id;
+        return item;
+      });
+      const saved = await manager.save(OrderItem, itemsSaved);
+      // The units are taken in a fixed order (by product): two carts with
+      // the same products in a different order would lock the batches in
+      // opposite order and could wait for each other forever.
+      const tracked = saved
+        .filter((item) => byId.get(item.productId)!.stockTracked)
+        .sort((a, b) => a.productId.localeCompare(b.productId));
+      for (const item of tracked) {
+        // A product with stock control is sold with the units of its
+        // production: the order and the units it takes are written
+        // together or not at all.
+        await this.stock.reserve(
+          manager,
+          orderSaved.id,
+          item.productId,
+          item.quantity,
+        );
+      }
       return saved;
     });
+
+    return this.toView({ ...order, items: linesSaved });
+  }
+
+  /**
+   * The lines of the cart, merged by product.
+   *
+   * Two lines of the same product are one purchase of that product: the
+   * cart is keyed by product, so the sum is what the buyer asked for. The
+   * limit of units applies to the merged quantity, not to each line.
+   */
+  private mergeLines(
+    items: CreateOrderDto['items'],
+  ): { productId: string; quantity: number }[] {
+    const quantities = new Map<string, number>();
+    for (const item of items) {
+      const current = quantities.get(item.productId) ?? 0;
+      const next = current + item.quantity;
+      if (next > MAX_UNITS_PER_PRODUCT) {
+        throw new BadRequestException(
+          'El máximo es de 10 unidades por pedido',
+        );
+      }
+      quantities.set(item.productId, next);
+    }
+    return [...quantities.entries()].map(([productId, quantity]) => ({
+      productId,
+      quantity,
+    }));
+  }
+
+  /**
+   * The order as the API returns it: the lines and the total.
+   *
+   * The total is the sum of the lines: it is derived here, not stored, so
+   * it cannot drift from what was charged.
+   */
+  private toView(order: Order): OrderView {
+    const items = (order.items ?? []).map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      productName: item.productName,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+    }));
+    return {
+      id: order.id,
+      businessId: order.businessId,
+      buyerId: order.buyerId,
+      buyerName: order.buyerName,
+      buyerPhone: order.buyerPhone,
+      buyerAddress: order.buyerAddress,
+      buyerNote: order.buyerNote,
+      buyerDeviceId: order.buyerDeviceId,
+      deliveryChannel: order.deliveryChannel,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      paidAt: order.paidAt,
+      status: order.status,
+      items,
+      total: items.reduce(
+        (sum, item) => sum + item.unitPrice * item.quantity,
+        0,
+      ),
+      createdAt: order.createdAt,
+    };
   }
 
   /**
@@ -182,18 +340,19 @@ export class OrdersService {
    * The filter is the account of the request: nobody sees the orders of
    * somebody else.
    */
-  async listMine(buyerId: string): Promise<Order[]> {
-    return this.orders.find({
+  async listMine(buyerId: string): Promise<OrderView[]> {
+    const rows = await this.orders.find({
       where: { buyerId },
       order: { createdAt: 'DESC' },
-      relations: { product: true },
+      relations: { items: true },
     });
+    return rows.map((order) => this.toView(order));
   }
 
   async listByProduct(
     productId: string,
     staff: StaffIdentity,
-  ): Promise<Order[]> {
+  ): Promise<OrderView[]> {
     const product = await this.products.findOne({
       where: { id: productId },
       relations: { createdBy: true },
@@ -207,11 +366,18 @@ export class OrdersService {
     if (product.createdBy.businessId !== staff.businessId) {
       throw new ForbiddenException('not a member of this business');
     }
-    return this.orders.find({
-      where: { productId },
-      order: { createdAt: 'DESC' },
-      relations: { product: true },
-    });
+    // An order can hold several products, so the orders of a product are
+    // the ones that have a line of it.
+    const rows = await this.orders
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'item')
+      .where('item."productId" = :productId', { productId })
+      .andWhere('order."businessId" = :businessId', {
+        businessId: staff.businessId,
+      })
+      .orderBy('order."createdAt"', 'DESC')
+      .getMany();
+    return rows.map((order) => this.toView(order));
   }
 
   /**
@@ -224,7 +390,7 @@ export class OrdersService {
   async listBusiness(
     staff: StaffIdentity,
     filters: BusinessOrderFilters = {},
-  ): Promise<Order[]> {
+  ): Promise<OrderView[]> {
     const where: Record<string, unknown> = { businessId: staff.businessId };
     if (filters.status) {
       where.status = filters.status;
@@ -251,11 +417,12 @@ export class OrdersService {
         where.createdAt = LessThanOrEqual(to);
       }
     }
-    return this.orders.find({
+    const rows = await this.orders.find({
       where,
       order: { createdAt: 'DESC' },
-      relations: { product: true },
+      relations: { items: true },
     });
+    return rows.map((order) => this.toView(order));
   }
 
   /**
@@ -285,8 +452,11 @@ export class OrdersService {
     orderId: string,
     paymentStatus: PaymentStatus,
     staff: StaffIdentity,
-  ): Promise<Order> {
-    const order = await this.orders.findOne({ where: { id: orderId } });
+  ): Promise<OrderView> {
+    const order = await this.orders.findOne({
+      where: { id: orderId },
+      relations: { items: true },
+    });
     if (!order) {
       throw new NotFoundException(`order ${orderId} not found`);
     }
@@ -297,17 +467,18 @@ export class OrdersService {
     order.paymentStatus = paymentStatus;
     // The date is the server's: the client never says when it was paid.
     order.paidAt = paymentStatus === 'PAID' ? new Date() : null;
-    return this.orders.save(order);
+    const saved = await this.orders.save(order);
+    return this.toView(saved);
   }
 
   async updateStatus(
     orderId: string,
     newStatus: 'LISTO' | 'ENTREGADO',
     staff: StaffIdentity,
-  ): Promise<Order> {
+  ): Promise<OrderView> {
     const order = await this.orders.findOne({
       where: { id: orderId },
-      relations: { product: true },
+      relations: { items: true },
     });
     if (!order) {
       throw new NotFoundException(`order ${orderId} not found`);
@@ -347,7 +518,7 @@ export class OrdersService {
           saved.buyerDeviceId,
           {
             title: 'Tu pedido está listo',
-            body: `Recoge tu pedido de ${saved.product.name}`,
+            body: `Recoge tu pedido de ${this.describeItems(saved)}`,
             tag: `order-${saved.id}`,
           },
           { orderId: saved.id },
@@ -359,6 +530,19 @@ export class OrdersService {
       }
     }
 
-    return saved;
+    return this.toView(saved);
+  }
+
+  /**
+   * The products of the order, in one line of text.
+   *
+   * The push says what is waiting: one product is named, several are
+   * counted.
+   */
+  private describeItems(order: Order): string {
+    const items = order.items ?? [];
+    if (items.length === 0) return 'tu pedido';
+    if (items.length === 1) return items[0].productName;
+    return `${items.length} productos`;
   }
 }
