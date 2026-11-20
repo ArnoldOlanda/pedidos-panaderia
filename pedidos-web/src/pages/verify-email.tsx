@@ -5,7 +5,7 @@ import { useVerifyEmail } from '../hooks/use-verify-email';
 import { toApiError } from '../lib/auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function VerifyEmailPage() {
@@ -37,20 +37,26 @@ export function VerifyEmailPage() {
   const confirmed = verify.isSuccess;
 
   return (
-    <div className="min-h-[60vh] flex items-center justify-center">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-          <h1 className="font-heading text-xl font-semibold tracking-tight">
-            Confirmación de correo
-          </h1>
-          <CardDescription>
-            {token
-              ? 'Estamos confirmando el correo de tu cuenta.'
-              : 'El enlace de confirmación no está completo. Pide un correo nuevo para confirmar tu cuenta.'}
-          </CardDescription>
-        </CardHeader>
+    <div className="mx-auto w-full max-w-md space-y-6">
+      <header className="space-y-2">
+        {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Confirmar tu correo
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {token
+            ? 'Estamos confirmando el correo de tu cuenta.'
+            : 'El enlace de confirmación no está completo. Pide un correo nuevo para confirmar tu cuenta.'}
+        </p>
+      </header>
 
+      {/* role=status rather than aria-live on the skeleton: a live region has to
+          pre-exist and announce its own content change, not the decorative bars. */}
+      <span role="status" className="sr-only">
+        {verify.isPending ? 'Confirmando tu correo' : ''}
+      </span>
+
+      <Card className="motion-card">
         <CardContent className="space-y-4">
           {!token && (
             <Alert>
@@ -89,7 +95,7 @@ export function VerifyEmailPage() {
             <Button
               type="button"
               variant="outline"
-              className="w-full"
+              className="motion-button w-full"
               disabled={resend.isPending}
               onClick={() => {
                 resend.mutate();
@@ -102,7 +108,7 @@ export function VerifyEmailPage() {
           )}
 
           {confirmed && (
-            <Button asChild className="w-full">
+            <Button asChild className="motion-button w-full">
               <Link to="/catalog">Ver el catálogo</Link>
             </Button>
           )}
@@ -110,9 +116,9 @@ export function VerifyEmailPage() {
           <p className="text-center text-sm text-muted-foreground">
             <Link
               to="/login"
-              className="font-medium text-foreground underline-offset-2 hover:underline"
+              className="motion-link font-medium text-foreground underline-offset-2 hover:underline"
             >
-              Ir al ingreso
+              Ingresar
             </Link>
           </p>
         </CardContent>

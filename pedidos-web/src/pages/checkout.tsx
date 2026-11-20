@@ -11,10 +11,9 @@ import { useAuth } from '../store/auth';
 import { useCart } from '../store/cart';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -162,19 +161,23 @@ export function CheckoutPage() {
   };
 
   return (
-    <section className="space-y-4">
-      <Link
-        to="/cart"
-        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-3.5" />
-        Carrito
-      </Link>
-
-      {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-      <h1 className="font-heading text-2xl font-semibold tracking-tight">
-        Confirmar pedido
-      </h1>
+    <section className="space-y-6">
+      <header className="space-y-2">
+        <Link
+          to="/cart"
+          className="motion-link inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft aria-hidden="true" className="size-3.5" />
+          Volver al carrito
+        </Link>
+        {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Confirmar el pedido
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Revisa lo que pediste, escribe cómo lo quieres y envíalo al negocio.
+        </p>
+      </header>
 
       {/* role=status rather than aria-live on the skeleton: a live region has to
           pre-exist and announce its own content change, not the decorative bars. */}
@@ -205,251 +208,281 @@ export function CheckoutPage() {
       )}
 
       {!isLoading && !isError && cartIsEmpty && (
-        <Card className="text-muted-foreground">
-          <CardContent className="space-y-3">
-            <p>El carrito está vacío: no hay nada que pedir.</p>
-            <Link
-              to="/catalog"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-            >
-              Ver catálogo
-            </Link>
+        <Card className="motion-card">
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              El carrito está vacío: no hay nada que pedir.
+            </p>
+            <Button asChild className="motion-button">
+              <Link to="/catalog">Ver el catálogo</Link>
+            </Button>
           </CardContent>
         </Card>
       )}
 
       {!isLoading && !isError && !cartIsEmpty && (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Card>
-            <CardHeader>
-              {/* A real h2, not CardTitle: CardTitle renders a div, which would drop the heading. */}
-              <h2 className="font-heading text-lg font-semibold tracking-tight">
-                Tu pedido
-              </h2>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <ul className="space-y-2">
-                {lines.map((line) => (
-                  <li
-                    key={line.productId}
-                    className="flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span>
-                      {line.product?.name ?? 'Producto no disponible'} ×{' '}
-                      {line.quantity}
-                      {!line.available && line.unavailableReason && (
-                        <span className="block text-xs text-destructive">
-                          {line.unavailableReason}
-                        </span>
-                      )}
-                    </span>
-                    <span className="font-medium">
-                      {line.subtotal === null
-                        ? '—'
-                        : formatPrice(line.subtotal)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-sm">
-                Total: <span className="font-semibold">{formatPrice(total)}</span>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                El precio final lo calcula el negocio al confirmar el pedido.
-              </p>
-              {lines.some((line) => !line.available) && (
-                <p className="text-sm text-destructive">
-                  Hay productos que ya no se pueden pedir. Quítalos del carrito
-                  antes de confirmar.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              {/* A real h2, not CardTitle: CardTitle renders a div, which would drop the heading. */}
-              <h2 className="font-heading text-lg font-semibold tracking-tight">
-                Datos del comprador
-              </h2>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {!signedIn && (
-                <Alert>
-                  <AlertTitle>Ingresa para hacer el pedido</AlertTitle>
-                  <AlertDescription>
+          {/*
+            The guest cannot order: the order is stored in an account. The
+            panel says it before the person fills anything, and gives the two
+            ways out.
+          */}
+          {!signedIn && (
+            <Card className="motion-card bg-muted/50">
+              <CardContent className="space-y-4">
+                <div className="space-y-1">
+                  <h2 className="font-heading text-base font-semibold">
+                    Ingresa para hacer el pedido
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
                     Los pedidos se guardan en tu cuenta, así que necesitas
-                    iniciar sesión.{' '}
-                    <Link to="/login" className="font-medium text-primary hover:underline">
-                      Ingresar
-                    </Link>
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {signedIn && emailNotVerified && (
-                <Alert>
-                  <AlertTitle>Confirma tu correo para poder pedir</AlertTitle>
-                  <AlertDescription>
-                    <span>
-                      Todavía no confirmamos el correo de tu cuenta. Te enviamos
-                      un enlace para confirmarlo.
-                    </span>{' '}
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      disabled={resend.isPending}
-                      onClick={() => {
-                        resend.mutate();
-                      }}
-                    >
-                      {resend.isPending
-                        ? 'Enviando…'
-                        : 'Reenviar el correo de confirmación'}
-                    </Button>{' '}
-                    <Link
-                      to="/sessions"
-                      className="font-medium text-primary hover:underline"
-                    >
-                      Mis sesiones
-                    </Link>
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-medium">Entrega y pago</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="delivery-channel">Canal de entrega</Label>
-                    <Select
-                      value={deliveryChannel}
-                      onValueChange={(value) =>
-                        setDeliveryChannel(value as OrderDeliveryChannel)
-                      }
-                    >
-                      <SelectTrigger id="delivery-channel" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="DELIVERY">
-                          Entrega a domicilio
-                        </SelectItem>
-                        <SelectItem value="PICKUP">Recojo en tienda</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="payment-method">Medio de pago</Label>
-                    <Select
-                      value={paymentMethod}
-                      onValueChange={(value) =>
-                        setPaymentMethod(value as OrderPaymentMethod)
-                      }
-                    >
-                      <SelectTrigger id="payment-method" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="YAPE">Yape</SelectItem>
-                        <SelectItem value="CASH">Efectivo</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">
-                      El negocio confirma el pago cuando lo verifica.
-                    </p>
-                  </div>
+                    iniciar sesión o crear una cuenta antes de confirmar.
+                  </p>
                 </div>
-              </fieldset>
-
-              <fieldset className="space-y-3 border-t border-border pt-4">
-                <legend className="text-sm font-medium">Datos del comprador</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="buyer-name">Nombre</Label>
-                    <Input
-                      id="buyer-name"
-                      type="text"
-                      autoComplete="name"
-                      maxLength={MAX_NAME_LENGTH}
-                      required
-                      value={buyer.name}
-                      onChange={(e) => setBuyer({ ...buyer, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="buyer-phone">Teléfono</Label>
-                    <Input
-                      id="buyer-phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      maxLength={MAX_NAME_LENGTH}
-                      required
-                      value={buyer.phone}
-                      onChange={(e) => setBuyer({ ...buyer, phone: e.target.value })}
-                    />
-                  </div>
-                  {addressRequired ? (
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label htmlFor="buyer-address">Dirección</Label>
-                      <Input
-                        id="buyer-address"
-                        type="text"
-                        autoComplete="street-address"
-                        maxLength={MAX_ADDRESS_LENGTH}
-                        required
-                        value={buyer.address}
-                        onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
-                      />
-                      {addressMissing && (
-                        <p className="text-xs text-destructive">
-                          {ADDRESS_REQUIRED_MESSAGE}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground sm:col-span-2">
-                      Recoges en tienda: no hace falta escribir una dirección.
-                    </p>
-                  )}
-                </div>
-
-                <Field>
-                  <FieldLabel htmlFor="buyer-note">Nota (opcional)</FieldLabel>
-                  <Textarea
-                    id="buyer-note"
-                    maxLength={MAX_NOTE_LENGTH}
-                    placeholder="Por ejemplo: sin azúcar, recoger por la tarde"
-                    value={buyer.note}
-                    onChange={(e) => setBuyer({ ...buyer, note: e.target.value })}
-                  />
-                  <FieldDescription>
-                    Lo que le digas al negocio sobre este pedido.
-                  </FieldDescription>
-                </Field>
-              </fieldset>
-
-              {orderError && (
-                <Alert variant="destructive">
-                  <p>{orderError}</p>
-                  <Button type="button" className="mt-3" onClick={() => handleSubmit()}>
-                    <RefreshCw aria-hidden="true" />
-                    Reintentar
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild className="motion-button">
+                    {/* The `next` brings the person back to this checkout
+                        once the session is open. */}
+                    <Link to="/login?next=/checkout">Ingresar</Link>
                   </Button>
-                </Alert>
-              )}
+                  <Button asChild variant="outline" className="motion-button">
+                    <Link to="/register?next=/checkout">Crear una cuenta</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-              <Button
-                type="submit"
-                disabled={pending || !buyerValid || !signedIn || emailNotVerified}
-              >
-                <Send aria-hidden="true" />
-                {pending ? 'Procesando…' : 'Confirmar pedido'}
-              </Button>
-            </CardContent>
-          </Card>
+          {signedIn && emailNotVerified && (
+            <Alert>
+              <AlertTitle>Confirma tu correo para poder pedir</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>
+                  Todavía no confirmamos el correo de tu cuenta. Te enviamos un
+                  enlace para confirmarlo.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="motion-button"
+                    disabled={resend.isPending}
+                    onClick={() => {
+                      resend.mutate();
+                    }}
+                  >
+                    {resend.isPending
+                      ? 'Enviando…'
+                      : 'Reenviar el correo de confirmación'}
+                  </Button>
+                  <Button asChild variant="ghost" size="sm" className="motion-button">
+                    <Link to="/sessions">Ver mis sesiones</Link>
+                  </Button>
+                </div>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+            <Card className="motion-card order-2 lg:order-1">
+              <CardContent className="space-y-6">
+                <fieldset className="space-y-4">
+                  <legend className="font-heading text-base font-semibold">
+                    Entrega y pago
+                  </legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor="delivery-channel">
+                        Canal de entrega
+                      </FieldLabel>
+                      <Select
+                        value={deliveryChannel}
+                        onValueChange={(value) =>
+                          setDeliveryChannel(value as OrderDeliveryChannel)
+                        }
+                      >
+                        <SelectTrigger id="delivery-channel" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="DELIVERY">
+                            Entrega a domicilio
+                          </SelectItem>
+                          <SelectItem value="PICKUP">
+                            Recojo en tienda
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="payment-method">
+                        Medio de pago
+                      </FieldLabel>
+                      <Select
+                        value={paymentMethod}
+                        onValueChange={(value) =>
+                          setPaymentMethod(value as OrderPaymentMethod)
+                        }
+                      >
+                        <SelectTrigger id="payment-method" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="YAPE">Yape</SelectItem>
+                          <SelectItem value="CASH">Efectivo</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        El negocio confirma el pago cuando lo verifica.
+                      </FieldDescription>
+                    </Field>
+                  </div>
+                </fieldset>
+
+                <fieldset className="space-y-4 border-t border-border pt-6">
+                  <legend className="font-heading text-base font-semibold">
+                    Datos del comprador
+                  </legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor="buyer-name">Nombre</FieldLabel>
+                      <Input
+                        id="buyer-name"
+                        type="text"
+                        autoComplete="name"
+                        maxLength={MAX_NAME_LENGTH}
+                        required
+                        value={buyer.name}
+                        onChange={(e) => setBuyer({ ...buyer, name: e.target.value })}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="buyer-phone">Teléfono</FieldLabel>
+                      <Input
+                        id="buyer-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        maxLength={MAX_NAME_LENGTH}
+                        required
+                        value={buyer.phone}
+                        onChange={(e) => setBuyer({ ...buyer, phone: e.target.value })}
+                      />
+                    </Field>
+                    {addressRequired ? (
+                      <Field className="sm:col-span-2">
+                        <FieldLabel htmlFor="buyer-address">Dirección</FieldLabel>
+                        <Input
+                          id="buyer-address"
+                          type="text"
+                          autoComplete="street-address"
+                          maxLength={MAX_ADDRESS_LENGTH}
+                          required
+                          aria-invalid={addressMissing}
+                          value={buyer.address}
+                          onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
+                        />
+                        {addressMissing && (
+                          <p className="text-xs text-destructive">
+                            {ADDRESS_REQUIRED_MESSAGE}
+                          </p>
+                        )}
+                      </Field>
+                    ) : (
+                      <p className="text-xs text-muted-foreground sm:col-span-2">
+                        Recoges en tienda: no hace falta escribir una dirección.
+                      </p>
+                    )}
+                  </div>
+
+                  <Field>
+                    <FieldLabel htmlFor="buyer-note">Nota (opcional)</FieldLabel>
+                    <Textarea
+                      id="buyer-note"
+                      maxLength={MAX_NOTE_LENGTH}
+                      placeholder="Por ejemplo: sin azúcar, recoger por la tarde"
+                      value={buyer.note}
+                      onChange={(e) => setBuyer({ ...buyer, note: e.target.value })}
+                    />
+                    <FieldDescription>
+                      Lo que le digas al negocio sobre este pedido.
+                    </FieldDescription>
+                  </Field>
+                </fieldset>
+
+                {orderError && (
+                  <Alert variant="destructive">
+                    <AlertDescription className="space-y-3">
+                      <p>{orderError}</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="motion-button"
+                        onClick={() => handleSubmit()}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        Reintentar el pedido
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                <Button
+                  type="submit"
+                  className="motion-button"
+                  disabled={pending || !buyerValid || !signedIn || emailNotVerified}
+                >
+                  <Send aria-hidden="true" />
+                  {pending ? 'Enviando el pedido…' : 'Confirmar el pedido'}
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="motion-card order-1 lg:order-2 lg:sticky lg:top-6">
+              <CardContent className="space-y-4">
+                <h2 className="font-heading text-base font-semibold">
+                  Tu pedido
+                </h2>
+                <ul className="space-y-2">
+                  {lines.map((line) => (
+                    <li
+                      key={line.productId}
+                      className="flex items-start justify-between gap-3 text-sm"
+                    >
+                      <span>
+                        {line.product?.name ?? 'Producto no disponible'} ×{' '}
+                        {line.quantity}
+                        {!line.available && line.unavailableReason && (
+                          <span className="block text-xs text-destructive">
+                            {line.unavailableReason}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-medium">
+                        {line.subtotal === null ? '—' : formatPrice(line.subtotal)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="space-y-1 border-t border-border pt-3">
+                  <p className="text-sm text-muted-foreground">Total</p>
+                  <p className="font-heading text-2xl font-semibold">
+                    {formatPrice(total)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    El precio final lo calcula el negocio al confirmar el pedido.
+                  </p>
+                </div>
+                {lines.some((line) => !line.available) && (
+                  <p className="text-sm text-destructive">
+                    Hay productos que ya no se pueden pedir. Quítalos del carrito
+                    antes de confirmar.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </form>
       )}
     </section>

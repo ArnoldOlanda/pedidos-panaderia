@@ -12,8 +12,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function TwoFactorPage() {
@@ -86,10 +86,12 @@ export function TwoFactorPage() {
   };
 
   return (
-    <section className="space-y-6 max-w-2xl">
-      <header className="space-y-1">
+    <section className="mx-auto w-full max-w-2xl space-y-6">
+      <header className="space-y-2">
         {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-        <h1 className="font-heading text-2xl font-semibold">Verificación en dos pasos</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Verificación en dos pasos
+        </h1>
         <p className="text-sm text-muted-foreground">
           Es opcional. Cuando está activa, al ingresar se te pide un código de
           tu app autenticadora además de la contraseña.
@@ -104,7 +106,7 @@ export function TwoFactorPage() {
 
       {status.isLoading && (
         <div aria-hidden="true" className="space-y-3">
-          <Card>
+          <Card className="motion-card">
             <CardContent className="space-y-3">
               <Skeleton className="h-5 w-1/3" />
               <Skeleton className="h-4 w-2/3" />
@@ -121,19 +123,20 @@ export function TwoFactorPage() {
             <Button
               type="button"
               variant="outline"
+              className="motion-button"
               onClick={() => {
                 void status.refetch();
               }}
             >
               <RefreshCw aria-hidden="true" />
-              Reintentar
+              Reintentar la carga
             </Button>
           </AlertDescription>
         </Alert>
       )}
 
       {!status.isLoading && !status.isError && enabled && (
-        <Card>
+        <Card className="motion-card">
           <CardHeader>
             <div className="flex items-center gap-2">
               <h2 className="font-heading text-lg font-semibold">
@@ -148,10 +151,10 @@ export function TwoFactorPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleDisable} className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="disable-password">
+              <Field>
+                <FieldLabel htmlFor="disable-password">
                   Contraseña para desactivarla
-                </Label>
+                </FieldLabel>
                 <Input
                   id="disable-password"
                   type="password"
@@ -160,18 +163,19 @@ export function TwoFactorPage() {
                   value={disablePassword}
                   onChange={(e) => setDisablePassword(e.target.value)}
                 />
-                <p className="text-xs text-muted-foreground">
+                <FieldDescription>
                   Pedimos tu contraseña para que nadie que use tu sesión pueda
                   dejar la verificación de lado.
-                </p>
-              </div>
+                </FieldDescription>
+              </Field>
 
               <Button
                 type="submit"
                 variant="outline"
+                className="motion-button"
                 disabled={disable.isPending || disablePassword.length === 0}
               >
-                {disable.isPending ? 'Desactivando…' : 'Desactivar'}
+                {disable.isPending ? 'Desactivando…' : 'Desactivar la verificación'}
               </Button>
             </form>
           </CardContent>
@@ -179,7 +183,7 @@ export function TwoFactorPage() {
       )}
 
       {!status.isLoading && !status.isError && !enabled && !setupData && (
-        <Card>
+        <Card className="motion-card">
           <CardHeader>
             <div className="flex items-center gap-2">
               <h2 className="font-heading text-lg font-semibold">
@@ -195,6 +199,7 @@ export function TwoFactorPage() {
           <CardContent>
             <Button
               type="button"
+              className="motion-button"
               disabled={setup.isPending}
               onClick={() => {
                 setup.mutate();
@@ -207,7 +212,7 @@ export function TwoFactorPage() {
       )}
 
       {!status.isLoading && !status.isError && setupData && (
-        <Card>
+        <Card className="motion-card">
           <CardHeader>
             <h2 className="font-heading text-lg font-semibold">
               Vincula tu app autenticadora
@@ -255,10 +260,10 @@ export function TwoFactorPage() {
             </div>
 
             <form onSubmit={handleEnable} className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="two-factor-code">
+              <Field>
+                <FieldLabel htmlFor="two-factor-code">
                   Código de tu app
-                </Label>
+                </FieldLabel>
                 <Input
                   id="two-factor-code"
                   type="text"
@@ -271,16 +276,16 @@ export function TwoFactorPage() {
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                 />
-                <p className="text-xs text-muted-foreground">
+                <FieldDescription>
                   Ingresa el código de 6 dígitos que muestra tu app para
                   confirmar la vinculación.
-                </p>
-              </div>
+                </FieldDescription>
+              </Field>
 
-              <div className="space-y-1">
-                <Label htmlFor="two-factor-password">
+              <Field>
+                <FieldLabel htmlFor="two-factor-password">
                   Contraseña para activarla
-                </Label>
+                </FieldLabel>
                 <Input
                   id="two-factor-password"
                   type="password"
@@ -294,12 +299,12 @@ export function TwoFactorPage() {
                     setEnableError(null);
                   }}
                 />
-                <p className="text-xs text-muted-foreground">
+                <FieldDescription>
                   Confirma tu contraseña para activar la verificación en dos
                   pasos. La pedimos para que nadie que use tu sesión pueda
                   activar un segundo factor que solo esa persona pueda usar.
-                </p>
-              </div>
+                </FieldDescription>
+              </Field>
 
               {enableError && (
                 <Alert variant="destructive">
@@ -310,17 +315,19 @@ export function TwoFactorPage() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="submit"
+                  className="motion-button"
                   disabled={
                     enable.isPending ||
                     code.length !== 6 ||
                     enablePassword.length === 0
                   }
                 >
-                  {enable.isPending ? 'Activando…' : 'Activar'}
+                  {enable.isPending ? 'Activando…' : 'Confirmar la activación'}
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
+                  className="motion-button"
                   disabled={enable.isPending}
                   onClick={() => {
                     // The secret of a canceled setup is worthless: the person
@@ -331,7 +338,7 @@ export function TwoFactorPage() {
                     setup.reset();
                   }}
                 >
-                  Cancelar
+                  Cancelar la vinculación
                 </Button>
               </div>
             </form>

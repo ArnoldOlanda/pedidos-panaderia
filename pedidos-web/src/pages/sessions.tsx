@@ -47,10 +47,12 @@ export function SessionsPage() {
 
   return (
     <section className="space-y-6">
-      <header className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-2">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-          <h1 className="font-heading text-2xl font-semibold">Mis sesiones</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">
+            Mis sesiones
+          </h1>
           <p className="text-sm text-muted-foreground">
             Revoca las sesiones que no reconozcas: la persona que las usa ya no
             podrá ingresar.
@@ -59,6 +61,7 @@ export function SessionsPage() {
         <Button
           type="button"
           variant="outline"
+          className="motion-button"
           disabled={logoutAll.isPending}
           onClick={() => {
             logoutAll.mutate();
@@ -76,7 +79,7 @@ export function SessionsPage() {
 
       {sessions.isLoading && (
         <div aria-hidden="true" className="space-y-3">
-          <Card>
+          <Card className="motion-card">
             <CardContent className="space-y-3">
               <Skeleton className="h-5 w-1/3" />
               <Skeleton className="h-4 w-1/2" />
@@ -92,19 +95,20 @@ export function SessionsPage() {
             <Button
               type="button"
               variant="outline"
+              className="motion-button"
               onClick={() => {
                 void sessions.refetch();
               }}
             >
               <RefreshCw aria-hidden="true" />
-              Reintentar
+              Reintentar la carga
             </Button>
           </AlertDescription>
         </Alert>
       )}
 
       {!sessions.isLoading && !sessions.isError && list.length === 0 && (
-        <Card className="text-muted-foreground">
+        <Card className="motion-card text-muted-foreground">
           <CardContent>
             <p>No hay sesiones activas.</p>
           </CardContent>
@@ -114,7 +118,7 @@ export function SessionsPage() {
       {!sessions.isLoading && !sessions.isError && list.length > 0 && (
         <div className="space-y-3">
           {list.map((session) => (
-            <Card key={session.id}>
+            <Card key={session.id} className="motion-card">
               <CardContent className="space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -142,12 +146,13 @@ export function SessionsPage() {
                       <Button
                         type="button"
                         variant="outline"
+                        className="motion-button"
                         disabled={revoke.isPending}
                         onClick={() => {
                           handleRevoke(session.id);
                         }}
                       >
-                        Revocar
+                        Revocar la sesión
                       </Button>
                     )}
                   </div>

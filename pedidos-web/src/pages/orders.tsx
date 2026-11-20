@@ -22,11 +22,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 function OrderCard({ order }: { order: Order }) {
   return (
     <article>
-      <Card>
-        <CardContent className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
+      <Card className="motion-card">
+        <CardContent className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-2">
             {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. */}
-            <h2 className="font-heading text-lg font-semibold">
+            <h2 className="font-heading text-base font-semibold">
               Pedido de {order.items.length}{' '}
               {order.items.length === 1 ? 'producto' : 'productos'}
             </h2>
@@ -66,16 +66,18 @@ function OrderCard({ order }: { order: Order }) {
               </p>
             )}
           </div>
-          <div className="text-right space-y-1">
-            <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
-            <Badge {...PAYMENT_STATUS_BADGE[order.paymentStatus]}>
-              {PAYMENT_STATUS_LABEL[order.paymentStatus]}
-            </Badge>
+          <div className="space-y-1 text-right">
+            <div className="flex flex-wrap justify-end gap-1">
+              <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
+              <Badge {...PAYMENT_STATUS_BADGE[order.paymentStatus]}>
+                {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+              </Badge>
+            </div>
             <p className="text-xs text-muted-foreground">
               {DELIVERY_CHANNEL_LABEL[order.deliveryChannel]} ·{' '}
               {PAYMENT_METHOD_LABEL[order.paymentMethod]}
             </p>
-            <p className="text-sm font-medium text-foreground">
+            <p className="font-heading text-lg font-semibold text-foreground">
               {formatPrice(order.total)}
             </p>
           </div>
@@ -87,7 +89,7 @@ function OrderCard({ order }: { order: Order }) {
 
 function SkeletonCard() {
   return (
-    <Card>
+    <Card className="motion-card">
       <CardContent className="space-y-3">
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-4 w-1/3" />
@@ -102,9 +104,16 @@ export function OrdersPage() {
   const { data, isLoading, isError, refetch } = useMyOrders();
 
   return (
-    <section className="space-y-4">
-      {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-      <h1 className="font-heading text-2xl font-semibold">Mis pedidos</h1>
+    <section className="space-y-6">
+      <header className="space-y-2">
+        {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Mis pedidos
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Los pedidos que hiciste, con lo que pediste y lo que pagaste.
+        </p>
+      </header>
 
       {canManageOrders && (
         <p className="text-xs text-muted-foreground">
@@ -137,28 +146,30 @@ export function OrdersPage() {
             <Button
               type="button"
               variant="outline"
+              className="motion-button"
               onClick={() => {
                 void refetch();
               }}
             >
               <RefreshCw aria-hidden="true" />
-              Reintentar
+              Reintentar la carga
             </Button>
           </AlertDescription>
         </Alert>
       )}
 
       {!isLoading && !isError && data && data.length === 0 && (
-        <Card className="text-muted-foreground">
-          <CardContent className="space-y-3">
-            <p>Todavía no hiciste ningún pedido.</p>
-            <Link
-              to="/catalog"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-            >
-              Ver catálogo
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Link>
+        <Card className="motion-card text-muted-foreground">
+          <CardContent className="space-y-4">
+            <p className="text-sm">
+              Todavía no hiciste ningún pedido.
+            </p>
+            <Button asChild className="motion-button">
+              <Link to="/catalog">
+                Ver el catálogo
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       )}
