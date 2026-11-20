@@ -5,8 +5,10 @@ import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import { usePanelProducts } from '../../hooks/use-panel-products';
 import { usePublishProduct } from '../../hooks/use-publish-product';
-import type { PublishProductInput } from '../../hooks/use-publish-product';
-import { useRenameProduct } from '../../hooks/use-rename-product';
+import {
+  useUpdateProductListing,
+  type ProductListingValues,
+} from '../../hooks/use-update-product-listing';
 import { toApiError } from '../../lib/api';
 import { formatDate, formatPercent, formatPrice, formatUnits } from '../../lib/format';
 import { PRODUCT_STATUS_BADGE, PRODUCT_STATUS_LABEL, productStatus } from '../../lib/product-status';
@@ -16,9 +18,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ProductFormDialog } from '@/components/products/product-form-dialog';
+import type { CatalogProductInput } from '@/components/products/product-form';
 import { ProductCard } from '@/components/products/product-card';
 import { ProductionDialog } from '@/components/products/production-dialog';
-import { ProductRenameDialog } from '@/components/products/product-rename-dialog';
+import { ProductListingDialog } from '@/components/products/product-listing-dialog';
 import { ProductStockActions } from '@/components/products/product-stock-actions';
 import { ProductVisibilityActions } from '@/components/products/product-visibility-actions';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
@@ -26,6 +29,10 @@ import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const LOADING_LABEL = 'Cargando productos';
+
+/** What the three states of the catalog mean, in one line. */
+const VISIBILITY_EXPLANATION =
+  'Visible: sale en la tienda. Oculto: no aparece. Agotado: aparece pero no se puede pedir.';
 
 function ProductSkeleton() {
   return (
@@ -44,19 +51,19 @@ export function AdminProductsPage() {
 
   const productsQuery = usePanelProducts();
   const publish = usePublishProduct();
-  const rename = useRenameProduct();
+  const updateListing = useUpdateProductListing();
 
   const [createOpen, setCreateOpen] = useState<boolean>(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameError, setRenameError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [listingError, setListingError] = useState<string | null>(null);
   const [productionId, setProductionId] = useState<string | null>(null);
 
   const publishErrorStatus = publish.error ? toApiError(publish.error).status : null;
 
   const products = productsQuery.data ?? [];
-  const renamingProduct: PanelProduct | null =
-    products.find((product) => product.id === renamingId) ?? null;
+  const editingProduct: PanelProduct | null =
+    products.find((product) => product.id === editingId) ?? null;
   const productionProduct: PanelProduct | null =
     products.find((product) => product.id === productionId) ?? null;
 
@@ -137,12 +144,12 @@ export function AdminProductsPage() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setRenameError(null);
-              setRenamingId(product.id);
+              setListingError(null);
+              setEditingId(product.id);
             }}
           >
             <Pencil aria-hidden="true" />
-            Renombrar
+            Editar ficha
           </Button>
           <ProductStockActions product={product} />
           <ProductVisibilityActions product={product} />
@@ -151,29 +158,33 @@ export function AdminProductsPage() {
     },
   ];
 
-  const handlePublish = (input: PublishProductInput) => {
+  const handlePublish = (input: CatalogProductInput) => {
     setServerError(null);
     publish.mutate(input, {
       onSuccess: () => {
         setCreateOpen(false);
       },
       onError: (err) => {
-        setServerError(toApiError(err).message || 'No pudimos publicar el producto');
+        setServerError(
+          toApiError(err).message || 'No pudimos agregar el producto al catálogo',
+        );
       },
     });
   };
 
-  const handleRename = (name: string) => {
-    if (!renamingId) return;
-    setRenameError(null);
-    rename.mutate(
-      { id: renamingId, name },
+  const handleListingSubmit = (input: ProductListingValues) => {
+    if (!editingId) return;
+    setListingError(null);
+    updateListing.mutate(
+      { id: editingId, ...input },
       {
         onSuccess: () => {
-          setRenamingId(null);
+          setEditingId(null);
         },
         onError: (err) => {
-          setRenameError(toApiError(err).message || 'No pudimos renombrar el producto');
+          setListingError(
+            toApiError(err).message || 'No pudimos guardar la ficha del producto',
+          );
         },
       },
     );
@@ -204,18 +215,24 @@ export function AdminProductsPage() {
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Catálogo del negocio</h1>
           {user?.name && (
-            <p className="text-sm text-muted-foreground">Estás publicando como {user.name}</p>
+            <p className="text-sm text-muted-foreground">
+              Administras el catálogo como {user.name}
+            </p>
           )}
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>
           <Plus aria-hidden="true" />
-          Publicar producto
+          Agregar al catálogo
         </Button>
       </header>
 
       <section className="space-y-3">
         {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the section without a heading element. */}
-        <h2 className="font-heading text-lg font-semibold">Productos del negocio</h2>
+        <h2 className="font-heading text-lg font-semibold">Productos del catálogo</h2>
+
+        {/* The catalog is permanent: what changes is whether a product is
+            offered, out of the menu or exhausted. */}
+        <p className="text-sm text-muted-foreground">{VISIBILITY_EXPLANATION}</p>
 
         {/* role=status rather than aria-live on the skeleton: a live region has to
             pre-exist and announce its own content change, not the decorative bars. */}
@@ -249,8 +266,9 @@ export function AdminProductsPage() {
 
         {!productsQuery.isLoading && !productsQuery.isError && products.length === 0 && (
           <Card className="text-muted-foreground">
-            <CardContent>
-              <p>Todavía no hay productos publicados.</p>
+            <CardContent className="space-y-1">
+              <p>Todavía no hay productos en el catálogo.</p>
+              <p className="text-sm">Usa «Agregar al catálogo» para poner el primero.</p>
             </CardContent>
           </Card>
         )}
@@ -263,9 +281,9 @@ export function AdminProductsPage() {
             renderCard={(product) => (
               <ProductCard
                 product={product}
-                onRename={() => {
-                  setRenameError(null);
-                  setRenamingId(product.id);
+                onEdit={() => {
+                  setListingError(null);
+                  setEditingId(product.id);
                 }}
                 onProduction={() => setProductionId(product.id)}
               />
@@ -284,15 +302,15 @@ export function AdminProductsPage() {
         onSubmit={handlePublish}
       />
 
-      <ProductRenameDialog
-        open={renamingId !== null}
+      <ProductListingDialog
+        open={editingId !== null}
         onOpenChange={(open) => {
-          if (!open) setRenamingId(null);
+          if (!open) setEditingId(null);
         }}
-        product={renamingProduct}
-        isSubmitting={rename.isPending}
-        serverError={renameError}
-        onSubmit={handleRename}
+        product={editingProduct}
+        isSubmitting={updateListing.isPending}
+        serverError={listingError}
+        onSubmit={handleListingSubmit}
       />
 
       <ProductionDialog

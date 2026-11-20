@@ -12,6 +12,7 @@ import { AcceptInvitationPage } from './pages/accept-invitation';
 import { SessionsPage } from './pages/sessions';
 import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
+import { HomePage } from './pages/home';
 import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
 import { CartPage } from './pages/cart';
@@ -38,7 +39,7 @@ export const router = createBrowserRouter([
     path: '/',
     element: <PublicLayout />,
     children: [
-      { index: true, element: <Navigate to="/catalog" replace /> },
+      { index: true, element: <HomePage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
       { path: 'verify-email', element: <VerifyEmailPage /> },

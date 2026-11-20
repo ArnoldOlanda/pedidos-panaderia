@@ -62,8 +62,13 @@ export const STARTER_PHOTOS: StarterPhoto[] = [
  * The credit of the photographs of the starter set, in one line.
  *
  * The licence asks for the author and the licence, and taste asks for the
- * credit to be one line and not a wall: this is that line.
+ * credit to be one line and not a wall: this is that line. An author that
+ * took two of the frames is named once.
  */
-export const PHOTO_CREDIT_LINE = STARTER_PHOTOS.map(
-  (photo) => `${photo.by} (${photo.licence})`,
-).join(' · ');
+export const PHOTO_CREDIT_LINE = [
+  ...new Map(
+    STARTER_PHOTOS.map((photo) => [`${photo.by}|${photo.licence}`, photo]),
+  ).values(),
+]
+  .map((photo) => `${photo.by} (${photo.licence})`)
+  .join(' · ');

@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import { ShoppingCart } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
+import { cn } from '../../lib/utils';
 import { useAuth } from '../../store/auth';
 import { useCartTotalUnits } from '../../hooks/use-cart';
 import { useLogout } from '../../hooks/use-logout';
@@ -40,43 +42,67 @@ export function PublicLayout() {
   }, [expired, acknowledgeExpiry, navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div
+      data-view="public"
+      className="flex min-h-screen flex-col bg-background text-foreground"
+    >
       <header className="border-b border-border bg-background">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
-          <Link to="/" className="font-heading text-lg font-semibold tracking-tight">
+          <Link
+            to="/"
+            className="font-heading text-base font-semibold tracking-tight whitespace-nowrap sm:text-lg"
+          >
             Pedidos Panadería
           </Link>
 
           <nav className="flex items-center gap-4 text-sm" aria-label="Navegación principal">
+            {/* The main action reads the same here and in the hero of the
+                home: "Ver el catálogo" is the way to order. */}
             <NavLink
               to="/catalog"
               className={({ isActive }) =>
-                isActive ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
+                cn(
+                  'motion-link whitespace-nowrap',
+                  isActive
+                    ? 'font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )
               }
             >
-              Catálogo
+              Ver el catálogo
             </NavLink>
             {user && (
               <NavLink
                 to="/orders"
                 className={({ isActive }) =>
-                  isActive ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  cn(
+                    'motion-link hidden sm:inline',
+                    isActive
+                      ? 'font-medium text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )
                 }
               >
                 Mis pedidos
               </NavLink>
             )}
 
+            {/* On the narrow screen the cart is the icon alone: the header
+                has no room for four words. */}
             <NavLink
               to="/cart"
               className={({ isActive }) =>
-                isActive
-                  ? 'inline-flex items-center gap-1 font-medium text-foreground'
-                  : 'inline-flex items-center gap-1 text-muted-foreground hover:text-foreground'
+                cn(
+                  'motion-link inline-flex items-center gap-1',
+                  isActive
+                    ? 'font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )
               }
               aria-label={cartUnits > 0 ? `Carrito, ${cartUnits} unidades` : 'Carrito'}
             >
-              Carrito
+              <ShoppingCart aria-hidden="true" className="size-4 sm:hidden" />
+              <span className="hidden sm:inline">Carrito</span>
               {cartUnits > 0 && (
                 <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
                   {cartUnits}
@@ -85,9 +111,17 @@ export function PublicLayout() {
             </NavLink>
 
             {!user && (
-              <Button asChild size="sm">
-                <Link to="/login">Ingresar</Link>
-              </Button>
+              <div className="flex items-center gap-3">
+                <Link
+                  to="/register"
+                  className="motion-link hidden text-muted-foreground hover:text-foreground sm:inline"
+                >
+                  Crear una cuenta
+                </Link>
+                <Button asChild size="sm" className="motion-button">
+                  <Link to="/login">Ingresar</Link>
+                </Button>
+              </div>
             )}
             {user && (
               <Button
@@ -98,12 +132,11 @@ export function PublicLayout() {
                 onClick={() => {
                   logout.mutate();
                 }}
-                className="text-muted-foreground"
+                className="motion-button text-muted-foreground"
               >
                 Salir
               </Button>
             )}
-            <PushToggle />
           </nav>
         </div>
       </header>
@@ -144,8 +177,38 @@ export function PublicLayout() {
       <footer className="border-t border-border bg-muted/30">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-muted-foreground sm:px-6">
           <PushBrowserHint />
+          {/* The notifications live in the footer: in the header they would
+              compete with the one action of the screen. Here they are a
+              quiet second button, not a filled one. */}
+          <div className="w-fit [&_button]:border [&_button]:border-border [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover]:bg-muted">
+            <PushToggle />
+          </div>
           <p>Pedidos Panadería · MVP</p>
           <p>Fotografías del set de arranque: {PHOTO_CREDIT_LINE}</p>
+          {/* On the narrow screen the header has no room for these links:
+              they live here. */}
+          <nav
+            className="flex flex-col gap-1 sm:hidden"
+            aria-label="Navegación de la cuenta"
+          >
+            {user && (
+              <Link to="/orders" className="motion-link hover:text-foreground">
+                Mis pedidos
+              </Link>
+            )}
+            {!user && (
+              <Link to="/register" className="motion-link hover:text-foreground">
+                Crear una cuenta
+              </Link>
+            )}
+          </nav>
+          {/* The staff of the business come to the panel from here. */}
+          <Link
+            to="/admin/orders"
+            className="motion-link w-fit hover:text-foreground"
+          >
+            Panel del negocio
+          </Link>
         </div>
       </footer>
       <Toaster richColors closeButton position="top-center" />

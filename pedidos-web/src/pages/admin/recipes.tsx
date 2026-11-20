@@ -198,7 +198,7 @@ export function AdminRecipesPage() {
             to="/admin/products"
             className="text-sm font-medium text-primary hover:underline"
           >
-            Publicar producto →
+            Agregar al catálogo →
           </Link>
           {canManageCatalog && (
             <Button type="button" onClick={() => setCreateOpen(true)}>

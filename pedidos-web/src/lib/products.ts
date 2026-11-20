@@ -23,6 +23,15 @@ export interface Product {
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
   /**
+   * The photograph of the product, or `null` when it has none.
+   *
+   * A product without a photograph is not broken: the public view shows the
+   * brand mark in its place.
+   */
+  imageUrl: string | null;
+  /** What the product is, in words. */
+  description: string | null;
+  /**
    * Units available right now.
    *
    * It is `null` when the product has no stock control: the null says "the
@@ -64,6 +73,24 @@ export interface PanelProduct extends Product {
 export interface CreateProductInput {
   recipeId: string;
   name: string;
+  /** The photograph of the product, when it is published with one. */
+  imageUrl?: string;
+  /** What the product is, in words. */
+  description?: string;
+}
+
+/**
+ * The listing of a product: its name, its photograph and its description.
+ *
+ * The three fields are optional: a request that carries none of them has
+ * nothing to change.
+ */
+export interface UpdateProductListingInput {
+  name?: string;
+  /** `null` takes the photograph away. */
+  imageUrl?: string | null;
+  /** `null` takes the description away. */
+  description?: string | null;
 }
 
 /**
@@ -111,6 +138,20 @@ export async function createProduct(input: CreateProductInput): Promise<PanelPro
 /** Renames a product. Only the name moves: the price comes from the recipe. */
 export async function renameProduct(id: string, name: string): Promise<PanelProduct> {
   const { data } = await api.patch<PanelProduct>(`/products/${id}`, { name });
+  return data;
+}
+
+/**
+ * Changes the listing of a product: its name, its photograph and its
+ * description.
+ *
+ * The price does not move: it comes from the recipe.
+ */
+export async function updateProductListing(
+  id: string,
+  input: UpdateProductListingInput,
+): Promise<PanelProduct> {
+  const { data } = await api.patch<PanelProduct>(`/products/${id}`, input);
   return data;
 }
 

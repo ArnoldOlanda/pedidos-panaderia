@@ -15,6 +15,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ProductDescriptionField } from './product-description-field';
+import { ProductPhotoPicker } from './product-photo-picker';
+
+/**
+ * What a product needs to enter the catalog.
+ *
+ * The photograph and the description are optional: a product without a
+ * photograph shows the mark of the bakery, and a product without a
+ * description shows only its name and its price.
+ */
+export interface CatalogProductInput extends PublishProductInput {
+  /** The photograph of the product, when it has one. */
+  imageUrl?: string;
+  /** What the product is, in words. */
+  description?: string;
+}
 
 interface ProductFormProps {
   formId: string;
@@ -22,7 +38,7 @@ interface ProductFormProps {
   serverError: string | null;
   publishErrorStatus: number | null;
   isSubmitting: boolean;
-  onSubmit: (input: PublishProductInput) => void;
+  onSubmit: (input: CatalogProductInput) => void;
 }
 
 /**
@@ -34,7 +50,11 @@ interface ProductFormProps {
  * The price is not asked: it comes from the recipe, which already knows the
  * cost of the ingredients, the labour and the utility. The form shows what the
  * product is going to cost and how much it is going to earn, so the person
- * publishing it knows what they are publishing.
+ * adding it knows what they are adding.
+ *
+ * The photograph and the description are asked here too, in the same shape
+ * the ficha editor uses: the catalog is what the buyer reads, and a product
+ * enters it complete.
  *
  * It also owns the 404 recovery the page used to own: once the selection is
  * local state, only this component can clear it when the server reports the
@@ -52,11 +72,14 @@ export function ProductForm({
 
   const [recipeId, setRecipeId] = useState('');
   const [name, setName] = useState('');
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [description, setDescription] = useState('');
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // A 404 means the selected recipe disappeared between load and submit. The
-  // selection is internal state now, so the reset lives here rather than on the
-  // page that used to own `recipeId`.
+  // selection is internal state now, so the reset lives here rather than on
+  // the page that used to own `recipeId`.
   useEffect(() => {
     if (publishErrorStatus === 404) {
       setRecipeId('');
@@ -73,11 +96,12 @@ export function ProductForm({
     if (trimmedName.length < 1 || trimmedName.length > 200) {
       return 'El nombre debe tener entre 1 y 200 caracteres';
     }
+    if (photoError) return photoError;
     if (!selectedRecipe) return 'La receta seleccionada ya no existe';
     // A recipe without a price cannot become a product: the price of the
     // product is the price of the recipe.
     if (!Number.isFinite(selectedRecipe.suggestedPrice) || selectedRecipe.suggestedPrice <= 0) {
-      return 'La receta no trae un precio válido: no se puede publicar el producto';
+      return 'La receta no trae un precio válido: el producto no se puede agregar al catálogo';
     }
     return null;
   };
@@ -92,9 +116,12 @@ export function ProductForm({
       return;
     }
 
-    const input: PublishProductInput = {
+    const trimmedDescription = description.trim();
+    const input: CatalogProductInput = {
       recipeId,
       name: name.trim(),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(trimmedDescription ? { description: trimmedDescription } : {}),
     };
 
     onSubmit(input);
@@ -138,6 +165,19 @@ export function ProductForm({
         />
       </div>
 
+      <ProductPhotoPicker
+        value={imageUrl}
+        onChange={setImageUrl}
+        fallbackName={name.trim() || 'Producto'}
+        onErrorChange={setPhotoError}
+      />
+
+      <ProductDescriptionField
+        idPrefix={idPrefix}
+        value={description}
+        onChange={setDescription}
+      />
+
       {/* What the product is going to cost and how much it is going to earn.
           It comes from the recipe: the price is not typed by hand. */}
       {selectedRecipe && (
@@ -165,7 +205,7 @@ export function ProductForm({
         if (publishErrorStatus === 403) {
           return (
             <Alert>
-              <AlertTitle>Solo el equipo del negocio puede publicar productos.</AlertTitle>
+              <AlertTitle>Solo el equipo del negocio puede agregar productos al catálogo.</AlertTitle>
               <AlertDescription>
                 <Link
                   to="/catalog"

@@ -10,7 +10,7 @@ import { ProductVisibilityActions } from './product-visibility-actions';
 
 interface ProductCardProps {
   product: PanelProduct;
-  onRename: () => void;
+  onEdit: () => void;
   onProduction: () => void;
 }
 
@@ -20,7 +20,7 @@ interface ProductCardProps {
  * It carries the numbers of the recipe (cost, price, profit and margin), the
  * stock of the product and the moves the product can make in the catalog.
  */
-export function ProductCard({ product, onRename, onProduction }: ProductCardProps) {
+export function ProductCard({ product, onEdit, onProduction }: ProductCardProps) {
   const status = productStatus(product.visibility);
   return (
     <article>
@@ -35,7 +35,7 @@ export function ProductCard({ product, onRename, onProduction }: ProductCardProp
               </p>
               {product.createdByName && (
                 <p className="text-sm text-muted-foreground">
-                  Publicado por {product.createdByName}
+                  Agregado al catálogo por {product.createdByName}
                 </p>
               )}
             </div>
@@ -69,9 +69,9 @@ export function ProductCard({ product, onRename, onProduction }: ProductCardProp
               <Package aria-hidden="true" />
               Producción
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={onRename}>
+            <Button type="button" variant="outline" size="sm" onClick={onEdit}>
               <Pencil aria-hidden="true" />
-              Renombrar
+              Editar ficha
             </Button>
             <ProductStockActions product={product} />
           </div>
