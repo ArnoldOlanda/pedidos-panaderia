@@ -21,6 +21,7 @@ import { IngredientsModule } from './modules/ingredients/ingredients.module';
 import { IngredientPurchase } from './modules/inventory/ingredient-purchase.entity';
 import { IngredientConsumption } from './modules/inventory/ingredient-consumption.entity';
 import { Order } from './modules/orders/order.entity';
+import { OrderItem } from './modules/orders/order-item.entity';
 import { OrdersModule } from './modules/orders/orders.module';
 import { Product } from './modules/products/product.entity';
 import { ProductsModule } from './modules/products/products.module';
@@ -95,6 +96,7 @@ function rateLimitNumber(
           IngredientConsumption,
           Product,
           Order,
+          OrderItem,
           ProductionBatch,
           OrderBatchAllocation,
           PushSubscription,

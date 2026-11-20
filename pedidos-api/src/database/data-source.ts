@@ -18,6 +18,7 @@ import { Ingredient } from '../modules/ingredients/ingredient.entity';
 import { IngredientPurchase } from '../modules/inventory/ingredient-purchase.entity';
 import { IngredientConsumption } from '../modules/inventory/ingredient-consumption.entity';
 import { Order } from '../modules/orders/order.entity';
+import { OrderItem } from '../modules/orders/order-item.entity';
 import { Product } from '../modules/products/product.entity';
 import { ProductionBatch } from '../modules/production/production-batch.entity';
 import { OrderBatchAllocation } from '../modules/production/order-batch-allocation.entity';
@@ -51,6 +52,7 @@ export default new DataSource({
     IngredientConsumption,
     Product,
     Order,
+    OrderItem,
     ProductionBatch,
     OrderBatchAllocation,
     PushSubscription,
