@@ -38,6 +38,18 @@ export class OrderItem {
   @JoinColumn({ name: 'productId' })
   product!: Product;
 
+  /**
+   * The place of the line in the cart.
+   *
+   * The first product the buyer put in the cart is the first line. It is
+   * what keeps the lines in the order the buyer chose, and what makes the
+   * revert of the migration deterministic: the lines of one order are
+   * written in the same transaction and share the same `createdAt`, so the
+   * moment alone would let a random uuid decide which line comes back.
+   */
+  @Column({ type: 'int' })
+  position!: number;
+
   /** How many units of this product the buyer asked for. */
   @Column({ type: 'int' })
   quantity!: number;

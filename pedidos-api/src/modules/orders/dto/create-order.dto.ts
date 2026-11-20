@@ -1,7 +1,5 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsEnum,
   IsOptional,
@@ -33,13 +31,18 @@ export class CreateOrderDto {
    * The nested DTO needs `@Type` and `@ValidateNested`: with
    * `whitelist: true` the pipe drops the fields it does not know, and
    * without them the lines arrive empty without a word.
+   *
+   * The array is checked by the **service**, not here: the pipe answers
+   * with the path of the field (`items.0.…`), and the message the buyer
+   * reads has to be a clean sentence. The service says what is wrong with
+   * the cart: that it is empty, that it has too many products, or that one
+   * of its lines has too many units.
    */
-  @IsArray()
-  @ArrayMinSize(1, { message: 'El carrito está vacío' })
-  @ArrayMaxSize(20, { message: 'El máximo es de 20 productos por pedido' })
+  @IsOptional()
+  @IsArray({ message: 'El carrito debe ser una lista de productos' })
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
-  items!: CreateOrderItemDto[];
+  items?: CreateOrderItemDto[];
 
   @IsString({ message: 'El nombre es obligatorio' })
   @MinLength(1, { message: 'El nombre es obligatorio' })

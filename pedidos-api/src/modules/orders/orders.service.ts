@@ -129,6 +129,9 @@ export interface StaffIdentity {
 /** The most units of one product in one order. */
 const MAX_UNITS_PER_PRODUCT = 10;
 
+/** The most products (lines) in one order. */
+const MAX_PRODUCTS_IN_CART = 20;
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -226,11 +229,14 @@ export class OrdersService {
 
     // The snapshot of what the buyer was offered: the catalog price moves
     // with the recipe, but the price of an order already placed does not.
-    const items = lines.map((line) => {
+    const items = lines.map((line, index) => {
       const product = byId.get(line.productId)!;
       return this.orderItems.create({
         orderId: '',
         productId: product.id,
+        // The place of the line in the cart: the first product the buyer
+        // added is the first line.
+        position: index,
         quantity: line.quantity,
         unitPrice: product.price,
         productName: product.name,
@@ -276,17 +282,29 @@ export class OrdersService {
    * Two lines of the same product are one purchase of that product: the
    * cart is keyed by product, so the sum is what the buyer asked for. The
    * limit of units applies to the merged quantity, not to each line.
+   *
+   * The limits are checked here and not in the DTO: the pipe answers with
+   * the path of the field (`items.0.…`), and the message the buyer reads
+   * has to be a clean sentence.
    */
   private mergeLines(
     items: CreateOrderDto['items'],
   ): { productId: string; quantity: number }[] {
+    if (!items || items.length === 0) {
+      throw new BadRequestException('El carrito está vacío');
+    }
+    if (items.length > MAX_PRODUCTS_IN_CART) {
+      throw new BadRequestException(
+        `El máximo es de ${MAX_PRODUCTS_IN_CART} productos por pedido`,
+      );
+    }
     const quantities = new Map<string, number>();
     for (const item of items) {
       const current = quantities.get(item.productId) ?? 0;
       const next = current + item.quantity;
       if (next > MAX_UNITS_PER_PRODUCT) {
         throw new BadRequestException(
-          'El máximo es de 10 unidades por pedido',
+          `El máximo es de ${MAX_UNITS_PER_PRODUCT} unidades por pedido`,
         );
       }
       quantities.set(item.productId, next);
@@ -304,13 +322,18 @@ export class OrdersService {
    * it cannot drift from what was charged.
    */
   private toView(order: Order): OrderView {
-    const items = (order.items ?? []).map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      productName: item.productName,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-    }));
+    const items = (order.items ?? [])
+      .slice()
+      // The lines come back in the order of the cart: the place of the line
+      // is what says which one was first.
+      .sort((a, b) => a.position - b.position)
+      .map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      }));
     return {
       id: order.id,
       businessId: order.businessId,
@@ -540,12 +563,14 @@ export class OrdersService {
    * The products of the order, in one line of text.
    *
    * The push says what is waiting: one product is named, several are
-   * counted.
+   * listed.
    */
   private describeItems(order: Order): string {
-    const items = order.items ?? [];
+    const items = (order.items ?? [])
+      .slice()
+      .sort((a, b) => a.position - b.position);
     if (items.length === 0) return 'tu pedido';
     if (items.length === 1) return items[0].productName;
-    return `${items.length} productos`;
+    return items.map((item) => item.productName).join(', ');
   }
 }

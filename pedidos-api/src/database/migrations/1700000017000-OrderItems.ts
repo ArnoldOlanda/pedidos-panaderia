@@ -12,6 +12,11 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * - `order_items` is one row per product of the purchase: how many, and the
  *   **snapshot** of the price and the name of the day. The catalog can be
  *   repriced later; the order keeps what was charged.
+ * - `order_items.position` is the place of the line in the cart: the first
+ *   product the buyer added is the first line. It is what makes the revert
+ *   deterministic: the lines of one order are written in the same
+ *   transaction and share the same `createdAt`, so ordering by the moment
+ *   alone would let a random uuid decide which line survives.
  * - The price is stored **once**: the order no longer carries its own
  *   `unitPrice`/`productName`, because two truths of the price is the defect
  *   that `catalogo-permanente` already paid for.
@@ -25,10 +30,11 @@ export class OrderItems1700000017000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      CREATE TABLE "order_items" (
+      CREATE TABLE IF NOT EXISTS "order_items" (
         "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
         "orderId" uuid NOT NULL,
         "productId" uuid NOT NULL,
+        "position" int NOT NULL,
         "quantity" int NOT NULL,
         "unitPrice" double precision NOT NULL,
         "productName" varchar(200) NOT NULL,
@@ -38,26 +44,33 @@ export class OrderItems1700000017000 implements MigrationInterface {
           REFERENCES "orders"("id") ON DELETE CASCADE,
         CONSTRAINT "FK_order_items_productId" FOREIGN KEY ("productId")
           REFERENCES "products"("id") ON DELETE RESTRICT,
-        CONSTRAINT "CHK_order_items_quantity_positive" CHECK ("quantity" > 0)
+        CONSTRAINT "CHK_order_items_quantity_positive" CHECK ("quantity" > 0),
+        CONSTRAINT "CHK_order_items_position_nonnegative" CHECK ("position" >= 0)
       )
     `);
     // The lines of an order are read together, and the orders of a product
     // are read together: the indexes follow those two access paths.
     await queryRunner.query(`
-      CREATE INDEX "IDX_order_items_orderId" ON "order_items" ("orderId")
+      CREATE INDEX IF NOT EXISTS "IDX_order_items_orderId"
+      ON "order_items" ("orderId")
     `);
     await queryRunner.query(`
-      CREATE INDEX "IDX_order_items_productId" ON "order_items" ("productId")
+      CREATE INDEX IF NOT EXISTS "IDX_order_items_productId"
+      ON "order_items" ("productId")
     `);
 
     // Every order that exists becomes one line: the order it was, with the
     // price and the name it was charged. The four columns of the order are
     // NOT NULL, so the copy cannot lose anything.
+    //
+    // The copy only happens for the orders that do not have a line yet: the
+    // migration can be applied again without duplicating them.
     await queryRunner.query(`
       INSERT INTO "order_items"
-        ("orderId", "productId", "quantity", "unitPrice", "productName", "createdAt")
-      SELECT o."id", o."productId", o."quantity", o."unitPrice", o."productName", o."createdAt"
+        ("orderId", "productId", "position", "quantity", "unitPrice", "productName", "createdAt")
+      SELECT o."id", o."productId", 0, o."quantity", o."unitPrice", o."productName", o."createdAt"
       FROM "orders" o
+      WHERE NOT EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o."id")
     `);
 
     const missing = await queryRunner.query(`
@@ -112,8 +125,20 @@ export class OrderItems1700000017000 implements MigrationInterface {
     );
 
     // An order with several lines cannot go back to the old model: the
-    // **first** line is the one that comes back. The oldest line wins, so
-    // the revert is deterministic.
+    // **first** line is the one that comes back, and the first line is the
+    // one the buyer put in the cart first (`position`).
+    //
+    // The `position` column is read only when it is there: the migration can
+    // be reverted on a base that was migrated by the previous version of it
+    // (the one without `position`), and the revert still has to work.
+    const hasPosition = await queryRunner.query(`
+      SELECT COUNT(*)::int AS count
+      FROM information_schema.columns
+      WHERE table_name = 'order_items' AND column_name = 'position'
+    `);
+    const positionColumn =
+      Number(hasPosition?.[0]?.count ?? 0) > 0 ? '"position", ' : '';
+
     await queryRunner.query(`
       UPDATE "orders" o
       SET "productId" = i."productId",
@@ -124,7 +149,7 @@ export class OrderItems1700000017000 implements MigrationInterface {
         SELECT DISTINCT ON ("orderId")
           "orderId", "productId", "quantity", "unitPrice", "productName"
         FROM "order_items"
-        ORDER BY "orderId", "createdAt", "id"
+        ORDER BY "orderId", ${positionColumn}"createdAt", "id"
       ) i
       WHERE i."orderId" = o."id"
     `);

@@ -46,6 +46,7 @@ const orderItem = (o: Partial<{
   productName: string;
   quantity: number;
   unitPrice: number;
+  position: number;
 }> = {}) => ({
   id: ITEM_ID,
   orderId: ORDER_ID,
@@ -53,6 +54,7 @@ const orderItem = (o: Partial<{
   productName: 'Pan de chocolate',
   quantity: 2,
   unitPrice: 35,
+  position: 0,
   ...o,
 });
 
@@ -316,6 +318,49 @@ describe('OrdersService', () => {
       expect(saved.items[0].unitPrice).toBe(35);
     });
 
+    it('keeps the lines in the order of the cart', async () => {
+      // The first product the buyer added is the first line: the place of
+      // the line is what says which one was first.
+      const dto = {
+        ...baseDto(),
+        items: [
+          { productId: OTHER_PRODUCT_ID, quantity: 1 },
+          { productId: PRODUCT_ID, quantity: 2 },
+        ],
+      };
+      products.find.mockResolvedValue([
+        product(),
+        product({ id: OTHER_PRODUCT_ID, name: 'Torta de chocolate', price: 70 }),
+      ]);
+      manager.findOne.mockImplementation(async () =>
+        order({
+          items: [
+            orderItem({ productId: PRODUCT_ID, quantity: 2, unitPrice: 35, position: 1 }),
+            orderItem({
+              id: 'other-item',
+              productId: OTHER_PRODUCT_ID,
+              productName: 'Torta de chocolate',
+              quantity: 1,
+              unitPrice: 70,
+              position: 0,
+            }),
+          ],
+        }),
+      );
+
+      const saved = await svc.create(dto, buyer());
+
+      expect(saved.items[0].productName).toBe('Torta de chocolate');
+      expect(saved.items[1].productName).toBe('Pan de chocolate');
+      expect(orderItems.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ productId: OTHER_PRODUCT_ID, position: 0 }),
+      );
+      expect(orderItems.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ productId: PRODUCT_ID, position: 1 }),
+      );
+    });
     it('adds up the total of the lines', async () => {
       const dto = {
         ...baseDto(),
@@ -379,6 +424,52 @@ describe('OrdersService', () => {
       await expect(svc.create(dto, buyer())).rejects.toThrow(
         'El máximo es de 10 unidades por pedido',
       );
+    });
+
+    it('refuses an empty cart with a clean message', async () => {
+      // The rules of the cart are checked here and not in the DTO: the pipe
+      // answers with the path of the field (`items.0.…`), and the message
+      // the buyer reads has to be a clean sentence.
+      const empty = { ...baseDto(), items: [] };
+
+      await expect(svc.create(empty, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(empty, buyer())).rejects.toThrow(
+        'El carrito está vacío',
+      );
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses a cart that is not there at all', async () => {
+      // The old body (a single product, no `items`) is not a cart.
+      const withoutItems = { ...baseDto(), items: undefined } as any;
+
+      await expect(svc.create(withoutItems, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(withoutItems, buyer())).rejects.toThrow(
+        'El carrito está vacío',
+      );
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('refuses a cart with more than twenty products', async () => {
+      const many = {
+        ...baseDto(),
+        items: Array.from({ length: 21 }, (_, index) => ({
+          productId: `product-${index}`,
+          quantity: 1,
+        })),
+      };
+
+      await expect(svc.create(many, buyer())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(svc.create(many, buyer())).rejects.toThrow(
+        'El máximo es de 20 productos por pedido',
+      );
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses a cart with products of two businesses', async () => {
@@ -799,7 +890,7 @@ describe('OrdersService', () => {
       );
     });
 
-    it('counts the products when the order has more than one', async () => {
+    it('lists the products when the order has more than one', async () => {
       orders.findOne.mockResolvedValue(
         order({
           items: [
@@ -819,7 +910,9 @@ describe('OrdersService', () => {
 
       expect(webpush.sendToDevice).toHaveBeenCalledWith(
         DEVICE_ID,
-        expect.objectContaining({ body: 'Recoge tu pedido de 2 productos' }),
+        expect.objectContaining({
+          body: 'Recoge tu pedido de Pan de chocolate, Torta de chocolate',
+        }),
         { orderId: ORDER_ID },
       );
     });

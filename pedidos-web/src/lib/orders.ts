@@ -176,7 +176,14 @@ export async function updateOrderPayment(
  */
 export function orderErrorMessage(err: unknown, fallback: string): string {
   const raw = (toApiError(err) as { message?: unknown }).message;
-  const first = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof first === 'string' && first.trim().length > 0) return first;
+  const messages = Array.isArray(raw) ? raw : [raw];
+  for (const message of messages) {
+    if (typeof message !== 'string') continue;
+    const text = message.trim();
+    if (text.length === 0) continue;
+    // The pipe prefixes the message of a nested field with its path
+    // (`items.0.…`): the buyer reads a sentence, not a path.
+    return text.replace(/^items\.\d+\./, '');
+  }
   return fallback;
 }

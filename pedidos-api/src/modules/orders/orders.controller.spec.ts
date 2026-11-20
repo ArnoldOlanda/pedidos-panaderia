@@ -180,53 +180,53 @@ describe('the routes of the orders', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('refuses an order with an empty cart', async () => {
+  it('refuses a cart that is not a list of products', async () => {
+    // The shape of the cart is what the pipe checks: the rules of the cart
+    // (empty, too many products, too many units) are checked by the service,
+    // which answers with a clean sentence.
     const response = await request(app.getHttpServer())
       .post('/orders')
       .send({
-        items: [],
+        items: 'todo',
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',
       })
       .expect(400);
-    expect(response.body.message).toContain('El carrito está vacío');
-    expect(service.create).not.toHaveBeenCalled();
-  });
-
-  it('refuses an order with more than twenty products', async () => {
-    const items = Array.from({ length: 21 }, () => ({
-      productId: PRODUCT_ID,
-      quantity: 1,
-    }));
-    const response = await request(app.getHttpServer())
-      .post('/orders')
-      .send({
-        items,
-        name: 'Bruno',
-        phone: '999888777',
-        address: 'Av. Siempre Viva 742',
-      })
-      .expect(400);
-    expect(response.body.message).toContain(
-      'El máximo es de 20 productos por pedido',
+    expect(JSON.stringify(response.body.message)).toContain(
+      'El carrito debe ser una lista de productos',
     );
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('refuses a line with more than ten units', async () => {
+  it('refuses a line without a product', async () => {
     const response = await request(app.getHttpServer())
       .post('/orders')
       .send({
-        items: [{ productId: PRODUCT_ID, quantity: 11 }],
+        items: [{ quantity: 1 }],
         name: 'Bruno',
         phone: '999888777',
         address: 'Av. Siempre Viva 742',
       })
       .expect(400);
-    // The pipe reports the error of the nested line with its path.
     expect(JSON.stringify(response.body.message)).toContain(
-      'El máximo es de 10 unidades por pedido',
+      'El producto del carrito no es válido',
+    );
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a line with a quantity that is not a positive number', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/orders')
+      .send({
+        items: [{ productId: PRODUCT_ID, quantity: 0 }],
+        name: 'Bruno',
+        phone: '999888777',
+        address: 'Av. Siempre Viva 742',
+      })
+      .expect(400);
+    expect(JSON.stringify(response.body.message)).toContain(
+      'La cantidad tiene que ser mayor que cero',
     );
     expect(service.create).not.toHaveBeenCalled();
   });
