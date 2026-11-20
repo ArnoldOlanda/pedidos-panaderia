@@ -182,8 +182,9 @@ export function orderErrorMessage(err: unknown, fallback: string): string {
     const text = message.trim();
     if (text.length === 0) continue;
     // The pipe prefixes the message of a nested field with its path
-    // (`items.0.…`): the buyer reads a sentence, not a path.
-    return text.replace(/^items\.\d+\./, '');
+    // (`items.0.…`, or `items.…` when the whole array is wrong): the buyer
+    // reads a sentence, not a path.
+    return text.replace(/^items(\.\d+)?\./, '');
   }
   return fallback;
 }
