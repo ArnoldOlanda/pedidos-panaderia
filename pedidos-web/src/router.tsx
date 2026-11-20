@@ -133,5 +133,15 @@ export const router = createBrowserRouter([
    * page: the person lands on the new place of the same screen.
    */
   { path: '/vendor', element: <Navigate to="/admin/orders" replace /> },
-  { path: '/vendor/*', element: <Navigate to="/admin" replace /> },
+  { path: '/vendor/orders', element: <Navigate to="/admin/orders" replace /> },
+  { path: '/vendor/products', element: <Navigate to="/admin/products" replace /> },
+  { path: '/vendor/recipes', element: <Navigate to="/admin/recipes" replace /> },
+  {
+    path: '/vendor/ingredients',
+    element: <Navigate to="/admin/ingredients" replace />,
+  },
+  {
+    path: '/vendor/invitations',
+    element: <Navigate to="/admin/invitations" replace />,
+  },
 ]);
