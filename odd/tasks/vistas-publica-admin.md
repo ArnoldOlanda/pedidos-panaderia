@@ -86,7 +86,7 @@ La migración es **aditiva**: no toca ni borra datos existentes y su `down` borr
 - [x] **T11** — Copy del panel sin "publicar diario": "Catálogo" en vez de productos publicados, "Agregar al catálogo" en vez de "Publicar producto", la visibilidad como mecanismo real, el buscador de pedidos intacto — Spec: S8 — route: subagente — commit: `74a0c2d`
 - [x] **T12** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada contra el Postgres local, e2e con `curl` (ficha guardada y leída en las tres formas; `price` sigue rechazado; `PATCH` de ficha; `BUYER` con 403 en las rutas de panel) — Spec: S11 — route: inline — commit: `acfccb1`
 - [x] **T13** — Verificación del web: `typecheck` + `build`, capturas de la vista pública a 1440/1024/768/390 con `shoot.mjs` y `CHROME_PATH=/usr/bin/brave-browser`, revisión a ojo contra la lista de taste, diff revisado por el padre — Spec: S2, S13 — route: inline
-- [ ] **T14** — Cierre: este tracker cerrado, espejo Engram actualizado, memoria de continuidad actualizada — Spec: S12 — route: inline
+- [x] **T14** — Cierre: este tracker cerrado, espejo Engram actualizado, memoria de continuidad actualizada — Spec: S12 — route: inline
 
 ## Log
 
