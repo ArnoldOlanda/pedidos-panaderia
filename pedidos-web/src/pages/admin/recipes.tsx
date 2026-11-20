@@ -31,7 +31,7 @@ function badRequestMessage(err: unknown): string {
   return apiErr.message || 'Los datos de la receta no son válidos';
 }
 
-export function VendorRecipesPage() {
+export function AdminRecipesPage() {
   const user = useAuth((s) => s.user);
   const { canManageCatalog } = usePermissions();
   const recipesQuery = useRecipes();
@@ -195,7 +195,7 @@ export function VendorRecipesPage() {
         </div>
         <div className="flex items-center gap-3">
           <Link
-            to="/vendor/products"
+            to="/admin/products"
             className="text-sm font-medium text-primary hover:underline"
           >
             Publicar producto →

@@ -38,7 +38,7 @@ function ProductSkeleton() {
   );
 }
 
-export function VendorProductsPage() {
+export function AdminProductsPage() {
   const user = useAuth((s) => s.user);
   const canPublish = usePermissions().canPublishProducts;
 

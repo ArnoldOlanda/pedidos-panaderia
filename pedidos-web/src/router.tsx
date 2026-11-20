@@ -1,6 +1,8 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { Layout } from './components/layout';
+import { AdminLayout } from './components/layout/admin-layout';
+import { PublicLayout } from './components/layout/public-layout';
 import { ProtectedRoute } from './components/protected-route';
+import { StaffRoute } from './components/staff-route';
 import { LoginPage } from './pages/login';
 import { RegisterPage } from './pages/register';
 import { VerifyEmailPage } from './pages/verify-email';
@@ -14,17 +16,27 @@ import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
 import { CartPage } from './pages/cart';
 import { CheckoutPage } from './pages/checkout';
-import { VendorProductsPage } from './pages/vendor/products';
-import { VendorOrdersPage } from './pages/vendor/orders';
-import { VendorRecipesPage } from './pages/vendor/recipes';
-import { VendorIngredientsPage } from './pages/vendor/ingredients';
-import { VendorInvitationsPage } from './pages/vendor/invitations';
+import { AdminProductsPage } from './pages/admin/products';
+import { AdminOrdersPage } from './pages/admin/orders';
+import { AdminRecipesPage } from './pages/admin/recipes';
+import { AdminIngredientsPage } from './pages/admin/ingredients';
+import { AdminInvitationsPage } from './pages/admin/invitations';
 import { NotFoundPage } from './pages/not-found';
 
+/**
+ * The two views of the app.
+ *
+ * The public one is the shop: the catalog, the cart, the checkout and the
+ * account of the buyer. The administrative one is the panel of the business,
+ * under `/admin`.
+ *
+ * The old `/vendor/*` addresses still work: they land on their new place
+ * with a redirect, so no link that was saved or shared stays dead.
+ */
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Layout />,
+    element: <PublicLayout />,
     children: [
       { index: true, element: <Navigate to="/catalog" replace /> },
       { path: 'login', element: <LoginPage /> },
@@ -61,47 +73,64 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      {
-        path: 'vendor/recipes',
-        element: (
-          <ProtectedRoute permission="canManageCatalog">
-            <VendorRecipesPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'vendor/ingredients',
-        element: (
-          <ProtectedRoute permission="canManageCatalog">
-            <VendorIngredientsPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'vendor/products',
-        element: (
-          <ProtectedRoute permission="canPublishProducts">
-            <VendorProductsPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'vendor/orders',
-        element: (
-          <ProtectedRoute permission="canManageOrders">
-            <VendorOrdersPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'vendor/invitations',
-        element: (
-          <ProtectedRoute permission="canManageStaff">
-            <VendorInvitationsPage />
-          </ProtectedRoute>
-        ),
-      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
+  {
+    path: '/admin',
+    element: (
+      <StaffRoute>
+        <AdminLayout />
+      </StaffRoute>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/admin/orders" replace /> },
+      {
+        path: 'orders',
+        element: (
+          <ProtectedRoute permission="canManageOrders">
+            <AdminOrdersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'products',
+        element: (
+          <ProtectedRoute permission="canPublishProducts">
+            <AdminProductsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'recipes',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminRecipesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'ingredients',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminIngredientsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'invitations',
+        element: (
+          <ProtectedRoute permission="canManageStaff">
+            <AdminInvitationsPage />
+          </ProtectedRoute>
+        ),
+      },
+    ],
+  },
+  /*
+   * The old addresses of the panel. They answer with a redirect, not with a
+   * page: the person lands on the new place of the same screen.
+   */
+  { path: '/vendor', element: <Navigate to="/admin/orders" replace /> },
+  { path: '/vendor/*', element: <Navigate to="/admin" replace /> },
 ]);

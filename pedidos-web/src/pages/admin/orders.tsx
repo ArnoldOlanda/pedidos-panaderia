@@ -295,7 +295,7 @@ function Filters({
   );
 }
 
-export function VendorOrdersPage() {
+export function AdminOrdersPage() {
   const user = useAuth((s) => s.user);
   const canManageOrders = usePermissions().canManageOrders;
 

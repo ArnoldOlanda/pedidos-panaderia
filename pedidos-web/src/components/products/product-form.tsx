@@ -117,7 +117,7 @@ export function ProductForm({
           </SelectContent>
         </Select>
         <Link
-          to="/vendor/recipes"
+          to="/admin/recipes"
           className="inline-block text-xs font-medium text-primary hover:underline"
         >
           Gestionar recetas →

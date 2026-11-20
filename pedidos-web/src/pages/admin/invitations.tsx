@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-export function VendorInvitationsPage() {
+export function AdminInvitationsPage() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'EMPLOYEE' | 'OWNER'>('EMPLOYEE');
   const [clientError, setClientError] = useState<string | null>(null);

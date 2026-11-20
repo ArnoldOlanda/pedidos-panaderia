@@ -336,7 +336,7 @@ export function RecipeForm({
         <CardContent className="space-y-2">
           <p>Para crear una receta primero necesitas insumos en el catálogo.</p>
           <Link
-            to="/vendor/ingredients"
+            to="/admin/ingredients"
             className="inline-block text-sm font-medium text-primary hover:underline"
           >
             Crear insumos →

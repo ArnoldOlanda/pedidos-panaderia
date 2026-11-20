@@ -22,7 +22,7 @@ export function useLogin() {
   const openSession = (context: AuthContext) => {
     setContext(context);
     navigate(
-      context.permissions.canPublishProducts ? '/vendor/products' : '/catalog',
+      context.permissions.canPublishProducts ? '/admin/products' : '/catalog',
       { replace: true },
     );
     toast.success('Sesión iniciada');

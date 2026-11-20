@@ -28,7 +28,7 @@ export function useAcceptInvitation() {
     onSuccess: (context) => {
       setContext(context);
       navigate(
-        context.permissions.canPublishProducts ? '/vendor/products' : '/catalog',
+        context.permissions.canPublishProducts ? '/admin/products' : '/catalog',
         { replace: true },
       );
       toast.success('Tu cuenta ya está activa');

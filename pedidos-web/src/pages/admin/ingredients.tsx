@@ -64,7 +64,7 @@ function writeErrorMessage(err: unknown): string {
   return apiErr.message || 'No pudimos guardar el insumo';
 }
 
-export function VendorIngredientsPage() {
+export function AdminIngredientsPage() {
   const user = useAuth((s) => s.user);
   const { canManageCatalog } = usePermissions();
   const ingredientsQuery = useIngredients();
@@ -231,7 +231,7 @@ export function VendorIngredientsPage() {
         </div>
         <div className="flex items-center gap-3">
           <Link
-            to="/vendor/recipes"
+            to="/admin/recipes"
             className="text-sm font-medium text-primary hover:underline"
           >
             Recetas →

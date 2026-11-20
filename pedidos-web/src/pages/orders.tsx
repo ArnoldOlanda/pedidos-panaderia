@@ -109,7 +109,7 @@ export function OrdersPage() {
       {canManageOrders && (
         <p className="text-xs text-muted-foreground">
           Equipo del negocio: ver pedidos recibidos{' '}
-          <Link to="/vendor/orders" className="text-primary hover:underline">
+          <Link to="/admin/orders" className="text-primary hover:underline">
             aquí
           </Link>
           .
