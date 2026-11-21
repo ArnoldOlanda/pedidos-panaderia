@@ -1,6 +1,7 @@
 # Feature: inventario
 
 > **Objetivo**: la pantalla donde el dueño mira **cuánto hay de cada insumo**, **cuánto le falta**, **cuánto vale eso** y **qué hay que comprar hoy**; y el fin del interruptor de control de stock: **todo insumo se controla siempre**.
+> **Estado**: **CERRADA** el 2026-11-21 (API 56 suites / 673 tests, e2e 31/31, migración aplicada/revertida/reaplicada).
 > **Rama**: `feat/inventario`, apilada sobre `feat/compras` → `feat/usuarios-del-negocio` → … → `feat/secure-auth` (todas sin mergear).
 > **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las doce entregas anteriores).
 > **Runner**: API `jest`; el web **no tiene runner de tests** (typecheck + build + capturas + e2e con `curl`).
@@ -87,14 +88,15 @@ El plan completo que el usuario pidió ("un módulo de compras e inventario") ti
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S10 | Tracker de la feature | inline | `docs(odd): track the inventory feature` |
-| **T2** | S6, S9 | Migración: `minStock` y el fin de `stockTracked`; entidad y DTO del insumo | inline | `feat(api): every ingredient counts its stock` |
-| **T3** | S2, S3, S5, S7 | `InventoryService`: stock, valorización, sugerencia de mínimo y "qué hay que comprar"; `GET /inventory` y `PATCH /inventory/ingredients/:id` (sólo dueño) | inline | `feat(api): the inventory tells what to buy` |
-| **T4** | S6 | La producción bloquea sin stock, con el mensaje del insumo y lo que falta | inline | `feat(api): production needs the stock it consumes` |
-| **T5** | S7, S8 | Web: `lib/inventory.ts`, hooks y la sección `/admin/inventory` | writer (web) | `feat(web): the panel shows the inventory` |
-| **T6** | S5, S8 | Web: "qué hay que comprar" prellena el formulario de compra | writer (web) | `feat(web): the inventory prefills the purchase` |
-| **T7** | S1-S10 | Verificación: suite del API, `tsc`, prettier, typecheck + build del web, migración aplicada/revertida/reaplicada, e2e con `curl`, capturas | inline | (sin commit) |
-| **T8** | S1-S10 | Cierre: tracker, espejo en Engram y memoria | inline | `docs(odd): close the inventory feature` |
+| **T1** | S1-S10 | Tracker de la feature | inline | `0760266` |
+| **T2** | S6, S9 | Migración: `minStock` y el fin de `stockTracked`; entidad y DTO del insumo | inline | `8905913` |
+| **T3** | S2, S3, S5, S7 | `InventoryService`: stock, valorización, sugerencia de mínimo y "qué hay que comprar"; `GET /inventory` y `PATCH /inventory/ingredients/:id` (sólo dueño) | inline | `83fe89e` |
+| **T4** | S6 | La producción bloquea sin stock, con el mensaje del insumo y lo que falta | inline | `83fe89e` (mismo archivo que T3) |
+| **T5** | S7, S8 | Web: `lib/inventory.ts`, `hooks/use-inventory.ts` y la sección `/admin/inventory` | inline | `5264e8a` |
+| **T6** | S5, S8 | Web: "qué hay que comprar" prellena el formulario de compra | inline | `5264e8a` (misma unidad que T5) |
+| **T4-web** | S6 | Web: el fin del interruptor de stock en los insumos | inline | `805ae16` |
+| **T7** | S1-S10 | Verificación: suite del API, `tsc`, prettier, typecheck + build del web, migración aplicada/revertida/reaplicada, e2e con `curl`, capturas | inline | `229f324` (el aviso del stock corto) y `89a9bd4` (formato) |
+| **T8** | S1-S10 | Cierre: tracker, espejo en Engram y memoria | inline | (este commit) |
 
 ## Log
 
@@ -121,12 +123,29 @@ Contexto: lo último de Engram era **P2** del plan de compras e inventario, con 
 
 ### L4 — 2026-11-21 — diseño
 
-_(pendiente)_
+1. **Las unidades**: el `stock` y el `minStock` hablan en **unidades de uso** (gramos, mililitros); los precios hablan en **unidades de compra** (el precio del insumo ya era por unidad de compra, como en `costing.ts`). Por eso el valor del stock es `(stock ÷ factor) × purchasePrice` y el mínimo se escribe en la unidad de compra (el dueño piensa en "2 kg") y viaja en unidades de uso.
+2. **La sugerencia del mínimo** se calcula en el backend: consumo promedio de los últimos 30 días ÷ 30 × 7 días de cobertura, redondeado hacia arriba a la unidad de compra y devuelto en unidades de uso. Es un número **derivado**: la sugerencia no se guarda y no pisa el mínimo del dueño (que vive en `ingredients.minStock`).
+3. **La cantidad sugerida de compra** es `mínimo × 2 − stock` (unidades de uso), convertida a la unidad de compra y redondeada hacia arriba; el precio propuesto es el último pagado por unidad de compra.
+4. **El mínimo es del dueño**: `PATCH /inventory/ingredients/:id` es `OWNER` only (403 al empleado) y la UI muestra el control sólo con `canManageInventory` (permiso nuevo, `true` sólo para el dueño). El equipo lee el inventario con `canManageCatalog`.
+5. **El fin de `stockTracked`**: la columna se borra; `available` pasa de `number | null` a `number`; `InventoryService.consume` ya no se salta ningún insumo, así que **la producción se bloquea** cuando falta stock (un insumo sin compras tiene stock 0). El mensaje sigue siendo "No hay stock de X: faltan N unidad".
+6. **El prellenado de la compra**: el diálogo de compra ya existente acepta un prop opcional `initialLines`; la página del inventario lo abre con las líneas de la sugerencia (cantidad y precio en unidad de compra). Sin el prop, el diálogo se abre vacío como siempre.
+7. **El aviso de stock corto** vive en la fila de la tabla (triángulo + stock en rojo), no sólo en la tarjeta móvil.
 
 ### L5 — 2026-11-21 — entregado
 
-_(pendiente)_
+- **API** (`8905913`, `83fe89e`, `89a9bd4`): migración `1700000022000-Inventory` (`ingredients.minStock` + se borra `ingredients.stockTracked`), `InventoryService.overview()` y `setMinStock()`, `InventoryController` (`GET /inventory` para el equipo, `PATCH /inventory/ingredients/:id` sólo del dueño), el permiso `canManageInventory` (sólo dueño) en `auth-context.ts`, `stockOf` sin `null`, `consume` sin excepciones, y `available: number` en los insumos.
+- **Web** (`805ae16`, `5264e8a`, `229f324`): `lib/inventory.ts`, `hooks/use-inventory.ts` (`inventoryKeys`, `useInventory`, `useSetMinStock`), la sección **Inventario** del panel (`/admin/inventory`, entrada en el rail con `canManageCatalog`), `MinStockEditor` (el mínimo en unidad de compra, con el botón de "usar el mínimo sugerido"), la lista **"qué hay que comprar"** con el botón **Registrar compra de lo que falta** que abre el diálogo de compra con las líneas escritas, el `prop initialLines` del diálogo, y el fin del interruptor de stock en los insumos (se borró `ingredient-stock-actions.tsx` y sus usos).
 
 ### L6 — 2026-11-21 — verificación observada
 
-_(pendiente)_
+- **Suite del API**: **56 suites / 673 tests** en verde (antes 54/652). `tsc --noEmit` en 0. `prettier --check` en verde sobre los archivos de la feature.
+- **Web**: `npm run typecheck` y `npm run build` en 0.
+- **Migración**: aplicada, **revertida** y **reaplicada** contra el Postgres local (127.0.0.1:5433/pedidos): con `minStock` presente y `stockTracked` ausente; al revertir, `stockTracked` vuelve (en `false`) y `minStock` se va; al reaplicar, `minStock` vuelve en 0 para los dos insumos de la base.
+- **e2e contra la API real** (`pedidos-api/.atl/e2e-inventario.mjs`, **31 comprobaciones en verde**): el inventario responde 200 con `items`, `totalValue`, `lowStockCount` y `purchaseSuggestion`; un insumo recién creado tiene stock 0; una compra mueve el stock (2000 g, 2 kg, valor 8); el dueño pone el mínimo (3000) y el insumo queda por debajo; la sugerencia dice 4 kg a 4; el mínimo sugerido es 0 sin consumo; el empleado lee (200) pero no escribe (403); el comprador recibe 403; un mínimo negativo es 400 y no cambia lo guardado; **la producción se rechaza** con "No hay stock de …: faltan 500 G"; y la base local quedó como estaba (mismas filas antes y después).
+- **Differential check**: el e2e de P1 (`pedidos-api/.atl/e2e-compras.mjs`) sigue **22/22 en verde** contra el código nuevo: la compra como documento, el total derivado, el proveedor, el 409 del proveedor con compras y el 400 del insumo repetido no se movieron.
+- **Capturas**: la sección de inventario (con la alerta del insumo por debajo del mínimo) y el diálogo de compra prellenado con la línea de la sugerencia.
+
+### L7 — 2026-11-21 — lo que sigue
+
+- **P3 (merma, ajustes y FIFO)**: el libro de movimientos, la merma, el ajuste por conteo físico (**sólo del dueño**) y el costo FIFO por precio de compra (que **no** cambia el precio de venta: alimenta el informe de costo real y la valorización).
+- Sin merge, sin push, sin deploy: siguen siendo decisiones del usuario.
