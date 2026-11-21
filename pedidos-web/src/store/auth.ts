@@ -24,6 +24,12 @@ export interface AuthPermissions {
   canPublishProducts: boolean;
   /** Manage the orders of the business. */
   canManageOrders: boolean;
+  /**
+   * Write on the inventory: the minimum of each ingredient. It belongs to
+   * the owner: the team reads the inventory, but the minimum is what the
+   * business buys on purpose.
+   */
+  canManageInventory: boolean;
 }
 
 /** The permissions of somebody who is not signed in: nothing. */
@@ -32,6 +38,7 @@ export const NO_PERMISSIONS: AuthPermissions = {
   canManageCatalog: false,
   canPublishProducts: false,
   canManageOrders: false,
+  canManageInventory: false,
 };
 
 export type AuthUser = {

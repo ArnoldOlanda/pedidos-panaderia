@@ -25,7 +25,9 @@ const ingredientRow = (
     name: string;
     purchasePrice: number;
     conversionFactor: number;
-    stockTracked: boolean;
+    minStock: number;
+    usageUnit: string;
+    purchaseUnit: string;
   }> = {},
 ) => ({
   id: INGREDIENT_ID,
@@ -34,7 +36,9 @@ const ingredientRow = (
   // from it.
   purchasePrice: 6.5,
   conversionFactor: 1000,
-  stockTracked: true,
+  minStock: 0,
+  usageUnit: 'G',
+  purchaseUnit: 'KG',
   ...overrides,
 });
 
@@ -100,7 +104,13 @@ describe('InventoryService', () => {
     purchases.create.mockImplementation((row: unknown) => row);
     purchases.save.mockImplementation(async (row: unknown) => row);
     purchases.find.mockImplementation(async () => [purchaseRow()]);
-    consumptions.find.mockImplementation(async () => []);
+    // The consumptions are read twice: once for the stock and once for the
+    // suggestion of the minimum (the one of the last days). The mock tells
+    // them apart by the filter of the date.
+    consumptions.find.mockImplementation(async (options?: any) => {
+      if (options?.where?.createdAt) return [];
+      return [];
+    });
     recipeIngredients.find.mockImplementation(async () => [
       { recipeId: RECIPE_ID, ingredientId: INGREDIENT_ID },
     ]);
@@ -118,7 +128,6 @@ describe('InventoryService', () => {
     products.find.mockImplementation(async () => [
       { id: PRODUCT_ID, recipeId: RECIPE_ID, price: 6 },
     ]);
-    products.save.mockImplementation(async (row: unknown) => row);
     svc = new InventoryService(
       ingredients as never,
       purchases as never,
@@ -204,7 +213,9 @@ describe('InventoryService', () => {
 
   describe('stockOf', () => {
     it('is what was bought minus what was used', async () => {
-      purchases.find.mockImplementation(async () => [purchaseRow({ quantity: 3000 })]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
       consumptions.find.mockImplementation(async () => [
         { ingredientId: INGREDIENT_ID, quantity: 500 },
       ]);
@@ -214,24 +225,182 @@ describe('InventoryService', () => {
       expect(stock.get(INGREDIENT_ID)).toBe(2500);
     });
 
-    it('is null when the stock of the ingredient is not counted', async () => {
-      ingredients.find.mockImplementation(async () => [
-        ingredientRow({ stockTracked: false }),
-      ]);
+    it('is zero for an ingredient that was never bought', async () => {
+      purchases.find.mockImplementation(async () => []);
+      consumptions.find.mockImplementation(async () => []);
 
       const stock = await svc.stockOf([INGREDIENT_ID]);
 
-      expect(stock.get(INGREDIENT_ID)).toBeNull();
+      expect(stock.get(INGREDIENT_ID)).toBe(0);
+    });
+  });
+
+  describe('overview', () => {
+    it('answers with the stock of every ingredient, in both units', async () => {
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      expect(view.items).toHaveLength(1);
+      expect(view.items[0]).toEqual(
+        expect.objectContaining({
+          id: INGREDIENT_ID,
+          name: 'Harina',
+          stock: 3000,
+          stockInPurchaseUnits: 3,
+          minStock: 0,
+          isBelowMinimum: false,
+        }),
+      );
+    });
+
+    it('values the stock at the last price paid', async () => {
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      // 3000 g at S/ 0.0065 the g is S/ 19.50.
+      expect(view.items[0].unitValue).toBeCloseTo(19.5, 5);
+      expect(view.totalValue).toBeCloseTo(19.5, 5);
+    });
+
+    it('says when the ingredient is below its minimum', async () => {
+      ingredients.find.mockImplementation(async () => [
+        ingredientRow({ minStock: 4000 }),
+      ]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      expect(view.items[0].isBelowMinimum).toBe(true);
+      expect(view.lowStockCount).toBe(1);
+    });
+
+    it('suggests a minimum from the consumption of the last days', async () => {
+      consumptions.find.mockImplementation(async (options?: any) => {
+        if (options?.where?.createdAt) {
+          // 3000 g in 30 days is 100 g a day: a week of cover is 700 g,
+          // rounded up to the kilo the business buys.
+          return [{ ingredientId: INGREDIENT_ID, quantity: 3000 }];
+        }
+        return [];
+      });
+
+      const view = await svc.overview();
+
+      expect(view.items[0].suggestedMinStock).toBe(1000);
+    });
+
+    it('suggests nothing for an ingredient that is not consumed', async () => {
+      const view = await svc.overview();
+
+      expect(view.items[0].suggestedMinStock).toBe(0);
+    });
+
+    it('proposes a whole lot of the minimum to buy', async () => {
+      ingredients.find.mockImplementation(async () => [
+        ingredientRow({ minStock: 2000 }),
+      ]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      // The stock is 3000 g and the minimum is 2000 g: it is not below.
+      expect(view.purchaseSuggestion).toHaveLength(0);
+    });
+
+    it('proposes what is missing when the stock is below the minimum', async () => {
+      ingredients.find.mockImplementation(async () => [
+        ingredientRow({ minStock: 4000 }),
+      ]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 1000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      expect(view.purchaseSuggestion).toEqual([
+        {
+          ingredientId: INGREDIENT_ID,
+          ingredientName: 'Harina',
+          purchaseUnit: 'KG',
+          // A lot of the minimum: 4000 x 2 - 1000 = 7000 g = 7 KG.
+          quantity: 7,
+          // The last price paid, in the unit the business buys.
+          unitPrice: 6.5,
+          currentStock: 1000,
+          minStock: 4000,
+        },
+      ]);
+    });
+
+    it('does not propose an ingredient whose stock is on its minimum', async () => {
+      ingredients.find.mockImplementation(async () => [
+        ingredientRow({ minStock: 3000 }),
+      ]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ quantity: 3000 }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      expect(view.items[0].isBelowMinimum).toBe(false);
+      expect(view.purchaseSuggestion).toHaveLength(0);
+    });
+
+    it('carries the last purchase of the ingredient', async () => {
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ purchasedAt: new Date('2026-11-19T00:00:00Z') }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const view = await svc.overview();
+
+      expect(view.items[0].lastPurchasedAt).toEqual(
+        new Date('2026-11-19T00:00:00Z'),
+      );
+      expect(view.items[0].lastPurchasePrice).toBe(5);
+    });
+  });
+
+  describe('setMinStock', () => {
+    it('saves the minimum of the owner', async () => {
+      const view = await svc.setMinStock(INGREDIENT_ID, 2000);
+
+      expect(ingredients.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: INGREDIENT_ID, minStock: 2000 }),
+      );
+      expect(view.minStock).toBe(2000);
+    });
+
+    it('refuses an ingredient that does not exist', async () => {
+      ingredients.findOne.mockImplementation(async () => null);
+
+      await expect(svc.setMinStock(INGREDIENT_ID, 100)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 
   describe('consume', () => {
     it('takes the ingredients of the batch from the stock', async () => {
-      await svc.consume(
-        manager as never,
-        BATCH_ID,
-        [{ ingredientId: INGREDIENT_ID, quantity: 500 }],
-      );
+      await svc.consume(manager as never, BATCH_ID, [
+        { ingredientId: INGREDIENT_ID, quantity: 500 },
+      ]);
 
       expect(savedConsumptions).toEqual([
         { batchId: BATCH_ID, ingredientId: INGREDIENT_ID, quantity: 500 },
@@ -247,18 +416,19 @@ describe('InventoryService', () => {
       expect(savedConsumptions).toHaveLength(0);
     });
 
-    it('does not take the ingredients whose stock is not counted', async () => {
+    it('refuses the batch when the ingredient was never bought', async () => {
       manager.find.mockImplementation(async (entity: { name: string }) => {
         if (entity.name === 'Ingredient') {
-          return [ingredientRow({ stockTracked: false })];
+          return [ingredientRow()];
         }
         return [];
       });
 
-      await svc.consume(manager as never, BATCH_ID, [
-        { ingredientId: INGREDIENT_ID, quantity: 4000 },
-      ]);
-
+      await expect(
+        svc.consume(manager as never, BATCH_ID, [
+          { ingredientId: INGREDIENT_ID, quantity: 500 },
+        ]),
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(savedConsumptions).toHaveLength(0);
     });
   });

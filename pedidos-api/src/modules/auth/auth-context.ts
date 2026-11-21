@@ -15,6 +15,14 @@ export interface AuthPermissions {
   canPublishProducts: boolean;
   /** Manage the orders of the business. */
   canManageOrders: boolean;
+  /**
+   * Write on the inventory: the minimum of each ingredient.
+   *
+   * The team reads the inventory (what is left of each ingredient is part
+   * of the daily work), but the minimum is the owner's number: it is what
+   * the business buys on purpose.
+   */
+  canManageInventory: boolean;
 }
 
 /**
@@ -32,6 +40,7 @@ export function permissionsForRole(role: UserRole): AuthPermissions {
     canManageCatalog: isStaff,
     canPublishProducts: isStaff,
     canManageOrders: isStaff,
+    canManageInventory: isOwner,
   };
 }
 

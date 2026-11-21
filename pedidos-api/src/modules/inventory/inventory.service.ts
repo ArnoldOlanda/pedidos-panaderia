@@ -4,8 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
-import { Ingredient } from '../ingredients/ingredient.entity';
+import { EntityManager, In, MoreThan, Repository } from 'typeorm';
+import { Ingredient, IngredientUnit } from '../ingredients/ingredient.entity';
 import { Product } from '../products/product.entity';
 import { Recipe } from '../recipes/recipe.entity';
 import { RecipeIngredient } from '../recipes/recipe-ingredient.entity';
@@ -78,6 +78,64 @@ export interface IngredientRequirement {
   quantity: number;
 }
 
+/** What the panel sees of an ingredient in the inventory. */
+export interface InventoryItemView {
+  id: string;
+  name: string;
+  usageUnit: IngredientUnit;
+  purchaseUnit: IngredientUnit;
+  conversionFactor: number;
+  /** The last price paid, per purchase unit (what the business pays). */
+  purchasePrice: number;
+  /** The stock, in usage units. */
+  stock: number;
+  /** The stock, in the unit the business buys. */
+  stockInPurchaseUnits: number;
+  /** The minimum of the owner (zero when it was never set). */
+  minStock: number;
+  /** What the backend suggests as the minimum. */
+  suggestedMinStock: number;
+  /** Whether the stock is below the minimum. */
+  isBelowMinimum: boolean;
+  /** The value of the stock of this ingredient, at the last price paid. */
+  unitValue: number;
+  /** When the ingredient was bought the last time. */
+  lastPurchasedAt: Date | null;
+  /** What one purchase unit cost the last time it was bought. */
+  lastPurchasePrice: number | null;
+}
+
+/** What the panel has to buy, and how much. */
+export interface PurchaseSuggestionLine {
+  ingredientId: string;
+  ingredientName: string;
+  purchaseUnit: IngredientUnit;
+  /** How much to buy, in the unit the business buys. */
+  quantity: number;
+  /** What one purchase unit costs (the last price paid). */
+  unitPrice: number;
+  /** The stock of today, in usage units. */
+  currentStock: number;
+  /** The minimum of the owner, in usage units. */
+  minStock: number;
+}
+
+/** The inventory of the whole business. */
+export interface InventoryView {
+  items: InventoryItemView[];
+  /** The value of the stock, at the last price paid. */
+  totalValue: number;
+  /** How many ingredients are below their minimum. */
+  lowStockCount: number;
+  /** What to buy. */
+  purchaseSuggestion: PurchaseSuggestionLine[];
+}
+
+/** The days the suggestion of the minimum looks at. */
+const SUGGESTION_DAYS = 30;
+/** The days of cover the suggestion of the minimum assumes. */
+const SUGGESTION_COVERAGE_DAYS = 7;
+
 /**
  * The inventory of the ingredients.
  *
@@ -130,34 +188,181 @@ export class InventoryService {
   /**
    * The stock of each ingredient.
    *
-   * It is `null` for the ingredients whose stock is not counted: `null`
-   * means "not counted", not "none".
+   * Every ingredient is counted: the stock is what was bought minus what
+   * was used, and zero when the ingredient was never bought.
    */
-  async stockOf(
-    ingredientIds: string[],
-  ): Promise<Map<string, number | null>> {
-    const stock = new Map<string, number | null>();
+  async stockOf(ingredientIds: string[]): Promise<Map<string, number>> {
+    const stock = new Map<string, number>();
     if (ingredientIds.length === 0) return stock;
 
-    const ingredients = await this.ingredients.find({
-      where: { id: In(ingredientIds) },
-    });
     const available = await this.availableByIngredient(ingredientIds);
-    for (const ingredient of ingredients) {
-      stock.set(
-        ingredient.id,
-        ingredient.stockTracked ? (available.get(ingredient.id) ?? 0) : null,
-      );
+    for (const ingredientId of ingredientIds) {
+      stock.set(ingredientId, available.get(ingredientId) ?? 0);
     }
     return stock;
+  }
+
+  /**
+   * The inventory of the business.
+   *
+   * It answers the three questions the panel asks: how much of each
+   * ingredient is left, how much that is worth, and what has to be bought.
+   */
+  async overview(): Promise<InventoryView> {
+    const ingredients = await this.ingredients.find({ order: { name: 'ASC' } });
+    const ids = ingredients.map((ingredient) => ingredient.id);
+
+    const available = await this.availableByIngredient(ids);
+    const lastPurchase = await this.lastPurchasesByIngredient(ids);
+    const consumed = await this.consumedInLastDays(ids);
+
+    const items: InventoryItemView[] = ingredients.map((ingredient) => {
+      const stock = available.get(ingredient.id) ?? 0;
+      const factor = ingredient.conversionFactor || 1;
+      const last = lastPurchase.get(ingredient.id) ?? null;
+      return {
+        id: ingredient.id,
+        name: ingredient.name,
+        usageUnit: ingredient.usageUnit,
+        purchaseUnit: ingredient.purchaseUnit,
+        conversionFactor: ingredient.conversionFactor,
+        purchasePrice: ingredient.purchasePrice,
+        stock,
+        stockInPurchaseUnits: stock / factor,
+        minStock: ingredient.minStock ?? 0,
+        suggestedMinStock: this.suggestMinStock(
+          consumed.get(ingredient.id) ?? 0,
+          factor,
+        ),
+        isBelowMinimum: stock < (ingredient.minStock ?? 0),
+        // The price of the ingredient is what one purchase unit costs, so
+        // the stock is valued in purchase units.
+        unitValue: (stock / factor) * ingredient.purchasePrice,
+        lastPurchasedAt: last?.purchasedAt ?? null,
+        lastPurchasePrice: last ? last.unitPrice * factor : null,
+      };
+    });
+
+    const purchaseSuggestion = items
+      .filter((item) => item.isBelowMinimum)
+      .map((item) => {
+        const factor = item.conversionFactor || 1;
+        // A whole lot of the minimum: enough to cover the minimum twice
+        // over, so the next visit to the supplier leaves room.
+        const missing = item.minStock * 2 - item.stock;
+        return {
+          ingredientId: item.id,
+          ingredientName: item.name,
+          purchaseUnit: item.purchaseUnit,
+          quantity: Math.ceil(missing / factor),
+          unitPrice: item.purchasePrice,
+          currentStock: item.stock,
+          minStock: item.minStock,
+        };
+      });
+
+    return {
+      items,
+      totalValue: items.reduce((total, item) => total + item.unitValue, 0),
+      lowStockCount: items.filter((item) => item.isBelowMinimum).length,
+      purchaseSuggestion,
+    };
+  }
+
+  /**
+   * Sets the minimum of an ingredient.
+   *
+   * It is the owner's number: the backend suggests one, but this is the
+   * one that counts.
+   */
+  async setMinStock(id: string, minStock: number): Promise<InventoryItemView> {
+    const ingredient = await this.ingredients.findOne({ where: { id } });
+    if (!ingredient) {
+      throw new NotFoundException('El insumo no existe');
+    }
+    ingredient.minStock = minStock;
+    await this.ingredients.save(ingredient);
+    const view = await this.overview();
+    const item = view.items.find((row) => row.id === id);
+    if (!item) {
+      throw new NotFoundException('El insumo no existe');
+    }
+    return item;
+  }
+
+  /**
+   * The minimum the backend suggests for an ingredient.
+   *
+   * It is what the ingredient is consumed at, on average, over the last
+   * month, kept for a week. The suggestion is rounded up to the unit the
+   * business buys, because a fraction of a kilo of flour is not something
+   * anybody buys.
+   */
+  private suggestMinStock(
+    consumedInLastDays: number,
+    conversionFactor: number,
+  ): number {
+    const factor = conversionFactor || 1;
+    const daily = consumedInLastDays / SUGGESTION_DAYS;
+    const inPurchaseUnits = Math.ceil(
+      (daily * SUGGESTION_COVERAGE_DAYS) / factor,
+    );
+    return inPurchaseUnits * factor;
+  }
+
+  /**
+   * How much of each ingredient was consumed in the last days.
+   */
+  private async consumedInLastDays(
+    ingredientIds: string[],
+  ): Promise<Map<string, number>> {
+    const consumed = new Map<string, number>();
+    if (ingredientIds.length === 0) return consumed;
+
+    const since = new Date(Date.now() - SUGGESTION_DAYS * 24 * 60 * 60 * 1000);
+    const rows = await this.consumptions.find({
+      where: {
+        ingredientId: In(ingredientIds),
+        createdAt: MoreThan(since),
+      },
+    });
+    for (const row of rows) {
+      consumed.set(
+        row.ingredientId,
+        (consumed.get(row.ingredientId) ?? 0) + row.quantity,
+      );
+    }
+    return consumed;
+  }
+
+  /**
+   * The last purchase of each ingredient: when it was bought and what one
+   * usage unit cost.
+   */
+  private async lastPurchasesByIngredient(
+    ingredientIds: string[],
+  ): Promise<Map<string, IngredientPurchase>> {
+    const last = new Map<string, IngredientPurchase>();
+    if (ingredientIds.length === 0) return last;
+
+    const rows = await this.purchases.find({
+      where: { ingredientId: In(ingredientIds) },
+      order: { purchasedAt: 'DESC' },
+    });
+    for (const row of rows) {
+      if (!last.has(row.ingredientId)) {
+        last.set(row.ingredientId, row);
+      }
+    }
+    return last;
   }
 
   /**
    * Takes the ingredients of a production batch from the stock.
    *
    * It is called inside the transaction of the batch: the batch and the
-   * consumption are written together or not at all. An ingredient whose
-   * stock is not counted is not taken (it has no stock to take).
+   * consumption are written together or not at all. Every ingredient is
+   * counted, so every one of them is taken.
    *
    * When the stock is short, the batch does not exist: the message says
    * which ingredient is missing and how much of it.
@@ -180,16 +385,14 @@ export class InventoryService {
 
     const rows: IngredientConsumption[] = [];
     for (const requirement of requirements) {
-      const ingredient = ingredients.find((i) => i.id === requirement.ingredientId);
+      const ingredient = ingredients.find(
+        (i) => i.id === requirement.ingredientId,
+      );
       if (!ingredient) {
         throw new BadRequestException(
           `El insumo ${requirement.ingredientId} no existe`,
         );
       }
-      // The stock of this ingredient is not counted: there is nothing to
-      // take from it.
-      if (!ingredient.stockTracked) continue;
-
       const free = available.get(ingredient.id) ?? 0;
       if (free < requirement.quantity) {
         const missing = requirement.quantity - free;

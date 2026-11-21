@@ -16,6 +16,7 @@ const OWNER_PERMISSIONS = {
   canManageCatalog: true,
   canPublishProducts: true,
   canManageOrders: true,
+  canManageInventory: true,
 };
 
 describe('permissionsForRole', () => {
@@ -31,6 +32,8 @@ describe('permissionsForRole', () => {
       canManageCatalog: true,
       canPublishProducts: true,
       canManageOrders: true,
+      // The employee reads the inventory, but the minimum is the owner's.
+      canManageInventory: false,
     });
   });
 
@@ -40,6 +43,7 @@ describe('permissionsForRole', () => {
       canManageCatalog: false,
       canPublishProducts: false,
       canManageOrders: false,
+      canManageInventory: false,
     });
   });
 

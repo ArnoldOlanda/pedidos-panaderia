@@ -7,6 +7,7 @@ import { Recipe } from '../recipes/recipe.entity';
 import { RecipeIngredient } from '../recipes/recipe-ingredient.entity';
 import { IngredientConsumption } from './ingredient-consumption.entity';
 import { IngredientPurchase } from './ingredient-purchase.entity';
+import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
 
 /**
@@ -30,6 +31,7 @@ import { InventoryService } from './inventory.service';
     AuthModule,
   ],
   providers: [InventoryService],
+  controllers: [InventoryController],
   exports: [InventoryService],
 })
 export class InventoryModule {}
