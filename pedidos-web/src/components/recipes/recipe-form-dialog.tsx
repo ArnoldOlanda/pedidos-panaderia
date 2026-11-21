@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Save, X } from 'lucide-react';
-import { useRecipe } from '../../hooks/use-recipe';
+import { useRecipe } from '../../hooks/use-recipes';
 import { toApiError } from '@/lib/api';
 import type { RecipeFormInput, RecipeIngredientInput } from '@/lib/recipes';
 import { Button } from '@/components/ui/button';

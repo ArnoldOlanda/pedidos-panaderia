@@ -1,9 +1,11 @@
 import { Button } from '@/components/ui/button';
 import { detectProblematicBrowser, getBrowserPushSupport, type ProblematicBrowser } from '../lib/push';
-import { usePushPublicKey } from '../hooks/use-push-public-key';
-import { usePushSubscriptions } from '../hooks/use-push-subscriptions';
-import { useSubscribePush } from '../hooks/use-subscribe-push';
-import { useUnsubscribePush } from '../hooks/use-unsubscribe-push';
+import {
+  usePushPublicKey,
+  usePushSubscriptions,
+  useSubscribePush,
+  useUnsubscribePush,
+} from '../hooks/use-push';
 
 // The busy announcement is defined once so the busy button's accessible name and
 // the live regions that announce it cannot drift apart.

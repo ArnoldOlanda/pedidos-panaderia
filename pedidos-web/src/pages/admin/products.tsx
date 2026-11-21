@@ -3,12 +3,12 @@ import { Package, Pencil, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import { usePanelProducts } from '../../hooks/use-panel-products';
-import { usePublishProduct } from '../../hooks/use-publish-product';
 import {
+  usePanelProducts,
+  usePublishProduct,
   useUpdateProductListing,
   type ProductListingValues,
-} from '../../hooks/use-update-product-listing';
+} from '../../hooks/use-products';
 import { toApiError } from '../../lib/api';
 import { formatDate, formatPercent, formatPrice, formatUnits } from '../../lib/format';
 import { PRODUCT_STATUS_BADGE, PRODUCT_STATUS_LABEL, productStatus } from '../../lib/product-status';

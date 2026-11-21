@@ -3,10 +3,12 @@ import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import { useRecipes } from '../../hooks/use-recipes';
-import { useCreateRecipe } from '../../hooks/use-create-recipe';
-import { useUpdateRecipe } from '../../hooks/use-update-recipe';
-import { useDeleteRecipe } from '../../hooks/use-delete-recipe';
+import {
+  useCreateRecipe,
+  useDeleteRecipe,
+  useRecipes,
+  useUpdateRecipe,
+} from '../../hooks/use-recipes';
 import { toApiError } from '../../lib/api';
 import { formatPrice, formatPercent } from '../../lib/format';
 import type { Recipe, RecipeFormInput } from '../../lib/recipes';

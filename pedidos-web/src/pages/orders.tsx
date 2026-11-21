@@ -1,6 +1,6 @@
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useMyOrders } from '../hooks/use-my-orders';
+import { useMyOrders } from '../hooks/use-orders';
 import { usePermissions } from '../hooks/use-permissions';
 import { formatPrice } from '../lib/format';
 import type { Order } from '../lib/orders';

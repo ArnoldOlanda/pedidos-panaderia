@@ -6,8 +6,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../store/auth';
 import { useCartTotalUnits } from '../../hooks/use-cart';
-import { useLogout } from '../../hooks/use-logout';
-import { useResendVerification } from '../../hooks/use-resend-verification';
+import { useLogout, useResendVerification } from '../../hooks/use-auth';
 import { PHOTO_CREDIT_LINE } from '../../lib/photos';
 import { PushBrowserHint, PushToggle } from '../push-toggle';
 

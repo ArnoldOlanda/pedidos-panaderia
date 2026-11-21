@@ -1,5 +1,5 @@
 import { Eye, EyeOff, PackageX } from 'lucide-react';
-import { useUpdateProductVisibility } from '@/hooks/use-update-product-visibility';
+import { useUpdateProductVisibility } from '@/hooks/use-products';
 import type { PanelProduct, ProductVisibility } from '@/lib/products';
 import { Button } from '@/components/ui/button';
 
