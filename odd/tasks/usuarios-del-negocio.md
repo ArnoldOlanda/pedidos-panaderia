@@ -27,6 +27,9 @@ El flujo de invitaciones, con su tabla, sus tokens y sus correos, **desaparece**
 - **S10 — Quién puede hacerlo**: sólo el **dueño** (`canManageStaff`, que hoy significa exactamente "gestionar el equipo"). El empleado no ve la pantalla ni los endpoints.
 - **S11 — Reglas del repo**: TypeORM 0.3/1.x, `class-validator` en los DTOs, `ValidationPipe` con `whitelist: true`, specs unitarias con repos mockeados **más** un e2e con `curl` contra el Postgres local, mensajes al usuario en español **neutral sin voseo**, código e identificadores en inglés, newline final, Conventional Commits, **sin atribución de IA**.
 - **S12 — Sin merge, sin push, sin deploy**: el merge y el deploy son del usuario.
+- **S14 — El dueño cambia su propia contraseña desde el panel**: una pantalla en el panel (`/admin/password`) donde escribe la nueva. **No se le pide la contraseña actual**: la sesión ya está abierta y la contraseña que va a reemplazar es justamente la que quiere dejar de usar. La sesión que hace el cambio **sobrevive**; las demás se cierran.
+- **S15 — El dueño fija la contraseña de un vendedor**: en la fila de cada miembro del equipo, una acción **"Cambiar contraseña"** con un campo que puede quedar vacío (la genera el servidor) y un botón **"Generar"**. La casilla **"Enviar las credenciales por correo"** funciona como en el alta: marcada por defecto, y si se desmarca la contraseña se muestra una sola vez en pantalla.
+- **S16 — Cambiar una contraseña mata las sesiones de esa cuenta**: la contraseña que estaba en uso deja de servir y las sesiones abiertas con ella se cierran. Es la misma regla del reset por correo.
 - **S13 — Los compradores no se tocan**: el registro público (`POST /auth/register`), la verificación de correo y la cuenta del comprador **siguen igual**. Esta entrega no toca el flujo del comprador.
 
 ## Decisiones de diseño
@@ -41,6 +44,9 @@ El flujo de invitaciones, con su tabla, sus tokens y sus correos, **desaparece**
 - **D8 — El footer público lleva a `/admin/login`**: el link "Panel del negocio" del footer pasa de `/admin/orders` a `/admin/login`: si no hay sesión, se llega a la entrada del equipo y no a un expulsón.
 - **D9 — `canManageStaff` conserva el nombre**: su significado ya era "gestionar el equipo"; lo que cambia es el mecanismo (CRUD en vez de invitaciones). El permiso no se renombra para no romper el contrato de `/auth/me`.
 - **D11 — El mensaje del login no filtra**: una cuenta desactivada con **contraseña incorrecta** responde con el mismo "Credenciales inválidas" que un correo inexistente (el chequeo de `isActive` va **después** de verificar la contraseña, y el usuario inexistente sigue pasando por el `DUMMY_HASH` para que el tiempo de respuesta no lo distinga). Una cuenta desactivada con **contraseña correcta** responde con el mensaje específico "Esta cuenta está desactivada. Pide al dueño del negocio que la active.": quien ya sabe la contraseña no aprende nada sensible, y el equipo desactivado tiene una salida (pedir que lo activen) en vez de insistir con la misma clave. Desactivar **revoca las sesiones abiertas** y el login de una cuenta desactivada **no crea sesión**; tampoco puede entrar por 2FA.
+- **D12 — Dos rutas y no una**: `PATCH /auth/password` (la del que tiene la sesión abierta) y `PATCH /users/:id/password` (la que el dueño le pone a un miembro del equipo). La razón es la **sesión**: en la ruta propia se sabe cuál sesión está cambiando la contraseña y puede sobrevivir; en la del equipo, la persona afectada no está en esa sesión y todas las suyas deben morir. Con una sola ruta el dueño se echaría del panel al cambiarse la suya.
+- **D13 — El dueño no puede usar la ruta del equipo para su propia cuenta**: se responde 400 con "Cambia tu propia contraseña desde tu perfil, no desde el equipo". Por la misma razón de D12.
+- **D14 — El `passwordHash` es `select: false`**: la entidad lo esconde de las consultas por defecto, así que la búsqueda tiene que pedirlo explícitamente (`select: { id: true, passwordHash: true }`). Sin eso, el `findOne` devuelve la fila sin hash y el servicio la toma por una cuenta inexistente.
 - **D10 — La migración borra la tabla, no las filas de `users`**: `invitations` no tiene datos que conservar (sólo invitaciones pendientes). El `down` recrea la tabla como estaba, para que el revert sea simétrico.
 
 ## Contrato de API
@@ -92,6 +98,7 @@ Cuerpo:    Hola <nombre>,
 - [x] **T6** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada, e2e con `curl` (alta con contraseña escrita, alta con generada, correo con credenciales, listado, desactivación, reenvío, `BUYER` y `EMPLOYEE` con 403, ruta de invitación con 404) — Spec: S11 — route: inline
 - [x] **T7** — Verificación del web: `typecheck` + `build`, capturas de `/admin/users` y de los dos logins, revisión del diff — Spec: S10-S11 — route: inline
 - [x] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
+- [x] **T9** — El cambio de contraseñas: `PATCH /auth/password` (la propia, sin pedir la actual, con la sesión que la cambia viva), `PATCH /users/:id/password` (la de un miembro del equipo, escrita o generada, con el correo opcional), la pantalla `/admin/password`, la acción por fila en `/admin/users`, el diálogo de credenciales de una sola vez compartido, y las specs de las dos rutas — Spec: S14-S16 — route: inline — commits: `a8c47c7`, `3626f85`
 
 ## Log
 
@@ -241,3 +248,46 @@ La entrega toca **datos** (la migración borra una tabla), así que corrió **ve
 - `DROP TABLE IF EXISTS "invitations"` **descarta sin aviso** las invitaciones pendientes si se despliega con filas en la tabla. El `down` recrea la tabla **vacía**: un revert posterior a un `up` con datos no devuelve los tokens (irreversible de hecho). Es el diseño de D10, pero conviene tenerlo presente al desplegar.
 - Las **contraseñas en claro** viajan en la respuesta HTTP, en el correo y —con `MAILER_PROVIDER=none`, o sea en desarrollo— **en el log del servidor**. Es el diseño de D2/D5; en producción el arranque se niega con `none`.
 - El **refactor de hooks** que el subagente hizo y el padre revirtió (L6) **queda disponible** como trabajo no pedido: si el usuario lo quiere, entra con su propio tracker y su verificación.
+
+### L8 — 2026-11-21 — T9: el dueño cambia contraseñas (evidencia)
+
+**Lo que pidió el usuario**: *"como usuario dueno quisiera poder cambiar mi password y la de mis vendedores sin problema, osea editar el passowrd."*
+
+**Las tres decisiones que tomó**:
+1. La **suya**, en el panel y **sin pedir la contraseña actual**.
+2. La del vendedor, **escribiéndola o generándola**.
+3. El correo de las credenciales nuevas, **opcional** (como en el alta).
+
+**API** (commits `a8c47c7`):
+
+| Ruta | Qué hace |
+|---|---|
+| `PATCH /auth/password` | el dueño cambia la suya: no se pide la actual, la nueva tiene que pasar la política y **no puede ser la que ya usa** (400 "La nueva contraseña es igual a la que usás ahora"), y **la sesión que hace el cambio sobrevive** mientras las otras se cierran |
+| `PATCH /users/:id/password` | el dueño fija la de un miembro del equipo: escrita o generada, con el correo opcional; **todas** las sesiones de ese usuario mueren; el dueño no puede usarla sobre su propia cuenta (400) |
+
+**Web** (commit `3626f85`): la pantalla `/admin/password` (con el enlace en el rail del panel), la acción **"Cambiar contraseña"** por fila en `/admin/users`, y el diálogo de credenciales de una sola vez, ahora compartido entre las dos pantallas (`components/admin/credentials-dialog.tsx`).
+
+**Verificación**:
+
+- **Suite del API**: **48 suites / 608 tests** en verde (los nuevos: `changePassword` cambia y deja viva la sesión, rechaza la contraseña igual, 404 sin cuenta; `setPassword` escribe, genera, no manda correo con `sendEmail:false`, rechaza la corta, rechaza la propia cuenta).
+- **e2e con `curl` contra la API real**:
+
+| Prueba | Resultado |
+|---|---|
+| `PATCH /auth/password` con la nueva | **204** |
+| login con la nueva / con la vieja | **200** / **401** |
+| `PATCH /auth/password` con la misma que ya usa | **400** "La nueva contraseña es igual a la que usás ahora" |
+| `PATCH /auth/password` con 8 caracteres | **400** "La contraseña debe tener al menos 12 caracteres" |
+| `POST /users` con contraseña escrita → login del vendedor | **201** → **200** |
+| `PATCH /users/:id/password` con la otra | la anterior → **401**, la nueva → **200** |
+| la sesión abierta del vendedor tras el cambio | **401** (murió) |
+| `PATCH /users/:id/password` sobre la propia cuenta del dueño | **400** "Cambia tu propia contraseña desde tu perfil, no desde el equipo" |
+| `PATCH /users/:id/password` sin sesión / con contraseña corta | **401** / **400** |
+| `PATCH /users/:id/password` con `sendEmail:false` | devuelve la contraseña y **no** manda correo |
+| Web: `/admin/password` y el diálogo | capturas: el del dueño (sin "Generar") y el del vendedor (con "Generar" y la casilla del correo) |
+
+**Un defecto que encontró el e2e**: la primera versión de `changePassword` respondía **404 "El usuario no existe"** en todas las cuentas. La causa: `users.passwordHash` está marcado `select: false` en la entidad, así que el `findOne` traía la fila **sin hash** y la condición de error lo tomaba por una cuenta inexistente. Se pide el campo explícitamente (`select: { id: true, passwordHash: true }`) y el 404 queda para lo que es (D14).
+
+**El incidente de la contraseña del dueño**: al empezar la verificación, el login con la contraseña del `.env` fallaba. El audit lo explicó: un `user.credentials_sent` de las 13:25 había **mandado credenciales nuevas al propio dueño** (la verificación independiente), y su contraseña había quedado como una generada que sólo estaba en el log del mailer. Se le devolvió la del `.env` (hash argon2id nuevo, `tokenVersion` + 1, sesiones abiertas cerradas) y la base quedó como estaba: el dueño con su contraseña, los dos empleados heredados desactivados y sin correo, el vendedor de prueba borrado.
+
+**El riesgo que trae la decisión 1**: cambiar la contraseña **sin pedir la actual** significa que cualquiera con una sesión abierta en el equipo puede cambiar la del dueño. Es lo que pidió el usuario; queda anotado aquí para que sea una decisión consciente y no una sorpresa.
