@@ -19,11 +19,11 @@ import { UpdateIngredientDto } from './dto/update-ingredient.dto';
 /**
  * An ingredient with its stock.
  *
- * The `available` is `null` when the stock of the ingredient is not counted:
- * `null` means "not counted", not "none".
+ * Every ingredient is counted: the `available` is what was bought minus
+ * what was used, and zero when the ingredient was never bought.
  */
 export interface IngredientWithStock extends Ingredient {
-  available: number | null;
+  available: number;
 }
 
 const PURCHASE_UNIT_TOO_SMALL =
@@ -122,9 +122,6 @@ export class IngredientsService {
     if (dto.purchasePrice !== undefined && dto.purchasePrice !== null) {
       ingredient.purchasePrice = dto.purchasePrice;
     }
-    if (dto.stockTracked !== undefined && dto.stockTracked !== null) {
-      ingredient.stockTracked = dto.stockTracked;
-    }
     try {
       const saved = await this.repo.save(ingredient);
       if (priceChanged) {
@@ -178,7 +175,7 @@ export class IngredientsService {
     const stock = await this.inventory.stockOf(rows.map((row) => row.id));
     return rows.map((row) => ({
       ...row,
-      available: stock.get(row.id) ?? null,
+      available: stock.get(row.id) ?? 0,
     }));
   }
 

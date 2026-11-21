@@ -1,5 +1,4 @@
 import {
-  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -34,15 +33,4 @@ export class UpdateIngredientDto {
   @IsOptional()
   @Min(0)
   purchasePrice?: number;
-
-  /**
-   * Whether the stock of the ingredient is counted.
-   *
-   * With the count on, the stock is what was bought minus what was used and
-   * producing takes from it; with it off, the price still counts but the
-   * stock is not.
-   */
-  @IsBoolean()
-  @IsOptional()
-  stockTracked?: boolean;
 }

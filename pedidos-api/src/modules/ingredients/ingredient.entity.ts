@@ -45,15 +45,14 @@ export class Ingredient {
   purchasePrice!: number;
 
   /**
-   * Whether the stock of the ingredient is counted.
+   * The minimum the owner wants of this ingredient.
    *
-   * Not every ingredient is weighed: a pinch of salt is not. With the count
-   * on, the stock is what was bought minus what was used, and producing
-   * takes from it. With it off, the price still counts (it is the cost of
-   * the recipe) but the stock is not.
+   * It is the threshold of the alert: below it, the ingredient is on the
+   * list of "what to buy". It is zero by default: nobody counts a stock
+   * that was never counted.
    */
-  @Column({ type: 'boolean', default: false })
-  stockTracked!: boolean;
+  @Column({ type: 'float', default: 0 })
+  minStock!: number;
 
   @CreateDateColumn()
   createdAt!: Date;

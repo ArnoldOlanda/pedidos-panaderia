@@ -24,7 +24,7 @@ const baseIngredient = (
   purchaseUnit: IngredientUnit.KG,
   conversionFactor: 1000,
   purchasePrice: 5,
-  stockTracked: false,
+  minStock: 0,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
@@ -159,17 +159,6 @@ describe('IngredientsService', () => {
   });
 
   describe('update', () => {
-    it('turns the stock control of the ingredient on and off', async () => {
-      repo.findOne.mockResolvedValue(baseIngredient());
-      repo.save.mockImplementation(async (row: any) => row);
-
-      const on = await svc.update(INGREDIENT_ID, { stockTracked: true });
-      const off = await svc.update(INGREDIENT_ID, { stockTracked: false });
-
-      expect(on.stockTracked).toBe(true);
-      expect(off.stockTracked).toBe(false);
-    });
-
     it('runs the cost through the recipes when the price is corrected by hand', async () => {
       repo.findOne.mockResolvedValue(baseIngredient({ purchasePrice: 5 }));
       repo.save.mockImplementation(async (row: any) => row);
@@ -367,15 +356,15 @@ describe('IngredientsService', () => {
       expect(ingredient.available).toBe(2500);
     });
 
-    it('says nothing about the stock of an ingredient that is not counted', async () => {
-      repo.find.mockResolvedValue([baseIngredient({ stockTracked: false })]);
+    it('says zero for an ingredient that was never bought', async () => {
+      repo.find.mockResolvedValue([baseIngredient()]);
       inventory.stockOf.mockResolvedValue(
-        new Map([[INGREDIENT_ID, null]]),
+        new Map([[INGREDIENT_ID, 0]]),
       );
 
       const [ingredient] = await svc.list();
 
-      expect(ingredient.available).toBeNull();
+      expect(ingredient.available).toBe(0);
     });
   });
 
