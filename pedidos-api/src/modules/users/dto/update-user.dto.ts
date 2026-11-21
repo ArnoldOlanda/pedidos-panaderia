@@ -27,15 +27,21 @@ export class UpdateUserDto {
   @IsIn(STAFF_ROLES, { message: 'El rol debe ser OWNER o EMPLOYEE' })
   role?: StaffRole;
 
+  /**
+   * The phone of the member of the team.
+   *
+   * `null` takes it away: an empty string is stored as a null, so the
+   * column never carries a text that says nothing.
+   */
   @IsOptional()
   @IsString({ message: 'El teléfono no es válido' })
   @MaxLength(32, { message: 'El teléfono es demasiado largo' })
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional()
   @IsString({ message: 'La dirección no es válida' })
   @MaxLength(255, { message: 'La dirección es demasiado larga' })
-  address?: string;
+  address?: string | null;
 
   /**
    * Whether the account can enter.

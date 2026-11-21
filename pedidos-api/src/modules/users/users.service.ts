@@ -58,6 +58,9 @@ export const DUPLICATE_EMAIL_MESSAGE =
 export const SELF_DEACTIVATION_MESSAGE =
   'No puedes desactivar tu propia cuenta';
 
+/** The answer when the owner tries to take its own role away. */
+export const SELF_ROLE_MESSAGE = 'No puedes cambiar tu propio rol';
+
 /** The answer when the last owner of the business would be deactivated. */
 export const LAST_OWNER_MESSAGE =
   'No puedes desactivar al último dueño activo del negocio';
@@ -162,8 +165,8 @@ export class UsersService {
       // The owner knows the address and delivers the credentials: the
       // account does not wait for a confirmation.
       emailVerifiedAt: new Date(),
-      phone: dto.phone ?? null,
-      address: dto.address ?? null,
+      phone: dto.phone?.trim() || null,
+      address: dto.address?.trim() || null,
     });
 
     let saved: User;
@@ -225,6 +228,16 @@ export class UsersService {
     if (
       dto.role !== undefined &&
       dto.role !== user.role &&
+      actor.id === user.id
+    ) {
+      // The owner cannot take its own role away: with the permissions it
+      // would be locked out of the panel it manages.
+      throw new BadRequestException(SELF_ROLE_MESSAGE);
+    }
+
+    if (
+      dto.role !== undefined &&
+      dto.role !== user.role &&
       wasOwner &&
       user.isActive
     ) {
@@ -236,8 +249,10 @@ export class UsersService {
     const patch: Partial<User> = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.role !== undefined) patch.role = dto.role;
-    if (dto.phone !== undefined) patch.phone = dto.phone;
-    if (dto.address !== undefined) patch.address = dto.address;
+    // An empty text is stored as a null: the column says "no phone"
+    // instead of carrying a string that says nothing.
+    if (dto.phone !== undefined) patch.phone = dto.phone?.trim() || null;
+    if (dto.address !== undefined) patch.address = dto.address?.trim() || null;
     if (dto.isActive !== undefined) patch.isActive = dto.isActive;
 
     const saved = await this.users.save(Object.assign(user, patch));

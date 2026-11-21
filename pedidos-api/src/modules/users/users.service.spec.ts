@@ -124,8 +124,9 @@ describe('UsersService.list', () => {
 
     await service.list(OWNER.businessId);
 
-    const where = (users.find.mock.calls[0][0] as { where: Record<string, unknown> })
-      .where;
+    const where = (
+      users.find.mock.calls[0][0] as { where: Record<string, unknown> }
+    ).where;
     const role = where.role as { value?: string[] };
     expect(role.value).toEqual(['OWNER', 'EMPLOYEE']);
   });
@@ -243,6 +244,33 @@ describe('UsersService.create', () => {
 });
 
 describe('UsersService.update', () => {
+  it('refuses to take the role away from the owner himself', async () => {
+    const { service, users } = makeService({
+      found: userRow({ id: OWNER.id, role: 'OWNER' }),
+      owners: 2,
+    });
+
+    const error = await captureError(
+      service.update(OWNER, OWNER.id, { role: 'EMPLOYEE' }),
+    );
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.message).toContain('tu propio rol');
+    expect(users.save).not.toHaveBeenCalled();
+  });
+
+  it('stores an empty phone as a null, not as an empty text', async () => {
+    const { service, users } = makeService({
+      found: userRow({ id: 'user-2' }),
+    });
+
+    await service.update(OWNER, 'user-2', { phone: '   ', address: '' });
+
+    expect(users.save).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: null, address: null }),
+    );
+  });
+
   it('refuses to deactivate the account of the owner himself', async () => {
     const { service, sessions } = makeService({
       found: userRow({ id: OWNER.id, role: 'OWNER' }),
