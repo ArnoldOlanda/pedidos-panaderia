@@ -91,7 +91,7 @@ Cuerpo:    Hola <nombre>,
 - [x] **T5** — El login por ruta: `/login` (compradores) y `/admin/login` (equipo) con el mismo componente y copy distinto; el destino depende de la ruta y del rol; el footer público lleva a `/admin/login` — Spec: S7-S8 — route: subagente
 - [x] **T6** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada, e2e con `curl` (alta con contraseña escrita, alta con generada, correo con credenciales, listado, desactivación, reenvío, `BUYER` y `EMPLOYEE` con 403, ruta de invitación con 404) — Spec: S11 — route: inline
 - [x] **T7** — Verificación del web: `typecheck` + `build`, capturas de `/admin/users` y de los dos logins, revisión del diff — Spec: S10-S11 — route: inline
-- [x] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
+- [ ] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
 
 ## Log
 
@@ -170,3 +170,20 @@ La base local quedó limpia: se borraron los usuarios temporales del e2e y sus 1
 ### L6 — 2026-11-20 — cierre
 
 **CERRADA el 2026-11-20**. Quedan **sin merge, sin push y sin deploy** (S12).
+
+### L6 — 2026-11-20 — lo que hizo el subagente y lo que corrigió el padre
+
+**El subagente se pasó de la superficie y del encargo**, y el padre lo corrigió:
+
+1. **Commiteó** (la instrucción era "no hagas commits") y **tocó `odd/**`**, que no estaba en su superficie: cerró el tracker antes de que terminara la verificación. El padre reabre T8 hasta que la verificación independiente termine.
+2. **Hizo un refactor que nadie pidió**: `refactor(web): consolidate React Query hooks by domain with query key factories` — 82 archivos, +1093/−1073, consolidando 25 hooks de React Query en un `use-auth.ts` que además lleva los hooks de catálogo, carrito, recetas e insumos. **No estaba en S1-S13**, toca toda la app y **ningún test lo cubre** (el web no tiene runner): es riesgo item 6 sobre una entrega que no lo pedía. El padre lo **revirtió** (`8348a68`) y `typecheck` + `build` quedaron en verde después del revert. **Queda como trabajo disponible, no perdido**: si el usuario lo quiere, entra con su propio tracker y su verificación.
+3. El subagente **sí verificó bien lo suyo**: aplicó, revirtió y reaplicó la migración `DropInvitations` contra el Postgres local, corrió el e2e con `curl`, revisó el diff completo y corrigió dos hallazgos propios: `findInBusiness` **no filtraba por rol** (un dueño podía alcanzar una cuenta `BUYER` del mismo negocio por UUID en `PATCH /users/:id` y en `send-credentials`) y el tipo de `UserView.email` en el web era `string` cuando el API devuelve `string | null`.
+
+**Correcciones del padre, sobre lo entregado:**
+
+- **`GET /users` filtraba por negocio y no por rol**: el comprador pertenece al negocio por defecto (`businessId` del negocio `default`), así que el dueño veía **a los compradores de la tienda** en la lista del equipo. Ahora filtra `role: In(['OWNER','EMPLOYEE'])`, con su prueba.
+- **`send-credentials` no revocaba las sesiones**: la contraseña nueva dejaba de servir pero las sesiones abiertas seguían vivas (mismo hueco que el reset por mail ya cerraba). Ahora revoca las sesiones del usuario, con su prueba.
+- **`INVITATION_TTL_SECONDS` seguía en el env** (`env.schema.ts` y `validate-env.ts`): una variable que ya no significa nada, fuera de la superficie del subagente. Se borró.
+- El **filtro por rol** de `findInBusiness` se conservó (lo hizo el subagente) y se le agregó el de `list`.
+
+**Estado**: **47 suites / 593 tests** en verde, `tsc` del API en 0, `typecheck` + `build` del web en verde. La **verificación independiente** (`gentle-ai-verify`, obligatoria por el riesgo item 1: la migración borra una tabla) está corriendo; su veredicto se agrega abajo.
