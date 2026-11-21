@@ -45,6 +45,9 @@ function makeController(overrides: Record<string, unknown> = {}) {
     sendCredentials: jest
       .fn()
       .mockResolvedValue({ password: 'another-long-password' }),
+    setPassword: jest
+      .fn()
+      .mockResolvedValue({ password: 'the-password-of-the-owner' }),
     ...overrides,
   };
   const controller = new UsersController(service as never);
@@ -156,5 +159,31 @@ describe('UsersController.sendCredentials', () => {
         UsersController.prototype.sendCredentials,
       ),
     ).toBe(202);
+  });
+});
+
+describe('UsersController.setPassword', () => {
+  it('sets the password of a member of the team and answers with it', async () => {
+    const { controller, service } = makeController();
+
+    const result = await controller.setPassword('user-2', {
+      password: 'the-password-of-the-owner',
+    }, request);
+
+    expect(service.setPassword).toHaveBeenCalledWith(
+      { id: 'owner-1', businessId: 'business-1' },
+      'user-2',
+      { password: 'the-password-of-the-owner' },
+    );
+    expect(result).toEqual({ password: 'the-password-of-the-owner' });
+  });
+
+  it('answers 200', () => {
+    expect(
+      Reflect.getMetadata(
+        HTTP_CODE_METADATA,
+        UsersController.prototype.setPassword,
+      ),
+    ).toBe(200);
   });
 });

@@ -15,6 +15,7 @@ import { PasswordService } from '../auth/password.service';
 import { SessionService } from '../auth/session.service';
 import { MAILER, Mailer } from '../mail/mailer';
 import { CreateUserDto } from './dto/create-user.dto';
+import { SetUserPasswordDto } from './dto/set-user-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { generatePassword } from './password-generator';
 import { User, type UserRole } from './user.entity';
@@ -321,6 +322,52 @@ export class UsersService {
       userId: actor.id,
       email: user.email,
       event: AUTH_EVENTS.USER_CREDENTIALS_SENT,
+      metadata: { userId: user.id, role: user.role },
+    });
+
+    return { password };
+  }
+
+  /**
+   * Sets the password of a member of the team.
+   *
+   * The owner writes it, or the server generates one. The password that was
+   * in use stops working and the sessions that were opened with it end: the
+   * same rule that the change of one's own password follows.
+   */
+  async setPassword(
+    actor: StaffActor,
+    id: string,
+    dto: SetUserPasswordDto,
+  ): Promise<{ password: string }> {
+    const user = await this.findInBusiness(actor.businessId, id);
+
+    if (actor.id === user.id) {
+      // The owner changes his own password with his own route: there, the
+      // session that is making the change survives. Here it would not.
+      throw new BadRequestException(
+        'Cambia tu propia contraseña desde tu perfil, no desde el equipo',
+      );
+    }
+
+    const password = dto.password ?? generatePassword();
+    this.assertPasswordPolicy(password);
+
+    const passwordHash = await this.passwords.hash(password);
+    await this.users.update({ id: user.id }, { passwordHash });
+
+    // The password that was in use stops working, so the sessions that were
+    // opened with it end too.
+    await this.sessions.revokeAllForUser(user.id);
+
+    if (dto.sendEmail !== false) {
+      await this.sendCredentialsMail(user, password);
+    }
+
+    await this.recordAudit({
+      userId: actor.id,
+      email: user.email,
+      event: AUTH_EVENTS.USER_PASSWORD_CHANGED,
       metadata: { userId: user.id, role: user.role },
     });
 

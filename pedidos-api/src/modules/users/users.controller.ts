@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { CreateUserDto } from './dto/create-user.dto';
+import { SetUserPasswordDto } from './dto/set-user-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService, type UserView } from './users.service';
 
@@ -77,6 +78,29 @@ export class UsersController {
     @Req() req: AuthedRequest,
   ): Promise<UserView> {
     return this.service.update(
+      { id: req.user.id, businessId: req.user.businessId },
+      id,
+      dto,
+    );
+  }
+
+  /**
+   * Sets the password of a member of the team.
+   *
+   * The owner writes it or lets the server generate one. The answer
+   * carries the password: it is the only moment in which it can be read,
+   * because only its hash is stored.
+   */
+  @Patch(':id/password')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER')
+  @HttpCode(200)
+  setPassword(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: SetUserPasswordDto,
+    @Req() req: AuthedRequest,
+  ): Promise<{ password: string }> {
+    return this.service.setPassword(
       { id: req.user.id, businessId: req.user.businessId },
       id,
       dto,

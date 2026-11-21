@@ -24,6 +24,7 @@ import {
   type AuthContext,
   type PublicUserFields,
 } from './auth-context';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -91,6 +92,8 @@ export const AUTH_EVENTS = {
   USER_DEACTIVATED: 'user.deactivated',
   USER_REACTIVATED: 'user.reactivated',
   USER_CREDENTIALS_SENT: 'user.credentials_sent',
+  USER_PASSWORD_CHANGED: 'user.password_changed',
+  PASSWORD_CHANGED: 'password.changed',
 } as const;
 
 /**
@@ -863,6 +866,57 @@ export class AuthService {
     await this.recordAudit({
       userId,
       event: AUTH_EVENTS.LOGOUT_ALL,
+    });
+  }
+
+  /**
+   * Changes the password of the account that is signed in.
+   *
+   * The current password is **not** asked for: the person is already
+   * inside, and the password they are replacing is usually the one they
+   * are trying to get rid of.
+   *
+   * The sessions that were opened with the old password end: only the one
+   * that is making the change survives, so the person does not get thrown
+   * out in the middle of it.
+   */
+  async changePassword(
+    userId: string,
+    sessionId: string,
+    dto: ChangePasswordDto,
+  ): Promise<void> {
+    // The hash is asked for explicitly: the column is `select: false`, so
+    // a plain lookup would not bring it.
+    const user = await this.users.findOne({
+      where: { id: userId },
+      select: { id: true, passwordHash: true },
+    });
+    if (!user) {
+      throw new NotFoundException('El usuario no existe');
+    }
+    if (!user.passwordHash) {
+      throw new BadRequestException('Esta cuenta no tiene contraseña');
+    }
+
+    // A password that is the same as the one in use is not a change: it
+    // would leave the person believing that something happened.
+    if (await this.passwords.verify(user.passwordHash, dto.newPassword)) {
+      throw new BadRequestException(
+        'La nueva contraseña es igual a la que usás ahora',
+      );
+    }
+
+    const passwordHash = await this.passwords.hash(dto.newPassword);
+    await this.users.update({ id: userId }, { passwordHash });
+
+    // The password that was in use stops working, so the sessions opened
+    // with it end. The one that is changing it stays alive.
+    await this.sessions.revokeAllForUserExcept(userId, sessionId);
+
+    await this.recordAudit({
+      userId,
+      event: AUTH_EVENTS.PASSWORD_CHANGED,
+      metadata: { sessionId },
     });
   }
 

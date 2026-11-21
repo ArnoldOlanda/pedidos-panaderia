@@ -193,6 +193,9 @@ describe('the roles of the routes', () => {
     // the owner alone.
     expect(rolesOf(UsersController.prototype, 'list')).toEqual(['OWNER']);
     expect(rolesOf(UsersController.prototype, 'create')).toEqual(['OWNER']);
+    expect(rolesOf(UsersController.prototype, 'setPassword')).toEqual([
+      'OWNER',
+    ]);
     expect(rolesOf(UsersController.prototype, 'update')).toEqual(['OWNER']);
     expect(rolesOf(UsersController.prototype, 'sendCredentials')).toEqual([
       'OWNER',
@@ -231,6 +234,7 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(UsersController.prototype, 'sendCredentials')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'logout')).toBe(true);
     expect(hasJwtGuard(AuthController.prototype, 'logoutAll')).toBe(true);
+    expect(hasJwtGuard(AuthController.prototype, 'changePassword')).toBe(true);
   });
 
   it('guards the routes of the second factor with a session', () => {
@@ -250,6 +254,7 @@ describe('the session guard of the routes', () => {
     expect(hasJwtGuard(ProductsController.prototype, 'updateListing')).toBe(
       true,
     );
+    expect(hasJwtGuard(UsersController.prototype, 'setPassword')).toBe(true);
     expect(hasJwtGuard(ProductsController.prototype, 'setVisibility')).toBe(
       true,
     );

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes, randomUUID } from 'crypto';
-import { IsNull, MoreThan, Repository } from 'typeorm';
+import { IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { Session } from './session.entity';
 
 /**
@@ -88,6 +88,24 @@ export class SessionService {
   async revokeAllForUser(userId: string): Promise<void> {
     await this.sessions.update(
       { userId, revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    );
+  }
+
+  /**
+   * Ends every live session of a user **except one**.
+   *
+   * It is what a password change does: the password that was in use stops
+   * working, so the sessions that were opened with it have to end, but the
+   * one that is changing the password keeps working (otherwise the person
+   * would be thrown out of the panel in the middle of the change).
+   */
+  async revokeAllForUserExcept(
+    userId: string,
+    keepSessionId: string,
+  ): Promise<void> {
+    await this.sessions.update(
+      { userId, revokedAt: IsNull(), id: Not(keepSessionId) },
       { revokedAt: new Date() },
     );
   }

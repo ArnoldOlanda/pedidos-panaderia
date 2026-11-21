@@ -397,6 +397,85 @@ describe('UsersService.sendCredentials', () => {
     expect(sessions.revokeAllForUser).toHaveBeenCalledWith('user-2');
   });
 
+  it('sets the password the owner wrote and ends the sessions of the account', async () => {
+    const { service, users, passwords, sessions, mailer } = makeService({
+      found: userRow({ id: 'user-2' }),
+    });
+
+    const result = await service.setPassword(OWNER, 'user-2', {
+      password: 'una-clave-que-escribio-el-dueno',
+    });
+
+    expect(result.password).toBe('una-clave-que-escribio-el-dueno');
+    expect(passwords.hash).toHaveBeenCalledWith(
+      'una-clave-que-escribio-el-dueno',
+    );
+    expect(users.update).toHaveBeenCalledWith(
+      { id: 'user-2' },
+      { passwordHash: 'new-hash' },
+    );
+    // The password that was in use stops working: its sessions end.
+    expect(sessions.revokeAllForUser).toHaveBeenCalledWith('user-2');
+    expect(mailer.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('generates the password when the owner does not write one', async () => {
+    const { service, passwords } = makeService({
+      found: userRow({ id: 'user-2' }),
+    });
+
+    const result = await service.setPassword(OWNER, 'user-2', {});
+
+    expect(result.password.length).toBeGreaterThanOrEqual(PASSWORD_MIN_LENGTH);
+    expect(passwords.hash).toHaveBeenCalledWith(result.password);
+  });
+
+  it('does not mail the new password when the owner asks not to', async () => {
+    const { service, mailer } = makeService({
+      found: userRow({ id: 'user-2' }),
+    });
+
+    await service.setPassword(OWNER, 'user-2', {
+      password: 'una-clave-que-escribio-el-dueno',
+      sendEmail: false,
+    });
+
+    expect(mailer.send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a password that does not pass the policy', async () => {
+    const { service, users } = makeService({
+      found: userRow({ id: 'user-2' }),
+    });
+
+    const error = await captureError(
+      service.setPassword(OWNER, 'user-2', { password: 'corta' }),
+    );
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.message).toContain('12 caracteres');
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to change the password of the owner through the team screen', async () => {
+    // The owner changes his own password with his own route, where the
+    // session that is changing it survives.
+    const { service, users } = makeService({
+      found: userRow({ id: OWNER.id, role: 'OWNER' }),
+      owners: 2,
+    });
+
+    const error = await captureError(
+      service.setPassword(OWNER, OWNER.id, {
+        password: 'una-clave-que-escribio-el-dueno',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.message).toContain('tu perfil');
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
   it('never sends the password that was in use', async () => {
     // Only the hash is stored: the old password cannot be sent again.
     const { service, mailer } = makeService({

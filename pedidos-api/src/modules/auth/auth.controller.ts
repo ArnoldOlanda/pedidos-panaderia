@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   Res,
@@ -21,6 +22,7 @@ import {
   AuthService,
   type JwtPayload,
 } from './auth.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -248,6 +250,22 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.logout(req.user.sid, req.user.id);
     this.auth.clearCookie(res);
+  }
+
+  /**
+   * Changes the password of the account that is signed in.
+   *
+   * The session that makes the change stays alive; the others, which were
+   * opened with the old password, end.
+   */
+  @Patch('password')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  async changePassword(
+    @Body() dto: ChangePasswordDto,
+    @Req() req: AuthedRequest,
+  ): Promise<void> {
+    await this.auth.changePassword(req.user.id, req.user.sid, dto);
   }
 
   /** Ends every session of the current user. */

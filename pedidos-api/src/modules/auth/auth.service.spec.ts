@@ -184,6 +184,7 @@ function makeService(options: {
     })),
     revoke: jest.fn().mockResolvedValue(undefined),
     revokeAllForUser: jest.fn().mockResolvedValue(undefined),
+    revokeAllForUserExcept: jest.fn().mockResolvedValue(undefined),
     findByToken: jest.fn(),
     listForUser: jest.fn(),
     listActiveForUser: jest.fn().mockResolvedValue([]),
@@ -762,6 +763,52 @@ describe('AuthService.resetPassword', () => {
     );
 
     expect(err).toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('AuthService.changePassword', () => {
+  it('changes the password and ends the other sessions, keeping the one that changes it', async () => {
+    const { service, users, sessions, passwords } = makeService({
+      user: user(),
+      verify: jest.fn().mockResolvedValue(false),
+    });
+
+    await service.changePassword('user-1', 'session-1', {
+      newPassword: 'una-clave-nueva-larga',
+    });
+
+    expect(passwords.hash).toHaveBeenCalledWith('una-clave-nueva-larga');
+    expect(updateWith(users, 'passwordHash').passwordHash).toBe('new-hash');
+    // The session that is making the change survives; the others end.
+    expect(sessions.revokeAllForUserExcept).toHaveBeenCalledWith(
+      'user-1',
+      'session-1',
+    );
+  });
+
+  it('refuses a password that is the one already in use', async () => {
+    const { service, users, passwords } = makeService({
+      user: user(),
+      verify: jest.fn().mockResolvedValue(true),
+    });
+
+    await expect(
+      service.changePassword('user-1', 'session-1', {
+        newPassword: 'la-misma-de-antes',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(passwords.hash).not.toHaveBeenCalled();
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the account does not exist', async () => {
+    const { service } = makeService({ user: null });
+
+    await expect(
+      service.changePassword('user-1', 'session-1', {
+        newPassword: 'una-clave-nueva-larga',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

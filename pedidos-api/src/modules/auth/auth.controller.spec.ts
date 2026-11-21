@@ -38,6 +38,7 @@ const withIp = (req: unknown): never =>
 function makeController(overrides: Record<string, unknown> = {}) {
   const auth = {
     getMe: jest.fn().mockResolvedValue({ user: { id: 'user-1' } }),
+    changePassword: jest.fn().mockResolvedValue(undefined),
     listSessions: jest.fn().mockResolvedValue([]),
     revokeSession: jest.fn().mockResolvedValue(undefined),
     clearCookie: jest.fn(),
@@ -359,5 +360,22 @@ describe('AuthController.twoFactor', () => {
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(res.cookie).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthController.changePassword', () => {
+  it('changes the password of the user of the request', async () => {
+    const { controller, auth } = makeController();
+
+    await controller.changePassword(
+      { newPassword: 'una-clave-nueva-larga' },
+      { user: { id: 'user-1', sid: 'session-1' } } as never,
+    );
+
+    expect(auth.changePassword).toHaveBeenCalledWith(
+      'user-1',
+      'session-1',
+      { newPassword: 'una-clave-nueva-larga' },
+    );
   });
 });
