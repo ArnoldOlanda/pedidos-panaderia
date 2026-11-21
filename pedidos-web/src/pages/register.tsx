@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { useRegister } from '../hooks/use-auth';
+import { useRegister } from '../hooks/use-register';
 import { toApiError } from '../lib/auth';
 import { useAuth } from '../store/auth';
 import { Alert } from '@/components/ui/alert';

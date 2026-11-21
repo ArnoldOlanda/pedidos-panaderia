@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useUnitPairs } from '../../hooks/use-ingredients';
+import { useUnitPairs } from '../../hooks/use-unit-pairs';
 import { formatPrecisePrice } from '@/lib/format';
 import { INGREDIENT_UNITS, INGREDIENT_UNIT_LABELS } from '@/lib/ingredients';
 import type {

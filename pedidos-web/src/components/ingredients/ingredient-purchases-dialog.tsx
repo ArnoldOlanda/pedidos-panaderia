@@ -1,9 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { PackagePlus, X } from 'lucide-react';
-import {
-  useCreatePurchase,
-  useIngredientPurchases,
-} from '../../hooks/use-ingredients';
+import { useCreatePurchase } from '../../hooks/use-create-purchase';
+import { useIngredientPurchases } from '../../hooks/use-ingredient-purchases';
 import { toApiError } from '../../lib/api';
 import { formatDate, formatPrice } from '../../lib/format';
 import { formatQuantity, INGREDIENT_UNIT_LABELS } from '../../lib/ingredients';

@@ -1,4 +1,4 @@
-import { useCatalogProducts } from '@/hooks/use-products';
+import { useCatalogProducts } from '@/hooks/use-catalog-products';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ProductGrid, ProductGridSkeleton } from '@/components/public/product-grid';

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useResendVerification, useVerifyEmail } from '../hooks/use-auth';
+import { useResendVerification } from '../hooks/use-resend-verification';
+import { useVerifyEmail } from '../hooks/use-verify-email';
 import { toApiError } from '../lib/auth';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';

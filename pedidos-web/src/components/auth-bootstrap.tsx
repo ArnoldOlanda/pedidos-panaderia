@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '../store/auth';
-import { useAuthBootstrap } from '../hooks/use-auth';
+import { useAuthBootstrap } from '../hooks/use-auth-bootstrap';
 
 export function AuthBootstrap({ children }: { children: ReactNode }) {
   const { isLoading, infrastructureError, refetch } = useAuthBootstrap();

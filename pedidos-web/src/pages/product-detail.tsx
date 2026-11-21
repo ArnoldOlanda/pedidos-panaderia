@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ShoppingCart } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useAddToCart } from '@/hooks/use-cart';
-import { useProduct } from '@/hooks/use-products';
+import { useProduct } from '@/hooks/use-product';
 import { formatDate, formatPrice, formatUnits } from '@/lib/format';
 import { toApiError } from '@/lib/api';
 import { MAX_UNITS_PER_PRODUCT } from '@/store/cart';

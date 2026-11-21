@@ -1,5 +1,5 @@
 import { Boxes, PackageCheck } from 'lucide-react';
-import { useUpdateIngredientStock } from '@/hooks/use-ingredients';
+import { useUpdateIngredientStock } from '@/hooks/use-update-ingredient-stock';
 import type { Ingredient } from '@/lib/ingredients';
 import { Button } from '@/components/ui/button';
 

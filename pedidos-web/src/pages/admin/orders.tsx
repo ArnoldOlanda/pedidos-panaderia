@@ -3,11 +3,9 @@ import { CheckCircle2, PackageCheck, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import {
-  useBusinessOrders,
-  useUpdateOrderPayment,
-  useUpdateOrderStatus,
-} from '../../hooks/use-orders';
+import { useBusinessOrders } from '../../hooks/use-business-orders';
+import { useUpdateOrderPayment } from '../../hooks/use-update-order-payment';
+import { useUpdateOrderStatus } from '../../hooks/use-update-order-status';
 import { formatPrice } from '../../lib/format';
 import type {
   BusinessOrderFilters,

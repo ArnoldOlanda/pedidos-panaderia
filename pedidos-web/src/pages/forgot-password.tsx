@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useForgotPassword } from '../hooks/use-auth';
+import { useForgotPassword } from '../hooks/use-forgot-password';
 import { toApiError } from '../lib/auth';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';

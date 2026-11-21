@@ -23,7 +23,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import { useLogout } from '../../hooks/use-auth';
+import { useLogout } from '../../hooks/use-logout';
 
 // The aside and the toggler share this id so the toggler's
 // `aria-controls` always points at a real element, even when the

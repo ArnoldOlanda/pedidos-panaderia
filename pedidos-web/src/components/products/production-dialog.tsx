@@ -1,10 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { PackagePlus, Trash2, X } from 'lucide-react';
-import {
-  useBatches,
-  useCreateBatch,
-  useDeleteBatch,
-} from '../../hooks/use-production';
+import { useBatches } from '../../hooks/use-batches';
+import { useCreateBatch } from '../../hooks/use-create-batch';
+import { useDeleteBatch } from '../../hooks/use-delete-batch';
 import { toApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { BATCH_STATE_LABEL, type Batch, type BatchState } from '../../lib/production';

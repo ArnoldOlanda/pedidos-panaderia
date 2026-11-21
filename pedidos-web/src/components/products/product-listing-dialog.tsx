@@ -4,7 +4,7 @@ import { FormDialog } from '@/components/records/form-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { ProductListingValues } from '@/hooks/use-products';
+import type { ProductListingValues } from '@/hooks/use-update-product-listing';
 import type { PanelProduct } from '@/lib/products';
 import { ProductDescriptionField } from './product-description-field';
 import { isValidImageUrl, ProductPhotoPicker } from './product-photo-picker';

@@ -1,5 +1,5 @@
 import { Boxes, PackageCheck } from 'lucide-react';
-import { useUpdateProductStock } from '@/hooks/use-products';
+import { useUpdateProductStock } from '@/hooks/use-update-product-stock';
 import type { PanelProduct } from '@/lib/products';
 import { Button } from '@/components/ui/button';
 

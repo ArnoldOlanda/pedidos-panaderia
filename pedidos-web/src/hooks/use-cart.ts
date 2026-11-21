@@ -8,7 +8,7 @@ import {
   useCart,
   type CartItem,
 } from '../store/cart';
-import { useCatalogProducts } from './use-products';
+import { useCatalogProducts } from './use-catalog-products';
 
 /** The lines of the cart, as they are stored. */
 export function useCartItems(): CartItem[] {
