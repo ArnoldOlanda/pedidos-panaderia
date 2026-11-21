@@ -284,7 +284,12 @@ export function AdminLayout() {
             )}
           </div>
         </aside>
-        <main className="min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10">
+        {/* `mx-auto` centers the column: the main is a flex item with a
+            `max-w-7xl` cap, so without the auto margins the leftover space
+            of a wide screen stays on the right and the CRUD screens end up
+            pushed against the sidebar instead of in the middle. The public
+            layout centers its main the same way. */}
+        <main className="mx-auto min-h-0 w-full max-w-7xl flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10">
           <Outlet />
         </main>
       </div>
