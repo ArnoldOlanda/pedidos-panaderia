@@ -82,14 +82,14 @@ El plan completo que el usuario pidió ("un módulo de compras e inventario") ti
 ## Tareas
 
 - [x] **T1** — Tracker + rama `feat/compras` + espejo Engram — Spec: S1 — route: inline
-- [ ] **T2** — API: esquema y migración — `suppliers`, `purchase_orders`, `purchaseOrderId` y `supplierId` en `ingredient_purchases`, y el backfill que deja **toda** compra con cabecera — Spec: S2, S3, S7 — route: subagente
-- [ ] **T3** — API: servicio de compras (cabecera + líneas + reprecio) y endpoints `/purchases` — Spec: S2, S8-S11 — route: subagente
-- [ ] **T4** — API: catálogo de proveedores y endpoints `/suppliers` — Spec: S3, S11 — route: subagente
-- [ ] **T5** — API: specs del servicio, del controller y de la migración (RED primero) — Spec: S2, S3, S8-S11 — route: subagente
-- [ ] **T6** — Web: tipos, `lib` y hooks de compras y proveedores — Spec: S11 — route: subagente
-- [ ] **T7** — Web: la sección Compras (lista, diálogo de compra, proveedores) en el panel — Spec: S12 — route: subagente
-- [ ] **T8** — Verificación: suite del API, `tsc`, typecheck + build del web, migración aplicada **y revertida** y reaplicada, e2e con `curl` y capturas — Spec: S2-S11 — route: inline
-- [ ] **T9** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S14 — route: inline
+- [x] **T2** — API: esquema y migración — `suppliers`, `purchase_orders`, `purchaseOrderId` y `supplierId` en `ingredient_purchases`, y el backfill que deja **toda** compra con cabecera — Spec: S2, S3, S7 — route: subagente — commit: `464c104`
+- [x] **T3** — API: servicio de compras (cabecera + líneas + reprecio) y endpoints `/purchases` — Spec: S2, S8-S11 — route: subagente — commit: `464c104`
+- [x] **T4** — API: catálogo de proveedores y endpoints `/suppliers` — Spec: S3, S11 — route: subagente — commit: `464c104`
+- [x] **T5** — API: specs del servicio, del controller y de la migración (RED primero) — Spec: S2, S3, S8-S11 — route: subagente — commit: `464c104`
+- [x] **T6** — Web: tipos, `lib` y hooks de compras y proveedores — Spec: S11 — route: subagente — commit: `ddef1bf`
+- [x] **T7** — Web: la sección Compras (lista, diálogo de compra, proveedores) en el panel — Spec: S12 — route: subagente — commit: `ddef1bf`
+- [x] **T8** — Verificación: suite del API, `tsc`, typecheck + build del web, migración aplicada **y revertida** y reaplicada, e2e con `curl` y capturas — Spec: S2-S11 — route: inline
+- [x] **T9** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S14 — route: inline
 
 ## Log
 
@@ -121,3 +121,45 @@ El plan completo que el usuario pidió ("un módulo de compras e inventario") ti
 5. **El total es derivado** de las líneas (como el total del pedido): no es una columna que pueda quedar vieja. El **precio de la línea sí es snapshot**: es lo que se pagó ese día.
 6. **La compra suelta por insumo sigue**: el diálogo de la fila del insumo llama al mismo servicio con una línea, así que también crea su cabecera. No hay dos caminos de registro.
 7. **Las compras y el registro de producción son del equipo** (`canManageCatalog`, que es dueño y empleado). La merma y el ajuste (P3) serán sólo del dueño, con su propio `@Roles('OWNER')`.
+
+### L5 — 2026-11-21 — qué se entregó
+
+**API** (commit `464c104`):
+
+- **Migración `1700000021000-Purchases`**: tablas `suppliers` (nombre único por `lower(name)`) y `purchase_orders` (día, proveedor, nombre del proveedor como snapshot, notas, autor); `ingredient_purchases` gana `purchaseOrderId` (NOT NULL después del backfill) y `supplierId`. El **backfill** le da a cada compra vieja su cabecera de una línea con una columna temporal (`tmpPurchaseId`) y un `UPDATE ... FROM` con CTE: el enlace es exacto y no depende de fechas ni autores repetidos. El `down` borra las tablas y las columnas.
+- **`PurchasesService`**: `POST /purchases` escribe cabecera, líneas, precio nuevo de los insumos y reprecio de recetas y productos **en una transacción**; `GET /purchases` (con `from`, `to`, `supplierId`) y `GET /purchases/:id`.
+- **`SuppliersService`**: `GET/POST /suppliers`, `PATCH/DELETE /suppliers/:id`. Nombre único sin distinguir mayúsculas (409), y **no se borra un proveedor con compras** (409): la historia no se rompe. `phone` y `notes` aceptan `null` para limpiarlos.
+- **Una sola puerta**: `POST /ingredients/:id/purchases` (la ruta vieja, con su body y su respuesta de siempre) ahora pasa por `PurchasesService.registerPurchase` y **también crea su cabecera**. `InventoryService.registerPurchase` se borró (escribía líneas sin cabecera, imposible con `purchaseOrderId` NOT NULL).
+- **El precio sigue fluyendo**: la compra escribe `ingredients.purchasePrice` y reprecia las recetas que lo usan y los productos de esas recetas, dentro de la misma transacción.
+- `src/common/lima-day.ts`: los días de Lima compartidos por las dos tablas (extracción, no copia; el spec de pedidos sigue verde).
+
+**Web** (commit `ddef1bf`, subagente + revisión del parent):
+
+- `lib/purchases.ts` con los tipos de S11 y las llamadas; `hooks/use-purchases.ts` con las factorías de claves y las mutaciones (la de compra invalida también los insumos y los productos, porque el precio se movió).
+- La sección **Compras** en el panel (`/admin/purchases`, entrada en el rail con `canManageCatalog`): la lista de compras (fecha, proveedor, nº de líneas, total, quién) con el diálogo del detalle, el formulario de una compra con N líneas y el total al pie, y el catálogo de proveedores con sus compras y su gasto.
+- Las acciones de fila son **iconos con tooltip**, como el resto del panel.
+
+### L6 — 2026-11-21 — verificación observada
+
+- **RED primero** (del subagente): con las specs escritas y la implementación retirada, las 5 suites nuevas no corren (`TS2307`); y una **mutación** quitando el guard del insumo repetido, el total derivado y el 409 del borrado, hace fallar exactamente 4 tests.
+- **Suite del API**: **54 suites / 652 tests** en verde. `tsc --noEmit` en 0. `prettier --check` en verde sobre los archivos nuevos.
+- **Web**: `npm run typecheck` y `npm run build` en 0.
+- **Migración**: aplicada, revertida y reaplicada contra el Postgres local, **con el backfill probado de verdad**: se insertó una compra vieja (sin cabecera), se revirtió la migración (la compra conservó sus datos), se reaplicó (la compra recibió su cabecera con el snapshot del proveedor y el autor correctos) y se limpió.
+- **e2e contra la API real** (`pedidos-api/.atl/e2e-compras.mjs`, 22 comprobaciones): alta de dos insumos de prueba y de un proveedor, **compra de dos líneas** (201, con el total derivado de 27.90, las líneas en las dos unidades y ordenadas por nombre de insumo), proveedor repetido → **409**, insumo repetido → **400**, insumo inexistente → **404**, compra sin líneas → **400**, la lista y el detalle, el precio del insumo igual al último pagado, el proveedor contando 1 compra y S/ 27.90 gastados, y el borrado de un proveedor con compras → **409**. La base local quedó como estaba.
+- **Differential check**: `POST /ingredients/:id/purchases` y `GET /ingredients/:id/purchases` responden **exactamente** la misma forma de antes (los mismos 11 campos), verificado contra la API real y pineado con `toEqual` en el spec.
+- **Capturas**: la sección Compras con la compra y el proveedor, el diálogo de registro con dos líneas, y el detalle de la compra con las unidades y el total.
+
+### L7 — 2026-11-21 — decisiones que tomaton los subagentes y notas
+
+1. **`POST /purchases` nunca devuelve 409**: no hay regla de conflicto en el encargo (el insumo repetido es 400). El 409 de S11 para esa ruta queda sin uso.
+2. **Un nombre de proveedor escrito a mano que coincide con el catálogo (sin distinguir mayúsculas) enlaza la compra a ese proveedor**; si no coincide, queda como texto libre. Así las compras del diálogo del insumo también cuentan en el catálogo.
+3. **Las líneas de una compra se devuelven ordenadas por nombre de insumo**: las líneas se escriben juntas y no tienen orden propio, y una lista que se mueve en cada lectura es una lista que nadie puede leer.
+4. **El backfill no crea proveedores a partir de los textos viejos**: el `supplierId` queda en null y el nombre viejo queda como snapshot. Crear catálogo basura no lo pedía el encargo.
+5. **El total es invariante al factor de conversión**: `lineTotal = (cantidad ÷ factor) × (precio × factor) = cantidad × precio`, así que cambiar la unidad de compra de un insumo no mueve el dinero de la historia (sólo cambia cómo se muestra la cantidad, que es lo correcto).
+6. **`ingredient_purchases.purchaseOrderId` es NOT NULL**: el único punto de escritura es `PurchasesService`. Una escritura futura de líneas por otro camino rompería el INSERT.
+
+### L8 — 2026-11-21 — lo que sigue
+
+- **P2 (inventario)**: la pantalla de inventario con el stock de todos los insumos, el **stock mínimo**, las alertas, el valor del stock y la lista de "qué hay que comprar" (que prellena la compra); y el fin del interruptor `ingredients.stockTracked` (decisión del usuario: **todo insumo se controla siempre**, lo que **bloquea la producción** si un insumo de la receta no tiene compras).
+- **P3 (merma, ajustes y FIFO)**: el libro de movimientos, la merma, el ajuste por conteo físico (**sólo del dueño**) y el costo FIFO por precio de compra (que **no** cambia el precio de venta: alimenta el informe de costo real y la valorización).
+- Sin merge, sin push, sin deploy: siguen siendo decisiones del usuario.
