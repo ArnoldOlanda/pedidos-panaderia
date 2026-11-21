@@ -26,6 +26,7 @@ import { ProductStockActions } from '@/components/products/product-stock-actions
 import { ProductVisibilityActions } from '@/components/products/product-visibility-actions';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
+import { ActionButton } from '@/components/records/action-button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const LOADING_LABEL = 'Cargando productos';
@@ -130,29 +131,21 @@ export function AdminProductsPage() {
       headerClassName: 'text-right',
       render: (product) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <ActionButton
+            label="Producción"
+            icon={Package}
             onClick={() => setProductionId(product.id)}
-          >
-            <Package aria-hidden="true" />
-            Producción
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          />
+          <ActionButton
+            label="Editar ficha"
+            icon={Pencil}
             onClick={() => {
               setListingError(null);
               setEditingId(product.id);
             }}
-          >
-            <Pencil aria-hidden="true" />
-            Editar ficha
-          </Button>
-          <ProductStockActions product={product} />
-          <ProductVisibilityActions product={product} />
+          />
+          <ProductStockActions product={product} iconOnly />
+          <ProductVisibilityActions product={product} iconOnly />
         </div>
       ),
     },

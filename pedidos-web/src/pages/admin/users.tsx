@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Power, PowerOff, Send } from 'lucide-react';
 import {
   useCreateUser,
   useSendCredentials,
@@ -40,6 +40,7 @@ import {
 } from '@/components/admin/credentials-dialog';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
+import { ActionButton } from '@/components/records/action-button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** The same policy the server applies. */
@@ -252,64 +253,39 @@ export function AdminUsersPage() {
       headerClassName: 'text-right',
       render: (user) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <ActionButton
+            label="Editar"
+            icon={Pencil}
             onClick={() => {
               setEditError(null);
               setEditingUser(user);
             }}
-          >
-            <Pencil aria-hidden="true" />
-            Editar
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          />
+          <ActionButton
+            label={user.isActive ? 'Desactivar' : 'Activar'}
+            icon={user.isActive ? PowerOff : Power}
             disabled={update.isPending}
             onClick={() => {
               handleToggleActive(user);
             }}
-          >
-            {user.isActive ? (
-              <>
-                <PowerOff aria-hidden="true" />
-                Desactivar
-              </>
-            ) : (
-              <>
-                <Power aria-hidden="true" />
-                Activar
-              </>
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          />
+          <ActionButton
+            label="Mandar credenciales"
+            icon={Send}
             disabled={send.isPending || !user.email}
             onClick={() => {
               setPageError(null);
               setCredentialsTarget(user);
             }}
-          >
-            <KeyRound aria-hidden="true" />
-            Mandar credenciales
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          />
+          <ActionButton
+            label="Cambiar contraseña"
+            icon={KeyRound}
             onClick={() => {
               setPageError(null);
               setPasswordTarget(user);
             }}
-          >
-            <Pencil aria-hidden="true" />
-            Cambiar contraseña
-          </Button>
+          />
         </div>
       ),
     },

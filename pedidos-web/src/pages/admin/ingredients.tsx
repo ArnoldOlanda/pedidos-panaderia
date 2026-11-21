@@ -28,6 +28,7 @@ import { IngredientStockActions } from '@/components/ingredients/ingredient-stoc
 import { IngredientPurchasesDialog } from '@/components/ingredients/ingredient-purchases-dialog';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
+import { ActionButton } from '@/components/records/action-button';
 
 const LOADING_LABEL = 'Cargando insumos';
 
@@ -200,16 +201,12 @@ export function AdminIngredientsPage() {
       headerClassName: 'text-right',
       render: (i) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <ActionButton
+            label="Compras"
+            icon={Receipt}
             onClick={() => setPurchasesId(i.id)}
-          >
-            <Receipt aria-hidden="true" />
-            Compras
-          </Button>
-          <IngredientStockActions ingredient={i} />
+          />
+          <IngredientStockActions ingredient={i} iconOnly />
           <IngredientActions
             ingredient={i}
             onEdit={() => setEditingId(i.id)}

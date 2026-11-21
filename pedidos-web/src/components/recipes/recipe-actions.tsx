@@ -9,7 +9,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/records/action-button';
 import type { Recipe } from '@/lib/recipes';
 
 interface RecipeActionsProps {
@@ -22,9 +22,9 @@ interface RecipeActionsProps {
 /**
  * Row/card actions for a single recipe, shared by the desktop table and the
  * mobile card so the delete confirmation dialog is not duplicated. The
- * repeated row actions render as icon-only buttons (Pencil, Trash2) sized to
- * the row height; the AlertDialog keeps icon + text for the destructive
- * confirmation.
+ * repeated row actions render as icon-only buttons (Pencil, Trash2) with the
+ * description in a tooltip; the AlertDialog keeps icon + text for the
+ * destructive confirmation.
  */
 export function RecipeActions({
   recipe,
@@ -34,28 +34,15 @@ export function RecipeActions({
 }: RecipeActionsProps) {
   return (
     <div className="flex gap-2 justify-end">
-      <Button
-        type="button"
-        variant="outline"
-        size="icon-xs"
-        onClick={onEdit}
-        aria-label="Editar"
-        title="Editar"
-      >
-        <Pencil aria-hidden="true" />
-      </Button>
+      <ActionButton label="Editar" icon={Pencil} onClick={onEdit} />
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button
-            type="button"
+          <ActionButton
+            label="Eliminar"
+            icon={Trash2}
             variant="destructive"
-            size="icon-xs"
             disabled={isDeleting}
-            aria-label="Eliminar"
-            title="Eliminar"
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
+          />
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>

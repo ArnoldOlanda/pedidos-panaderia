@@ -2,9 +2,15 @@ import { Eye, EyeOff, PackageX } from 'lucide-react';
 import { useUpdateProductVisibility } from '@/hooks/use-products';
 import type { PanelProduct, ProductVisibility } from '@/lib/products';
 import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/records/action-button';
 
 interface ProductVisibilityActionsProps {
   product: PanelProduct;
+  /**
+   * In the table of the panel the actions are icons with tooltips; in the
+   * mobile card they keep their labels, because there is no hover on a phone.
+   */
+  iconOnly?: boolean;
 }
 
 /**
@@ -23,7 +29,10 @@ const VISIBILITY_ACTIONS: {
   { visibility: 'SOLD_OUT', label: 'Marcar agotado', icon: PackageX },
 ];
 
-export function ProductVisibilityActions({ product }: ProductVisibilityActionsProps) {
+export function ProductVisibilityActions({
+  product,
+  iconOnly = false,
+}: ProductVisibilityActionsProps) {
   const updateVisibility = useUpdateProductVisibility();
   const isThisPending =
     updateVisibility.isPending && updateVisibility.variables?.id === product.id;
@@ -32,19 +41,33 @@ export function ProductVisibilityActions({ product }: ProductVisibilityActionsPr
     <div className="flex flex-wrap justify-end gap-2">
       {VISIBILITY_ACTIONS.map((action) => {
         const Icon = action.icon;
+        const disabled = isThisPending || product.visibility === action.visibility;
+        const move = () =>
+          updateVisibility.mutate({
+            id: product.id,
+            visibility: action.visibility,
+          });
+
+        if (iconOnly) {
+          return (
+            <ActionButton
+              key={action.visibility}
+              label={action.label}
+              icon={Icon}
+              disabled={disabled}
+              onClick={move}
+            />
+          );
+        }
+
         return (
           <Button
             key={action.visibility}
             type="button"
             variant="outline"
             size="sm"
-            disabled={isThisPending || product.visibility === action.visibility}
-            onClick={() =>
-              updateVisibility.mutate({
-                id: product.id,
-                visibility: action.visibility,
-              })
-            }
+            disabled={disabled}
+            onClick={move}
           >
             <Icon aria-hidden="true" />
             {action.label}
