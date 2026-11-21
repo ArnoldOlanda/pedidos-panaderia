@@ -70,7 +70,6 @@ export function IngredientPurchasesDialog({
   const purchaseUnitLabel = ingredient
     ? INGREDIENT_UNIT_LABELS[ingredient.purchaseUnit]
     : '';
-  const stockTracked = ingredient?.stockTracked ?? false;
 
   const createError = createPurchase.error
     ? toApiError(createPurchase.error).message || 'No pudimos registrar la compra'
@@ -239,16 +238,6 @@ export function IngredientPurchasesDialog({
         <section className="space-y-3">
           {/* A real h2: the heading of the form that registers a purchase. */}
           <h2 className="font-heading text-lg font-semibold">Registrar compra</h2>
-
-          {!stockTracked && (
-            <Alert>
-              <AlertTitle>El control de stock está apagado</AlertTitle>
-              <AlertDescription>
-                La compra se guarda y actualiza el precio del insumo, pero el
-                stock no se contará hasta que actives el control de stock.
-              </AlertDescription>
-            </Alert>
-          )}
 
           <form id={formId} onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

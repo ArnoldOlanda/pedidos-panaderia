@@ -28,20 +28,12 @@ export interface Ingredient {
   conversionFactor: number;
   purchasePrice: number;
   /**
-   * Whether the stock of the ingredient is counted.
-   *
-   * Not every ingredient is weighed: with the control on the stock is what
-   * was bought minus what was used; with it off the price still counts (it
-   * is the cost of the recipe) but the stock is not.
-   */
-  stockTracked: boolean;
-  /**
    * The stock that is left, in usage units (grams, milliliters, units).
    *
-   * It is `null` when the stock of this ingredient is not counted: the null
-   * says "the stock is not counted", not "there is nothing left".
+   * Every ingredient is counted: it is what was bought minus what was used,
+   * and zero when the ingredient was never bought.
    */
-  available: number | null;
+  available: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -98,11 +90,10 @@ export function formatQuantity(quantity: number): string {
 /**
  * The stock that is left, the way the panel reads it: "3 kg".
  *
- * It is "—" when the stock of the ingredient is not counted: the dash says
- * "not counted", not "there is nothing left".
+ * Every ingredient is counted, so the stock is always a number: zero means
+ * "there is nothing left".
  */
 export function stockLabel(ingredient: Ingredient): string {
-  if (!ingredient.stockTracked || ingredient.available === null) return '—';
   return `${formatQuantity(ingredient.available)} ${INGREDIENT_UNIT_LABELS[ingredient.usageUnit]}`;
 }
 
@@ -118,10 +109,7 @@ export interface CreateIngredientInput {
   purchasePrice: number;
 }
 
-export interface UpdateIngredientInput extends Partial<CreateIngredientInput> {
-  /** Turns the stock control of the ingredient on or off. */
-  stockTracked?: boolean;
-}
+export type UpdateIngredientInput = Partial<CreateIngredientInput>;
 
 // Allowed usage/purchase unit combination exposed by the backend reference
 // endpoint. conversionFactor = how many usage units fit in one purchase unit.
@@ -158,22 +146,6 @@ export async function updateIngredient(
 
 export async function deleteIngredient(id: string): Promise<void> {
   await api.delete(`/ingredients/${id}`);
-}
-
-/**
- * Turns the stock control of an ingredient on or off.
- *
- * It is the same route that edits the price: the control of the stock is a
- * property of the ingredient, not a second resource.
- */
-export async function updateIngredientStock(
-  id: string,
-  stockTracked: boolean,
-): Promise<Ingredient> {
-  const { data } = await api.patch<Ingredient>(`/ingredients/${id}`, {
-    stockTracked,
-  });
-  return data;
 }
 
 /**

@@ -24,7 +24,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { IngredientActions } from '@/components/ingredients/ingredient-actions';
 import { IngredientCard } from '@/components/ingredients/ingredient-card';
 import { IngredientFormDialog } from '@/components/ingredients/ingredient-form-dialog';
-import { IngredientStockActions } from '@/components/ingredients/ingredient-stock-actions';
 import { IngredientPurchasesDialog } from '@/components/ingredients/ingredient-purchases-dialog';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
@@ -206,7 +205,6 @@ export function AdminIngredientsPage() {
             icon={Receipt}
             onClick={() => setPurchasesId(i.id)}
           />
-          <IngredientStockActions ingredient={i} iconOnly />
           <IngredientActions
             ingredient={i}
             onEdit={() => setEditingId(i.id)}

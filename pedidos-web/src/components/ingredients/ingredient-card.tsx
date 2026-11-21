@@ -8,7 +8,6 @@ import { Receipt } from 'lucide-react';
 import { formatPrice } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { IngredientStockActions } from './ingredient-stock-actions';
 import { IngredientActions } from './ingredient-actions';
 
 interface IngredientCardProps {
@@ -47,7 +46,6 @@ export function IngredientCard({
             <dd>{conversionLabel(ingredient)}</dd>
             <dt className="text-muted-foreground">Uso</dt>
             <dd>{INGREDIENT_UNIT_LABELS[ingredient.usageUnit]}</dd>
-            {/* The dash says "the stock is not counted", not "there is none". */}
             <dt className="text-muted-foreground">Stock</dt>
             <dd>{stockLabel(ingredient)}</dd>
           </dl>
@@ -56,7 +54,6 @@ export function IngredientCard({
               <Receipt aria-hidden="true" />
               Compras
             </Button>
-            <IngredientStockActions ingredient={ingredient} />
           </div>
           <IngredientActions
             ingredient={ingredient}
