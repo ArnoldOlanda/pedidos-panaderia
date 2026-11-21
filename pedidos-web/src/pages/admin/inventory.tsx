@@ -92,6 +92,24 @@ export function AdminInventoryPage() {
     setPurchaseError(null);
   }, [purchaseOpen]);
 
+  // The items by id: the suggestion carries the stock in usage units and the
+  // item carries the factor, so the screen can say it in purchase units too.
+  const itemsById = useMemo(
+    () => new Map(items.map((item) => [item.id, item])),
+    [items],
+  );
+
+  // The stock of today of a line of the suggestion, the way the panel reads
+  // it: "5 kg (5,000 g)".
+  const suggestionStockLabel = (line: PurchaseSuggestionLine): string => {
+    const item = itemsById.get(line.ingredientId);
+    if (!item) return formatQuantity(line.currentStock);
+    const factor = item.conversionFactor || 1;
+    const purchase = `${formatQuantity(line.currentStock / factor)} ${INGREDIENT_UNIT_LABELS[line.purchaseUnit]}`;
+    if (factor === 1) return purchase;
+    return `${purchase} (${formatQuantity(line.currentStock)} ${INGREDIENT_UNIT_LABELS[item.usageUnit]})`;
+  };
+
   // The lines the purchase opens with: what the inventory says is missing,
   // in purchase units, at the last price paid.
   const initialLines = useMemo<InitialPurchaseLine[]>(
@@ -149,12 +167,28 @@ export function AdminInventoryPage() {
       key: 'name',
       header: 'Insumo',
       className: 'text-foreground',
-      render: (item) => item.name,
+      render: (item) => (
+        <span className="flex items-center gap-1">
+          {item.name}
+          {/* The alert lives in the table too: the one of the screen is not
+              the only one that has to say that the stock is short. */}
+          {item.isBelowMinimum && (
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-4 text-destructive"
+            />
+          )}
+        </span>
+      ),
     },
     {
       key: 'stock',
       header: 'Stock',
-      render: (item) => stockLabel(item),
+      render: (item) => (
+        <span className={item.isBelowMinimum ? 'text-destructive' : undefined}>
+          {stockLabel(item)}
+        </span>
+      ),
     },
     {
       key: 'minStock',
@@ -225,7 +259,7 @@ export function AdminInventoryPage() {
       key: 'currentStock',
       header: 'Stock actual',
       className: 'text-muted-foreground',
-      render: (line) => formatQuantity(line.currentStock),
+      render: (line) => suggestionStockLabel(line),
     },
   ];
 
@@ -301,7 +335,7 @@ export function AdminInventoryPage() {
                         <dt className="text-muted-foreground">Precio por unidad</dt>
                         <dd>{formatPrice(line.unitPrice)}</dd>
                         <dt className="text-muted-foreground">Stock actual</dt>
-                        <dd>{formatQuantity(line.currentStock)}</dd>
+                        <dd>{suggestionStockLabel(line)}</dd>
                       </dl>
                     </CardContent>
                   </Card>
