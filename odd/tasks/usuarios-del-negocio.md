@@ -91,7 +91,7 @@ Cuerpo:    Hola <nombre>,
 - [x] **T5** — El login por ruta: `/login` (compradores) y `/admin/login` (equipo) con el mismo componente y copy distinto; el destino depende de la ruta y del rol; el footer público lleva a `/admin/login` — Spec: S7-S8 — route: subagente
 - [x] **T6** — Verificación del API: suite completa, `tsc --noEmit`, migración aplicada **y revertida** y reaplicada, e2e con `curl` (alta con contraseña escrita, alta con generada, correo con credenciales, listado, desactivación, reenvío, `BUYER` y `EMPLOYEE` con 403, ruta de invitación con 404) — Spec: S11 — route: inline
 - [x] **T7** — Verificación del web: `typecheck` + `build`, capturas de `/admin/users` y de los dos logins, revisión del diff — Spec: S10-S11 — route: inline
-- [ ] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
+- [x] **T8** — Cierre: tracker cerrado, espejo Engram, memoria de continuidad — Spec: S12 — route: inline
 
 ## Log
 
@@ -187,3 +187,57 @@ La base local quedó limpia: se borraron los usuarios temporales del e2e y sus 1
 - El **filtro por rol** de `findInBusiness` se conservó (lo hizo el subagente) y se le agregó el de `list`.
 
 **Estado**: **47 suites / 593 tests** en verde, `tsc` del API en 0, `typecheck` + `build` del web en verde. La **verificación independiente** (`gentle-ai-verify`, obligatoria por el riesgo item 1: la migración borra una tabla) está corriendo; su veredicto se agrega abajo.
+
+### L7 — 2026-11-20 — la verificación independiente y sus hallazgos
+
+La entrega toca **datos** (la migración borra una tabla), así que corrió **verificación independiente** (`gentle-ai-verify`, read-only sobre el HEAD final). Veredicto: **verified with findings**.
+
+**Lo que la verificación confirmó** (todo con ejecución real, no por lectura):
+
+| Prueba | Resultado |
+|---|---|
+| Suite del API | **47 suites / 593 tests**, 0 fallos (corrida al inicio y sobre el HEAD final) |
+| `tsc --noEmit` del API | 0 errores |
+| `typecheck` + `build` del web | en verde |
+| Migración `DropInvitations` | aplicada → `to_regclass('public.invitations')` = `null`; **revertida** → la tabla vuelve **idéntica** a la de `1700000008000-SecureAuth` (9 columnas, `UQ_invitations_tokenHash`, `IDX_invitations_businessId`, 2 FKs CASCADE); reaplicada |
+| `users` intacta por la migración | md5 agregado de las 9 filas **igual antes y después** (incluye `passwordHash`) |
+| `GET /users` | 200 con **3 filas de equipo**; los **5 `BUYER`** del mismo `businessId` **no** aparecen |
+| `POST /users` con contraseña escrita | 201, con la contraseña en la respuesta |
+| `POST /users` sin contraseña | 201, contraseña generada de 16 caracteres con los cuatro tipos y sin `0O1lI` (8 muestras) |
+| Correo repetido (idéntico y con otra caja) | **409** "Ese correo ya está registrado en este negocio" |
+| Contraseña de 8 caracteres | **400** "La contraseña debe tener al menos 12 caracteres" |
+| `role: "BUYER"` en el alta | 400 |
+| Correo con credenciales | el log trae nombre, correo, contraseña y `Entra en /admin/login`; con `sendEmail:false`, **0 líneas** de mail |
+| Desactivar | la sesión abierta del usuario **muere** (`/auth/me` → 401) |
+| Login de una cuenta desactivada | contraseña incorrecta → **"Credenciales inválidas"** (igual que un correo inexistente); contraseña correcta → **"Esta cuenta está desactivada. Pide al dueño del negocio que la active."** (D11 ✓) |
+| Desactivarse a uno mismo / al último dueño | **400** en los dos casos |
+| `send-credentials` | 202 con contraseña **nueva**; la anterior → 401; la nueva → 200; sesión previa revocada; correo enviado |
+| `EMPLOYEE` y `BUYER` en las cuatro rutas | **403** en las ocho combinaciones |
+| `POST /auth/invitations` y `/accept` | **404** (el flujo viejo ya no existe) |
+| `DELETE /users/:id` | **404** (no hay DELETE: se desactiva) |
+| Web: `/admin/login` | h1 **"Acceso del equipo"**, **sin** enlace de registro, con "Volver a la tienda" |
+| Web: `/login` | h1 "Ingresar", con "Crear una cuenta" |
+| Web: footer | "Panel del negocio" apunta a `/admin/login` |
+| Web: `/admin/users` | tabla (nombre, correo, rol, estado, último ingreso, acciones), diálogo de alta con "Generar", casilla de correo marcada por defecto y diálogo de credenciales de una sola vez |
+| Web: un `EMPLOYEE` | no ve "Usuarios" en el nav y `/admin/users` le dice "No tienes acceso a esta sección" |
+| Base de datos al terminar | **byte-idéntica** al estado inicial (hash de `users` igual, `invitations` ausente, 0 usuarios de prueba, la contraseña del dueño sin tocar) |
+
+**Los cuatro hallazgos y cómo se corrigieron** (el padre, después del veredicto):
+
+1. **D-1 (media) — `/admin/login` seguía ofreciendo "Crear una cuenta"** en el header global (el link de la *página* sí se había quitado). El layout público ahora sabe si está en la entrada del equipo y no ofrece el registro ahí. Verificado en el DOM real: `/admin/login` sin ningún `a[href="/register"]`, `/login` con él.
+2. **D-2 (baja) — el dueño podía degradarse a sí mismo** (`role: "EMPLOYEE"`) y quedarse fuera del panel. Ahora **no puede cambiar su propio rol** (400 "No puedes cambiar tu propio rol"), con su prueba.
+3. **D-3 (advisory) — el teléfono vacío se guardaba como `""`**. Ahora el API lo guarda como **null** (un texto vacío no dice nada) y el web manda `null` cuando el campo está vacío. Con su prueba.
+4. **D-4 (advisory) — dos avisos de prettier** en los archivos nuevos: corregidos (`prettier --check` en verde sobre `src/modules/users/**`).
+
+**Una prueba más que quedó**: `src/modules/users/migration-drop-invitations.spec.ts` fija el `up` y el `down` de la migración (que la tabla se dropea y que el revert la recrea con sus columnas, su índice y sus FKs).
+
+**Lo que NO se pudo verificar** (y queda dicho):
+- El **runner e2e del repo está roto**: `npm run test:e2e` no corre porque `@nestjs/typeorm` es ESM puro y jest no lo parsea (el e2e existente, `test/app.e2e-spec.ts`, nunca ejecutó). Por eso el e2e de esta feature es **con `curl` contra el Postgres local**, como manda la regla del repo. Arreglar el runner e2e es otra entrega.
+- El **2FA** de una cuenta desactivada se verificó **por código**, no ejecutando el TOTP.
+- El **mailer real (Resend)** no se ejercitó: sólo el provider `none` (que escribe en el log).
+- El **aislamiento por `businessId`** no se pudo probar con dos negocios: la base local tiene uno.
+
+**Riesgos que quedan abiertos**:
+- `DROP TABLE IF EXISTS "invitations"` **descarta sin aviso** las invitaciones pendientes si se despliega con filas en la tabla. El `down` recrea la tabla **vacía**: un revert posterior a un `up` con datos no devuelve los tokens (irreversible de hecho). Es el diseño de D10, pero conviene tenerlo presente al desplegar.
+- Las **contraseñas en claro** viajan en la respuesta HTTP, en el correo y —con `MAILER_PROVIDER=none`, o sea en desarrollo— **en el log del servidor**. Es el diseño de D2/D5; en producción el arranque se niega con `none`.
+- El **refactor de hooks** que el subagente hizo y el padre revirtió (L6) **queda disponible** como trabajo no pedido: si el usuario lo quiere, entra con su propio tracker y su verificación.
