@@ -3,6 +3,7 @@ import {
   createUser,
   listUsers,
   sendCredentials,
+  setUserPassword,
   updateUser,
   type CreateUserInput,
   type UpdateUserInput,
@@ -82,6 +83,29 @@ export function useSendCredentials() {
     },
     onError: (err) => {
       toast.error(err, { fallback: 'No pudimos enviar las credenciales' });
+    },
+  });
+}
+
+/**
+ * Sets the password of a member of the team.
+ *
+ * The owner writes it or lets the server generate one. The answer carries
+ * the password, once: the screen shows it so it can be handed over.
+ */
+export function useSetUserPassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      id: string;
+      password?: string;
+      sendEmail?: boolean;
+    }) => setUserPassword(input.id, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: userKeys.all });
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos cambiar la contraseña' });
     },
   });
 }

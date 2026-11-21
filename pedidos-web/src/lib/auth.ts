@@ -174,6 +174,18 @@ export async function logoutAllRequest(): Promise<void> {
 }
 
 /**
+ * Changes the password of the account that is signed in.
+ *
+ * The current password is not asked for: the person is already inside, and
+ * the password they are replacing is usually the one they want to get rid
+ * of. The sessions that were opened with the old password end; the one
+ * that is making the change stays alive.
+ */
+export async function changeOwnPasswordRequest(newPassword: string): Promise<void> {
+  await api.patch('/auth/password', { newPassword });
+}
+
+/**
  * Asks for the link to set a new password. The answer is always the same,
  * whether or not the account exists.
  */

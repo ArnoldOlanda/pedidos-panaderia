@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChefHat,
   ClipboardList,
+  KeyRound,
   LogOut,
   Menu,
   MonitorSmartphone,
@@ -263,6 +264,10 @@ export function AdminLayout() {
             </NavLink>
             {user && (
               <>
+                <NavLink to="/admin/password" className={navLinkClassName} title="Cambiar contraseña">
+                  <KeyRound aria-hidden="true" className="size-4 shrink-0" />
+                  <span>Cambiar contraseña</span>
+                </NavLink>
                 <NavLink to="/sessions" className={navLinkClassName} title="Mis sesiones">
                   <MonitorSmartphone aria-hidden="true" className="size-4 shrink-0" />
                   <span>Mis sesiones</span>

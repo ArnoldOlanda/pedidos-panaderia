@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Power, PowerOff } from 'lucide-react';
 import {
   useCreateUser,
   useSendCredentials,
@@ -8,7 +8,6 @@ import {
 } from '../../hooks/use-users';
 import { toApiError } from '../../lib/api';
 import { generatePassword, type StaffRole, type UserView } from '../../lib/users';
-import { toast } from '../../lib/toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -34,6 +33,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { FormDialog } from '@/components/records/form-dialog';
+import { PasswordDialog } from '@/components/admin/password-dialog';
+import {
+  CredentialsDialog,
+  type ShownCredentials,
+} from '@/components/admin/credentials-dialog';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -68,14 +72,6 @@ interface EditUserValues {
 }
 
 /** The credentials that are shown once, right after they are created. */
-interface ShownCredentials {
-  name: string;
-  email: string;
-  password: string;
-  /** Whether the mail with the credentials was sent. */
-  sentByMail: boolean;
-}
-
 /**
  * The message of a refusal, as the owner reads it.
  *
@@ -120,6 +116,8 @@ export function AdminUsersPage() {
   const [shownCredentials, setShownCredentials] = useState<ShownCredentials | null>(
     null,
   );
+  // The member of the team whose password is being changed, if any.
+  const [passwordTarget, setPasswordTarget] = useState<UserView | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -300,6 +298,18 @@ export function AdminUsersPage() {
             <KeyRound aria-hidden="true" />
             Mandar credenciales
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setPageError(null);
+              setPasswordTarget(user);
+            }}
+          >
+            <Pencil aria-hidden="true" />
+            Cambiar contraseña
+          </Button>
         </div>
       ),
     },
@@ -452,6 +462,18 @@ export function AdminUsersPage() {
                     <KeyRound aria-hidden="true" />
                     Mandar credenciales
                   </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPageError(null);
+                      setPasswordTarget(user);
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Cambiar contraseña
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -500,6 +522,25 @@ export function AdminUsersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <PasswordDialog
+        open={passwordTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setPasswordTarget(null);
+        }}
+        userId={passwordTarget?.id}
+        userName={passwordTarget?.name}
+        onSaved={(password, sentByMail) => {
+          const target = passwordTarget;
+          setPasswordTarget(null);
+          setShownCredentials({
+            name: target?.name ?? '',
+            email: target?.email ?? '',
+            password,
+            sentByMail,
+          });
+        }}
+      />
 
       <CredentialsDialog
         credentials={shownCredentials}
@@ -863,54 +904,3 @@ function EditUserDialog({
  * The password is shown here and nowhere else: the server keeps only its
  * hash, so this is the only moment it can be copied.
  */
-function CredentialsDialog({
-  credentials,
-  onOpenChange,
-}: {
-  credentials: ShownCredentials | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const copy = () => {
-    if (!credentials) return;
-    void navigator.clipboard.writeText(credentials.password);
-    toast.success('Contraseña copiada');
-  };
-
-  return (
-    <FormDialog
-      open={credentials !== null}
-      onOpenChange={onOpenChange}
-      title="Credenciales de acceso"
-      description={credentials ? `Cuenta de ${credentials.email}` : undefined}
-      footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={copy}>
-            <Copy aria-hidden="true" />
-            Copiar contraseña
-          </Button>
-          <Button type="button" onClick={() => onOpenChange(false)}>
-            Listo
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <Alert>
-          <AlertTitle>Esta contraseña se muestra una sola vez</AlertTitle>
-          <AlertDescription>
-            {credentials?.sentByMail
-              ? 'También se la mandamos por correo. Cópiala igual y entrégasela a la persona.'
-              : 'No se mandó ningún correo. Cópiala y entrégasela a la persona: después no vuelve a estar disponible.'}
-          </AlertDescription>
-        </Alert>
-
-        <div className="space-y-1">
-          <p className="text-sm text-muted-foreground">
-            Contraseña de {credentials?.name}
-          </p>
-          <p className="font-mono text-base break-all">{credentials?.password}</p>
-        </div>
-      </div>
-    </FormDialog>
-  );
-}

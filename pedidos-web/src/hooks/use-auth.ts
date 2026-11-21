@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { NO_PERMISSIONS, useAuth, type AuthContext } from '../store/auth';
 import { api } from '../lib/api';
 import {
+  changeOwnPasswordRequest,
   forgotPasswordRequest,
   logoutAllRequest,
   logoutRequest,
@@ -208,6 +209,26 @@ export function useResetPassword() {
       setContext(context);
       navigate('/catalog', { replace: true });
       toast.success('Tu contraseña ya está actualizada');
+    },
+  });
+}
+
+/**
+ * Changes the password of the account that is signed in.
+ *
+ * The server ends the other sessions (the ones opened with the old
+ * password) and keeps the one that is making the change, so the person
+ * stays where it is.
+ */
+export function useChangeOwnPassword() {
+  return useMutation({
+    mutationFn: ({ newPassword }: { newPassword: string }) =>
+      changeOwnPasswordRequest(newPassword),
+    onSuccess: () => {
+      toast.success('Tu contraseña ya está actualizada');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos cambiar tu contraseña' });
     },
   });
 }

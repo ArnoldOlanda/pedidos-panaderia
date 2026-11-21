@@ -113,6 +113,24 @@ export async function sendCredentials(id: string): Promise<{ password: string }>
   return data;
 }
 
+/**
+ * Sets the password of a member of the team.
+ *
+ * The owner writes it, or leaves it empty and the server generates one.
+ * The answer carries the password: it is the only moment in which it can
+ * be read, because only its hash is stored.
+ */
+export async function setUserPassword(
+  id: string,
+  input: { password?: string; sendEmail?: boolean },
+): Promise<{ password: string }> {
+  const { data } = await api.patch<{ password: string }>(
+    `/users/${id}/password`,
+    input,
+  );
+  return data;
+}
+
 // The characters of a generated password. The ones that are easy to confuse
 // with each other are left out (0 and O, 1 and l and I), so the password can
 // be read out loud without mistakes.
