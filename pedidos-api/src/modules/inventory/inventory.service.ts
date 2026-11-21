@@ -9,10 +9,7 @@ import { Ingredient, IngredientUnit } from '../ingredients/ingredient.entity';
 import { Product } from '../products/product.entity';
 import { Recipe } from '../recipes/recipe.entity';
 import { RecipeIngredient } from '../recipes/recipe-ingredient.entity';
-import {
-  calculateCost,
-  productsToReprice,
-} from '../recipes/costing';
+import { calculateCost, productsToReprice } from '../recipes/costing';
 import { IngredientConsumption } from './ingredient-consumption.entity';
 import { IngredientPurchase } from './ingredient-purchase.entity';
 
