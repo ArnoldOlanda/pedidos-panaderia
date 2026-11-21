@@ -20,6 +20,15 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
+/** A line the form opens with: the inventory proposes them. */
+export interface InitialPurchaseLine {
+  ingredientId: string;
+  /** How much, in the purchase unit of the ingredient. */
+  quantity: string;
+  /** What one purchase unit costs. */
+  unitPrice: string;
+}
+
 interface PurchaseFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -28,6 +37,13 @@ interface PurchaseFormDialogProps {
   validationError?: string | null;
   /** A message of the server: the purchase could not be registered. */
   serverError?: string | null;
+  /**
+   * The lines the form opens with.
+   *
+   * The inventory proposes what is missing; without them the form opens
+   * empty, with a single empty line.
+   */
+  initialLines?: InitialPurchaseLine[];
   onSubmit: (input: CreatePurchaseInput) => void;
 }
 
@@ -60,6 +76,7 @@ export function PurchaseFormDialog({
   isSubmitting,
   validationError,
   serverError,
+  initialLines,
   onSubmit,
 }: PurchaseFormDialogProps) {
   const formId = useId();
@@ -84,17 +101,27 @@ export function PurchaseFormDialog({
     unitPrice: '',
   });
 
-  // Every open starts from an empty form: the purchase that was registered
-  // does not leave its data behind for the next one.
+  // Every open starts from the proposed lines (or from an empty form): the
+  // purchase that was registered does not leave its data behind for the next
+  // one.
   useEffect(() => {
     if (!open) return;
     setPurchasedAt(todayInputValue());
     setSupplierChoice(EMPTY);
     setSupplierName('');
     setNotes('');
-    setLines([newLine()]);
+    setLines(
+      initialLines && initialLines.length > 0
+        ? initialLines.map((line) => ({
+            key: `line-${nextKey.current++}`,
+            ingredientId: line.ingredientId,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+          }))
+        : [newLine()],
+    );
     setClientError(null);
-  }, [open]);
+  }, [open, initialLines]);
 
   const ingredientById = useMemo(
     () => new Map(ingredients.map((ingredient) => [ingredient.id, ingredient])),

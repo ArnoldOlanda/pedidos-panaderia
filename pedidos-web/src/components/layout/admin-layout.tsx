@@ -7,6 +7,7 @@ import {
   Menu,
   MonitorSmartphone,
   Package,
+  PackageSearch,
   ShoppingBasket,
   ShoppingCart,
   Users,
@@ -69,6 +70,12 @@ const NAV_ITEMS = [
     to: '/admin/purchases',
     label: 'Compras',
     icon: ShoppingCart,
+    permission: 'canManageCatalog' as const,
+  },
+  {
+    to: '/admin/inventory',
+    label: 'Inventario',
+    icon: PackageSearch,
     permission: 'canManageCatalog' as const,
   },
   {
