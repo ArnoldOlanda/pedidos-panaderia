@@ -130,6 +130,17 @@ describe('the routes of the catalog', () => {
     service.setVisibility.mockReset();
   });
 
+  it('does not answer the stock control of the product any more: every product controls its stock', async () => {
+    currentUser = OWNER;
+
+    // The route is gone: there is no way to turn the stock control off, so
+    // the switch that used to live here does not exist any more.
+    await request(app.getHttpServer())
+      .patch(`/products/${PRODUCT_ID}/stock`)
+      .send({ stockTracked: false })
+      .expect(404);
+  });
+
   it('serves the public catalog without a session', async () => {
     service.listCatalog.mockResolvedValue([CATALOG_PRODUCT]);
 

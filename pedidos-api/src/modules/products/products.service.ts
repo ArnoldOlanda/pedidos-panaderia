@@ -11,7 +11,6 @@ import { StockService, type StockAvailability } from '../production/stock.servic
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
 import { UpdateProductListingDto } from './dto/update-product-listing.dto';
-import { UpdateProductStockDto } from './dto/update-product-stock.dto';
 
 /**
  * What the buyer sees in the public catalog.
@@ -35,10 +34,11 @@ export interface CatalogProduct {
   /**
    * The units that can still be sold.
    *
-   * It is `null` when the product has **no** stock control: `null` means
-   * "not controlled", not "none".
+   * It is a number and never `null`: every product is sold from its
+   * production batches, so a product without batches has **zero** units
+   * left, not "an unknown amount".
    */
-  available: number | null;
+  available: number;
   /** When what is available expires, the soonest first. */
   nextExpiry: Date | null;
   createdAt: Date;
@@ -70,11 +70,9 @@ export interface PanelProduct {
   /** What the product is, in words. */
   description: string | null;
   /**
-   * Whether the product is sold from its production batches.
+   * The units that can still be sold.
    */
-  stockTracked: boolean;
-  /** The units that can still be sold, or `null` without stock control. */
-  available: number | null;
+  available: number;
   /** When what is available expires, the soonest first. */
   nextExpiry: Date | null;
   createdById: string;
@@ -132,16 +130,16 @@ export class ProductsService {
     p: Product,
     stock?: StockAvailability,
   ): CatalogProduct {
-    const available = p.stockTracked ? (stock?.available ?? 0) : null;
+    const available = stock?.available ?? 0;
     return {
       id: p.id,
       name: p.name,
       price: p.price,
-      soldOut: p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      soldOut: p.visibility === 'SOLD_OUT' || available === 0,
       imageUrl: p.imageUrl ?? null,
       description: p.description ?? null,
       available,
-      nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
+      nextExpiry: stock?.nextExpiry ?? null,
       createdAt: p.createdAt,
     };
   }
@@ -180,7 +178,7 @@ export class ProductsService {
     const recipe = p.recipe;
     const cost = recipe?.totalCost ?? 0;
     const price = p.price;
-    const available = p.stockTracked ? (stock?.available ?? 0) : null;
+    const available = stock?.available ?? 0;
     return {
       id: p.id,
       name: p.name,
@@ -191,13 +189,11 @@ export class ProductsService {
       profit: price - cost,
       margin: recipe?.utilidad ?? 0,
       visibility: p.visibility,
-      soldOut:
-        p.visibility === 'SOLD_OUT' || (available === 0 && p.stockTracked),
+      soldOut: p.visibility === 'SOLD_OUT' || available === 0,
       imageUrl: p.imageUrl ?? null,
       description: p.description ?? null,
-      stockTracked: p.stockTracked,
       available,
-      nextExpiry: p.stockTracked ? (stock?.nextExpiry ?? null) : null,
+      nextExpiry: stock?.nextExpiry ?? null,
       createdById: p.createdById,
       createdByName: p.createdBy?.name ?? '',
       createdAt: p.createdAt,
@@ -285,24 +281,6 @@ export class ProductsService {
     product.visibility = dto.visibility;
     await this.repo.save(product);
     return this.toPanelProductOf(product);
-  }
-
-  /**
-   * Turns the stock control of the product on or off.
-   *
-   * With the control on, the product is sold with the units of its
-   * production batches; with it off, it is ordered the way it always was,
-   * on its visibility alone.
-   */
-  async setStockTracked(
-    id: string,
-    dto: UpdateProductStockDto,
-  ): Promise<PanelProduct> {
-    const product = await this.findWithRelations(id);
-    product.stockTracked = dto.stockTracked;
-    await this.repo.save(product);
-    const availability = await this.stock.availabilityFor([product.id]);
-    return this.toPanelProduct(product, availability.get(product.id));
   }
 
   private async findWithRelations(id: string): Promise<Product> {

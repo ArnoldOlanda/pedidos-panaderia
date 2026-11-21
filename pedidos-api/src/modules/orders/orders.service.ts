@@ -256,13 +256,15 @@ export class OrdersService {
       // The units are taken in a fixed order (by product): two carts with
       // the same products in a different order would lock the batches in
       // opposite order and could wait for each other forever.
-      const tracked = saved
-        .filter((item) => byId.get(item.productId)!.stockTracked)
-        .sort((a, b) => a.productId.localeCompare(b.productId));
-      for (const item of tracked) {
-        // A product with stock control is sold with the units of its
-        // production: the order and the units it takes are written
-        // together or not at all.
+      //
+      // Every line reserves: every product is sold from its production, so
+      // there is no product that is sold without taking units.
+      const lines = [...saved].sort((a, b) =>
+        a.productId.localeCompare(b.productId),
+      );
+      for (const item of lines) {
+        // The product is sold with the units of its production: the order
+        // and the units it takes are written together or not at all.
         await this.stock.reserve(
           manager,
           orderSaved.id,

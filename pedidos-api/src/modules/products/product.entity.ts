@@ -59,16 +59,6 @@ export class Product {
   visibility!: ProductVisibility;
 
   /**
-   * Whether the product is sold from its production batches.
-   *
-   * The control of the stock is per product: a cake is made in batches and
-   * expires, but a pack of napkins is not. A product without stock control
-   * is ordered the way it always was, on its visibility alone.
-   */
-  @Column({ type: 'boolean', default: false })
-  stockTracked!: boolean;
-
-  /**
    * The photograph of the product.
    *
    * It is a **URL**, not an uploaded file: the panel offers the photographs

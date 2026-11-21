@@ -19,7 +19,6 @@ import { ProductsService } from './products.service';
 import type { CatalogProduct, PanelProduct } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductListingDto } from './dto/update-product-listing.dto';
-import { UpdateProductStockDto } from './dto/update-product-stock.dto';
 import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
 
 interface AuthedRequest extends Request {
@@ -79,7 +78,7 @@ export class ProductsController {
    * description.
    *
    * The price is not part of it: it comes from the recipe. The visibility
-   * and the stock control have their own routes.
+   * has its own route.
    */
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -104,22 +103,5 @@ export class ProductsController {
     @Body() dto: UpdateProductVisibilityDto,
   ): Promise<PanelProduct> {
     return this.service.setVisibility(id, dto);
-  }
-
-  /**
-   * Turns the stock control of the product on or off.
-   *
-   * With the control on, the product is sold with the units of its
-   * production batches; with it off, it is ordered as it always was.
-   */
-  @Patch(':id/stock')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('OWNER', 'EMPLOYEE')
-  @HttpCode(200)
-  setStockTracked(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateProductStockDto,
-  ): Promise<PanelProduct> {
-    return this.service.setStockTracked(id, dto);
   }
 }

@@ -34,7 +34,6 @@ const productRow = (
     name: string;
     price: number;
     visibility: ProductVisibility;
-    stockTracked: boolean;
     recipeId: string;
     imageUrl: string | null;
     description: string | null;
@@ -48,7 +47,6 @@ const productRow = (
   name: 'Torta de chocolate',
   price: 35,
   visibility: 'VISIBLE' as ProductVisibility,
-  stockTracked: false,
   recipeId: RECIPE_ID,
   imageUrl: null,
   description: null,
@@ -115,6 +113,12 @@ describe('ProductsService', () => {
         productRow({ id: 'hidden-1', visibility: 'HIDDEN' }),
       ];
       repo.find.mockImplementation(findWithFilter(rows));
+      stock.availabilityFor.mockImplementation(async () =>
+        new Map([
+          [PRODUCT_ID, { available: 6, nextExpiry: null }],
+          [OTHER_PRODUCT_ID, { available: 0, nextExpiry: null }],
+        ]),
+      );
 
       const result = await svc.listCatalog();
 
@@ -140,10 +144,10 @@ describe('ProductsService', () => {
         id: PRODUCT_ID,
         name: 'Torta de chocolate',
         price: 35,
-        soldOut: false,
+        soldOut: true,
         imageUrl: null,
         description: null,
-        available: null,
+        available: 0,
         nextExpiry: null,
         createdAt: new Date('2026-01-01T00:00:00Z'),
       });
@@ -167,7 +171,7 @@ describe('ProductsService', () => {
 
     it('says how many units are left and when they expire', async () => {
       const expiresAt = new Date('2026-11-22T00:00:00Z');
-      repo.find.mockImplementation(findWithFilter([productRow({ stockTracked: true })]));
+      repo.find.mockImplementation(findWithFilter([productRow()]));
       stock.availabilityFor.mockImplementation(async () =>
         new Map([[PRODUCT_ID, { available: 6, nextExpiry: expiresAt }]]),
       );
@@ -180,7 +184,7 @@ describe('ProductsService', () => {
     });
 
     it('marks the product as exhausted when there is no stock left', async () => {
-      repo.find.mockImplementation(findWithFilter([productRow({ stockTracked: true })]));
+      repo.find.mockImplementation(findWithFilter([productRow()]));
       stock.availabilityFor.mockImplementation(async () =>
         new Map([[PRODUCT_ID, { available: 0, nextExpiry: null }]]),
       );
@@ -191,19 +195,24 @@ describe('ProductsService', () => {
       expect(item.soldOut).toBe(true);
     });
 
-    it('says nothing about the stock of a product without stock control', async () => {
+    it('marks the product as exhausted when it has no production batches', async () => {
+      // Every product is sold from its production: a product with no
+      // batches has no units to sell, so it is exhausted.
       repo.find.mockImplementation(findWithFilter([productRow()]));
 
       const [item] = await svc.listCatalog();
 
-      expect(item.available).toBeNull();
-      expect(item.nextExpiry).toBeNull();
+      expect(item.available).toBe(0);
+      expect(item.soldOut).toBe(true);
     });
   });
 
   describe('findOnePublic', () => {
     it('returns the product of the public catalog', async () => {
       repo.findOne.mockResolvedValue(productRow());
+      stock.availabilityFor.mockImplementation(async () =>
+        new Map([[PRODUCT_ID, { available: 6, nextExpiry: null }]]),
+      );
 
       const result = await svc.findOnePublic(PRODUCT_ID);
 
@@ -460,6 +469,9 @@ describe('ProductsService', () => {
 
     it('brings a hidden product back to the catalog', async () => {
       repo.findOne.mockResolvedValue(productRow({ visibility: 'HIDDEN' }));
+      stock.availabilityFor.mockImplementation(async () =>
+        new Map([[PRODUCT_ID, { available: 6, nextExpiry: null }]]),
+      );
 
       const result = await svc.setVisibility(PRODUCT_ID, {
         visibility: 'VISIBLE',

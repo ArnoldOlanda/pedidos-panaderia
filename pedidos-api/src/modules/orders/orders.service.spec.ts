@@ -23,7 +23,6 @@ const product = (o: Partial<{
   name: string;
   price: number;
   visibility: 'VISIBLE' | 'HIDDEN' | 'SOLD_OUT';
-  stockTracked: boolean;
   createdById: string;
   createdBy: { id: string; businessId: string };
 }> = {}) => ({
@@ -31,7 +30,6 @@ const product = (o: Partial<{
   name: 'Pan de chocolate',
   price: 35,
   visibility: 'VISIBLE' as const,
-  stockTracked: false,
   createdById: VENDOR,
   // The creator of the product carries the business of the product: it is
   // the business the order belongs to.
@@ -191,9 +189,9 @@ describe('OrdersService', () => {
   });
 
   describe('create', () => {
-    it('reserves the units of the production when the product has stock control', async () => {
+    it('reserves the units of the production of every line of the order', async () => {
       const dto = baseDto();
-      products.find.mockResolvedValue([product({ stockTracked: true })]);
+      products.find.mockResolvedValue([product()]);
       stock.reserve.mockImplementation(async () => undefined);
 
       await svc.create(dto, buyer());
@@ -208,7 +206,7 @@ describe('OrdersService', () => {
 
     it('does not save the order when there is not enough stock', async () => {
       const dto = baseDto();
-      products.find.mockResolvedValue([product({ stockTracked: true })]);
+      products.find.mockResolvedValue([product()]);
       stock.reserve.mockImplementation(async () => {
         throw new BadRequestException('No hay stock suficiente');
       });
@@ -219,15 +217,6 @@ describe('OrdersService', () => {
       // The order is written inside the transaction, so the rejection rolls
       // the whole thing back: there is no order without its stock.
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not reserve anything when the product has no stock control', async () => {
-      const dto = baseDto();
-      products.find.mockResolvedValue([product()]);
-
-      await svc.create(dto, buyer());
-
-      expect(stock.reserve).not.toHaveBeenCalled();
     });
 
     it('persists the buyer snapshot and returns the saved order', async () => {
