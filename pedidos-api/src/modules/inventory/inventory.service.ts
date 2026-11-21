@@ -13,11 +13,15 @@ import {
   calculateCost,
   productsToReprice,
 } from '../recipes/costing';
-import { CreatePurchaseDto } from './dto/create-purchase.dto';
 import { IngredientConsumption } from './ingredient-consumption.entity';
 import { IngredientPurchase } from './ingredient-purchase.entity';
 
-/** What the panel sees of a purchase. */
+/**
+ * The shape the panel sees of a purchase.
+ *
+ * The line of a purchase, in both units: the one that was stored (usage
+ * units) and the one the business thinks in (purchase units).
+ */
 export interface PurchaseView {
   id: string;
   ingredientId: string;
@@ -34,6 +38,37 @@ export interface PurchaseView {
   supplier: string | null;
   createdById: string;
   createdAt: Date;
+}
+
+/**
+ * The shape the panel sees of a purchase.
+ *
+ * It carries the purchase in both units: the one that was stored (usage
+ * units) and the one the business thinks in (purchase units), so the
+ * panel never has to do the conversion itself.
+ *
+ * It is a function of its own because two services need it (the inventory
+ * and the purchases) and a shared function does not create a dependency
+ * between them.
+ */
+export function toPurchaseView(
+  purchase: IngredientPurchase,
+  ingredient: Ingredient,
+): PurchaseView {
+  const factor = ingredient.conversionFactor || 1;
+  return {
+    id: purchase.id,
+    ingredientId: purchase.ingredientId,
+    ingredientName: ingredient.name,
+    quantity: purchase.quantity,
+    unitPrice: purchase.unitPrice,
+    purchaseQuantity: purchase.quantity / factor,
+    purchaseUnitPrice: purchase.unitPrice * factor,
+    purchasedAt: purchase.purchasedAt,
+    supplier: purchase.supplier,
+    createdById: purchase.createdById,
+    createdAt: purchase.createdAt,
+  };
 }
 
 /** What a production batch needs from the stock. */
@@ -76,54 +111,6 @@ export class InventoryService {
   ) {}
 
   /**
-   * Registers a purchase to a supplier.
-   *
-   * The purchase is the price of the ingredient from now on: the recipes
-   * that use it are recalculated and their products are repriced, in the
-   * same operation, so the catalog never shows a price that is already old.
-   */
-  async registerPurchase(
-    ingredientId: string,
-    dto: CreatePurchaseDto,
-    createdById: string,
-  ): Promise<PurchaseView> {
-    const ingredient = await this.ingredients.findOne({
-      where: { id: ingredientId },
-    });
-    if (!ingredient) {
-      throw new NotFoundException('El insumo no existe');
-    }
-
-    // The business buys in purchase units ("3 KG at S/ 6.50 the KG"); the
-    // stock and the recipes speak in usage units ("3000 g").
-    const quantity = dto.quantity * ingredient.conversionFactor;
-    const unitPrice =
-      ingredient.conversionFactor > 0
-        ? dto.unitPrice / ingredient.conversionFactor
-        : 0;
-
-    const purchase = this.purchases.create({
-      ingredientId,
-      quantity,
-      unitPrice,
-      purchasedAt: dto.purchasedAt ?? new Date(),
-      supplier: dto.supplier?.trim() ? dto.supplier.trim() : null,
-      createdById,
-    });
-    const saved = await this.purchases.save(purchase);
-
-    // The price of the ingredient is the last one that was paid.
-    ingredient.purchasePrice = dto.unitPrice;
-    await this.ingredients.save(ingredient);
-
-    // The cost flows: the recipes that use the ingredient, and the products
-    // made with those recipes.
-    await this.repriceRecipesUsing(ingredientId);
-
-    return this.toView(saved, ingredient);
-  }
-
-  /**
    * The purchases of an ingredient, the most recent first.
    */
   async listPurchases(ingredientId: string): Promise<PurchaseView[]> {
@@ -137,7 +124,7 @@ export class InventoryService {
       where: { ingredientId },
       order: { purchasedAt: 'DESC' },
     });
-    return rows.map((row) => this.toView(row, ingredient));
+    return rows.map((row) => toPurchaseView(row, ingredient));
   }
 
   /**
@@ -276,31 +263,47 @@ export class InventoryService {
    * It is public because the price of an ingredient can also change by hand
    * (a correction of the staff), and that correction has to run the same
    * chain as a purchase.
+   *
+   * The manager is the one of the transaction of the purchase, when there is
+   * one: the price that was just written is the one the chain has to read,
+   * and it is only visible inside the transaction that wrote it.
    */
-  async repriceRecipesUsing(ingredientId: string): Promise<void> {
-    const lines = await this.recipeIngredients.find({
+  async repriceRecipesUsing(
+    ingredientId: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const recipeIngredients = manager
+      ? manager.getRepository(RecipeIngredient)
+      : this.recipeIngredients;
+    const recipes = manager ? manager.getRepository(Recipe) : this.recipes;
+    const ingredients = manager
+      ? manager.getRepository(Ingredient)
+      : this.ingredients;
+    const products = manager ? manager.getRepository(Product) : this.products;
+
+    const lines = await recipeIngredients.find({
       where: { ingredientId },
     });
     const recipeIds = [...new Set(lines.map((line) => line.recipeId))];
     if (recipeIds.length === 0) return;
 
-    const recipes = await this.recipes.find({
+    const found = await recipes.find({
       where: { id: In(recipeIds) },
       relations: { ingredients: true },
     });
     const ingredientIds = [
       ...new Set(
-        recipes.flatMap((recipe) =>
+        found.flatMap((recipe) =>
           recipe.ingredients.map((line) => line.ingredientId),
         ),
       ),
     ];
-    const ingredients = await this.ingredients.find({
+    const rows = await ingredients.find({
       where: { id: In(ingredientIds) },
     });
-    const byId = new Map(ingredients.map((ingredient) => [ingredient.id, ingredient]));
+    const byId = new Map(rows.map((ingredient) => [ingredient.id, ingredient]));
 
-    for (const recipe of recipes) {
+    for (const recipe of found) {
       const { costoProd, precioVenta } = calculateCost(
         recipe.ingredients.map((line) => ({
           ingredientId: line.ingredientId,
@@ -312,44 +315,17 @@ export class InventoryService {
       );
       recipe.totalCost = costoProd;
       recipe.suggestedPrice = precioVenta;
-      await this.recipes.save(recipe);
+      await recipes.save(recipe);
 
       // The price of the catalog follows the recipe.
-      const products = await this.products.find({
+      const catalog = await products.find({
         where: { recipeId: recipe.id },
       });
-      const changed = productsToReprice(products, precioVenta);
+      const changed = productsToReprice(catalog, precioVenta);
       if (changed.length > 0) {
-        await this.products.save(changed);
+        await products.save(changed);
       }
     }
-  }
-
-  /**
-   * The shape the panel sees.
-   *
-   * It carries the purchase in both units: the one that was stored (usage
-   * units) and the one the business thinks in (purchase units), so the
-   * panel never has to do the conversion itself.
-   */
-  private toView(
-    purchase: IngredientPurchase,
-    ingredient: Ingredient,
-  ): PurchaseView {
-    const factor = ingredient.conversionFactor || 1;
-    return {
-      id: purchase.id,
-      ingredientId: purchase.ingredientId,
-      ingredientName: ingredient.name,
-      quantity: purchase.quantity,
-      unitPrice: purchase.unitPrice,
-      purchaseQuantity: purchase.quantity / factor,
-      purchaseUnitPrice: purchase.unitPrice * factor,
-      purchasedAt: purchase.purchasedAt,
-      supplier: purchase.supplier,
-      createdById: purchase.createdById,
-      createdAt: purchase.createdAt,
-    };
   }
 }
 

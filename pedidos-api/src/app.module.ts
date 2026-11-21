@@ -27,6 +27,9 @@ import { ProductsModule } from './modules/products/products.module';
 import { ProductionModule } from './modules/production/production.module';
 import { ProductionBatch } from './modules/production/production-batch.entity';
 import { OrderBatchAllocation } from './modules/production/order-batch-allocation.entity';
+import { PurchaseOrder } from './modules/purchases/purchase-order.entity';
+import { PurchasesModule } from './modules/purchases/purchases.module';
+import { Supplier } from './modules/purchases/supplier.entity';
 import { PushSubscription } from './modules/push/push-subscription.entity';
 import { PushModule } from './modules/push/push.module';
 import { RecipeIngredient } from './modules/recipes/recipe-ingredient.entity';
@@ -93,6 +96,8 @@ function rateLimitNumber(
           Ingredient,
           IngredientPurchase,
           IngredientConsumption,
+          PurchaseOrder,
+          Supplier,
           Product,
           Order,
           OrderItem,
@@ -144,6 +149,7 @@ function rateLimitNumber(
     ProductsModule,
     ProductionModule,
     OrdersModule,
+    PurchasesModule,
     PushModule,
   ],
   controllers: [HealthController],

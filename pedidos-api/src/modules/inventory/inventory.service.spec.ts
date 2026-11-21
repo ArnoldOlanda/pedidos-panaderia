@@ -1,4 +1,8 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Ingredient } from '../ingredients/ingredient.entity';
+import { Product } from '../products/product.entity';
+import { Recipe } from '../recipes/recipe.entity';
+import { RecipeIngredient } from '../recipes/recipe-ingredient.entity';
 import { InventoryService } from './inventory.service';
 
 // @nestjs/typeorm@12 ships pure ESM, which jest cannot parse. The service
@@ -14,7 +18,6 @@ const OTHER_INGREDIENT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const RECIPE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const PRODUCT_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const BATCH_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-const STAFF_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 const ingredientRow = (
   overrides: Partial<{
@@ -27,7 +30,9 @@ const ingredientRow = (
 ) => ({
   id: INGREDIENT_ID,
   name: 'Harina',
-  purchasePrice: 5,
+  // The price that was paid the last time: the chain of the recipes starts
+  // from it.
+  purchasePrice: 6.5,
   conversionFactor: 1000,
   stockTracked: true,
   ...overrides,
@@ -124,42 +129,9 @@ describe('InventoryService', () => {
     );
   });
 
-  describe('registerPurchase', () => {
-    it('makes the price of the ingredient the last one that was paid', async () => {
-      await svc.registerPurchase(
-        INGREDIENT_ID,
-        { quantity: 3, unitPrice: 6.5 },
-        STAFF_ID,
-      );
-
-      expect(ingredients.save).toHaveBeenCalledWith(
-        expect.objectContaining({ purchasePrice: 6.5 }),
-      );
-    });
-
-    it('stores the purchase in the usage unit of the ingredient', async () => {
-      // 3 KG bought at S/ 6.50 the KG are 3000 g at 0.00217 the g.
-      await svc.registerPurchase(
-        INGREDIENT_ID,
-        { quantity: 3, unitPrice: 6.5 },
-        STAFF_ID,
-      );
-
-      expect(purchases.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ingredientId: INGREDIENT_ID,
-          quantity: 3000,
-          unitPrice: 6.5 / 1000,
-        }),
-      );
-    });
-
+  describe('repriceRecipesUsing', () => {
     it('recalculates the cost of the recipes that use the ingredient', async () => {
-      await svc.registerPurchase(
-        INGREDIENT_ID,
-        { quantity: 3, unitPrice: 6.5 },
-        STAFF_ID,
-      );
+      await svc.repriceRecipesUsing(INGREDIENT_ID);
 
       // 500 g at 0.0065 the g is S/ 3.25 of ingredients: with the IGV and
       // the labour, the cost is 3.25 + 0.585 + 0.65.
@@ -169,11 +141,7 @@ describe('InventoryService', () => {
     });
 
     it('reprices the products of those recipes', async () => {
-      await svc.registerPurchase(
-        INGREDIENT_ID,
-        { quantity: 3, unitPrice: 6.5 },
-        STAFF_ID,
-      );
+      await svc.repriceRecipesUsing(INGREDIENT_ID);
 
       const costoProd = 3.25 + 3.25 * 0.18 + 3.25 * 0.2;
       expect(products.save).toHaveBeenCalledWith([
@@ -184,12 +152,53 @@ describe('InventoryService', () => {
       ]);
     });
 
-    it('refuses a purchase of an ingredient that does not exist', async () => {
+    it('reads and writes through the manager of the transaction when there is one', async () => {
+      const transactional = {
+        getRepository: jest.fn(() => ({
+          find: jest.fn(async () => []),
+          save: jest.fn(async () => undefined),
+        })),
+      };
+
+      await svc.repriceRecipesUsing(INGREDIENT_ID, transactional as never);
+
+      expect(transactional.getRepository).toHaveBeenCalledWith(
+        RecipeIngredient,
+      );
+      // The repositories of the service are not used: the chain has to see
+      // what the transaction wrote, and only the manager can see it.
+      expect(recipeIngredients.find).not.toHaveBeenCalled();
+      expect(recipes.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listPurchases', () => {
+    it('answers with the purchases of the ingredient, in both units', async () => {
+      const views = await svc.listPurchases(INGREDIENT_ID);
+
+      expect(views).toHaveLength(1);
+      expect(views[0]).toEqual(
+        expect.objectContaining({
+          id: '11111111-1111-4111-8111-111111111111',
+          ingredientId: INGREDIENT_ID,
+          ingredientName: 'Harina',
+          quantity: 3000,
+          unitPrice: 0.005,
+          // 3000 g bought are 3 KG at S/ 5.00 the KG.
+          purchaseQuantity: 3,
+          purchaseUnitPrice: 5,
+          purchasedAt: new Date('2026-11-19T00:00:00Z'),
+          supplier: null,
+        }),
+      );
+    });
+
+    it('refuses an ingredient that does not exist', async () => {
       ingredients.findOne.mockImplementation(async () => null);
 
-      await expect(
-        svc.registerPurchase(INGREDIENT_ID, { quantity: 3, unitPrice: 6.5 }, STAFF_ID),
-      ).rejects.toThrow();
+      await expect(svc.listPurchases(INGREDIENT_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 

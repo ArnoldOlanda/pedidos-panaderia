@@ -23,6 +23,7 @@ import { AllowedUnitPair } from './ingredient-units';
 import { IngredientsService } from './ingredients.service';
 import { InventoryService, type PurchaseView } from '../inventory/inventory.service';
 import { CreatePurchaseDto } from '../inventory/dto/create-purchase.dto';
+import { PurchasesService } from '../purchases/purchases.service';
 
 interface AuthedRequest extends Request {
   user: JwtUser;
@@ -33,6 +34,7 @@ export class IngredientsController {
   constructor(
     private readonly service: IngredientsService,
     private readonly inventory: InventoryService,
+    private readonly purchases: PurchasesService,
   ) {}
 
   /**
@@ -68,7 +70,9 @@ export class IngredientsController {
    * Registers a purchase to a supplier.
    *
    * The purchase is the price of the ingredient from now on: the recipes
-   * that use it are recalculated and their products are repriced.
+   * that use it are recalculated and their products are repriced. It also
+   * creates the header of the purchase, with a single line: a purchase is
+   * always a document.
    */
   @Post(':id/purchases')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -79,7 +83,7 @@ export class IngredientsController {
     @Body() dto: CreatePurchaseDto,
     @Req() req: AuthedRequest,
   ): Promise<PurchaseView> {
-    return this.inventory.registerPurchase(id, dto, req.user.id);
+    return this.purchases.registerPurchase(id, dto, req.user.id);
   }
 
   /**

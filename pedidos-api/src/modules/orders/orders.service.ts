@@ -16,6 +16,7 @@ import {
 } from 'typeorm';
 import { Order } from './order.entity';
 import { OrderItem } from './order-item.entity';
+import { limaDayEnd, limaDayStart } from '../../common/lima-day';
 import { Product } from '../products/product.entity';
 import { StockService } from '../production/stock.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -433,10 +434,8 @@ export class OrdersService {
       // The bounds are days, and the board is ordered by the moment the order
       // was placed. The days are read in Lima, the timezone the business
       // works in, so "today" is the same day for the shop and for the API.
-      const from = filters.from
-        ? this.limaDayStart(filters.from)
-        : undefined;
-      const to = filters.to ? this.limaDayEnd(filters.to) : undefined;
+      const from = filters.from ? limaDayStart(filters.from) : undefined;
+      const to = filters.to ? limaDayEnd(filters.to) : undefined;
       if (from && to) {
         where.createdAt = Between(from, to);
       } else if (from) {
@@ -451,22 +450,6 @@ export class OrdersService {
       relations: { items: true },
     });
     return rows.map((order) => this.toView(order));
-  }
-
-  /**
-   * The first instant of a day of the calendar of Lima.
-   *
-   * The board filters by day and the shop lives in Lima: reading the day in
-   * UTC would put the orders of the evening of the previous day outside the
-   * range the staff asked for.
-   */
-  private limaDayStart(day: string): Date {
-    return new Date(`${day}T00:00:00.000-05:00`);
-  }
-
-  /** The last instant of a day of the calendar of Lima. */
-  private limaDayEnd(day: string): Date {
-    return new Date(`${day}T23:59:59.999-05:00`);
   }
 
   /**
