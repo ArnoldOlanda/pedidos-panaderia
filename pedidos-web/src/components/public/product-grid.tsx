@@ -19,9 +19,9 @@ import { ProductMedia } from './product-media';
  */
 export function ProductCard({ product }: { product: Product }) {
   const addToCart = useAddToCart();
-  // The units are only shown for the products whose stock is counted: the
-  // others are sold as before and the catalog says nothing about units.
-  const available = typeof product.available === 'number' ? product.available : null;
+  // Every product is sold from its production batches, so the units are
+  // always known: the number is 0 when there is nothing left.
+  const available = product.available;
 
   return (
     <Card className="motion-card h-full gap-0 overflow-hidden rounded-lg p-0">
@@ -33,7 +33,7 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="flex flex-1 flex-col gap-1 p-4">
           <h2 className="font-heading text-base font-semibold tracking-tight">{product.name}</h2>
           <p className="text-sm font-medium text-primary">{formatPrice(product.price)}</p>
-          {available !== null && available > 0 && (
+          {available > 0 && (
             <p className="text-sm text-muted-foreground">Quedan {formatUnits(available)}</p>
           )}
           {product.nextExpiry && (

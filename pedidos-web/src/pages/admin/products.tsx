@@ -22,7 +22,6 @@ import type { CatalogProductInput } from '@/components/products/product-form';
 import { ProductCard } from '@/components/products/product-card';
 import { ProductionDialog } from '@/components/products/production-dialog';
 import { ProductListingDialog } from '@/components/products/product-listing-dialog';
-import { ProductStockActions } from '@/components/products/product-stock-actions';
 import { ProductVisibilityActions } from '@/components/products/product-visibility-actions';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
@@ -106,10 +105,7 @@ export function AdminProductsPage() {
     {
       key: 'stock',
       header: 'Stock',
-      render: (product) =>
-        product.stockTracked
-          ? formatUnits(product.available ?? 0)
-          : 'Sin control de stock',
+      render: (product) => formatUnits(product.available),
     },
     {
       key: 'expiry',
@@ -144,7 +140,6 @@ export function AdminProductsPage() {
               setEditingId(product.id);
             }}
           />
-          <ProductStockActions product={product} iconOnly />
           <ProductVisibilityActions product={product} iconOnly />
         </div>
       ),

@@ -41,7 +41,7 @@ export function ProductDetailPage() {
   const addToCart = useAddToCart();
   const [quantity, setQuantity] = useState(1);
 
-  const available = typeof data?.available === 'number' ? data.available : null;
+  const available = data?.available;
   const withoutUnits = available === 0;
   const canOrder = Boolean(data) && !data?.soldOut && !withoutUnits;
 
@@ -108,10 +108,9 @@ export function ProductDetailPage() {
             />
 
             <div className="flex flex-col gap-4">
-              {/* The units are only shown for the products whose stock is
-                  counted: the others are sold as before and nothing is said
-                  about units. */}
-              {available !== null && available > 0 && (
+              {/* Every product is sold from its production batches, so the
+                  units are always known. */}
+              {available !== undefined && available > 0 && (
                 <p className="text-sm text-muted-foreground">
                   Quedan {formatUnits(available)}
                 </p>
