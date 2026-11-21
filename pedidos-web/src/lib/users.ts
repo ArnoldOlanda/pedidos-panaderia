@@ -62,8 +62,10 @@ export interface CreatedUser {
 export interface UpdateUserInput {
   name?: string;
   role?: StaffRole;
-  phone?: string;
-  address?: string;
+  /** `null` takes the phone away. */
+  phone?: string | null;
+  /** `null` takes the address away. */
+  address?: string | null;
   isActive?: boolean;
 }
 

@@ -161,8 +161,9 @@ export function AdminUsersPage() {
         input: {
           name: values.name.trim(),
           role: values.role,
-          phone: values.phone.trim(),
-          address: values.address.trim(),
+          // An empty field takes the value away: the API stores a null.
+          phone: values.phone.trim() || null,
+          address: values.address.trim() || null,
         },
       },
       {
