@@ -635,6 +635,7 @@ describe('OrdersService', () => {
             title: 'Nuevo pedido',
             body: `Bruno · ${2 * 35}`,
             tag: `order-${ORDER_ID}`,
+            url: '/admin/orders',
           },
           { orderId: ORDER_ID },
         );

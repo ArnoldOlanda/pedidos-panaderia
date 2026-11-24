@@ -366,6 +366,9 @@ export class OrdersService {
           title: 'Nuevo pedido',
           body: `${view.buyerName} · ${view.total}`,
           tag: `order-${view.id}`,
+          // The notification of the team opens the board of the business,
+          // not the public view: the person who hears it works there.
+          url: '/admin/orders',
         },
         { orderId: view.id },
       );
