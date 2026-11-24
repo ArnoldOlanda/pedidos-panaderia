@@ -1,14 +1,21 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { PackagePlus, Trash2, X } from 'lucide-react';
+import { PackagePlus, Trash2, Trash2 as WasteIcon, X } from 'lucide-react';
 import {
   useBatches,
   useCreateBatch,
   useDeleteBatch,
+  useWriteOffBatch,
 } from '../../hooks/use-production';
+import { usePermissions } from '../../hooks/use-permissions';
 import { toApiError } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { BATCH_STATE_LABEL, type Batch, type BatchState } from '../../lib/production';
+import {
+  BatchWasteDialog,
+  batchWasteErrorMessage,
+} from '@/components/inventory/batch-waste-dialog';
 import type { PanelProduct } from '../../lib/products';
+import { ActionButton } from '@/components/records/action-button';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { FormDialog } from '@/components/records/form-dialog';
@@ -59,6 +66,11 @@ export function ProductionDialog({ open, onOpenChange, product }: ProductionDial
   const batchesQuery = useBatches(open ? productId : undefined);
   const createBatch = useCreateBatch();
   const deleteBatch = useDeleteBatch();
+  const writeOffBatch = useWriteOffBatch();
+  const { canManageInventory } = usePermissions();
+
+  const [wasteBatchId, setWasteBatchId] = useState<string | null>(null);
+  const [wasteError, setWasteError] = useState<string | null>(null);
 
   const [quantity, setQuantity] = useState('');
   const [producedAt, setProducedAt] = useState('');
@@ -161,7 +173,15 @@ export function ProductionDialog({ open, onOpenChange, product }: ProductionDial
       header: 'Acciones',
       headerClassName: 'text-right',
       render: (batch) => (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {canManageInventory && (
+            <ActionButton
+              label="Dar de baja unidades"
+              icon={WasteIcon}
+              onClick={() => setWasteBatchId(batch.id)}
+              disabled={batch.available <= 0}
+            />
+          )}
           <BatchDeleteButton
             batch={batch}
             isDeleting={
@@ -318,6 +338,27 @@ export function ProductionDialog({ open, onOpenChange, product }: ProductionDial
           </form>
         </section>
       </div>
+
+      <BatchWasteDialog
+        open={wasteBatchId !== null}
+        onOpenChange={(open) => {
+          if (!open) setWasteBatchId(null);
+        }}
+        batch={batches.find((row) => row.id === wasteBatchId) ?? null}
+        isSubmitting={writeOffBatch.isPending}
+        serverError={wasteError}
+        onSubmit={(input) => {
+          setWasteError(null);
+          if (!wasteBatchId) return;
+          writeOffBatch.mutate(
+            { id: wasteBatchId, input },
+            {
+              onSuccess: () => setWasteBatchId(null),
+              onError: (err) => setWasteError(batchWasteErrorMessage(err)),
+            },
+          );
+        }}
+      />
     </FormDialog>
   );
 }

@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, PackageSearch, ShoppingCart } from 'lucide-react';
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  PackageSearch,
+  ShoppingCart,
+  Trash2,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import {
   inventoryKeys,
+  useCreateCount,
+  useCreateWaste,
   useInventory,
   useSetMinStock,
 } from '../../hooks/use-inventory';
@@ -24,7 +32,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
+import { CountDialog } from '@/components/inventory/count-dialog';
 import { MinStockEditor } from '@/components/inventory/min-stock-editor';
+import { MovementsList } from '@/components/inventory/movements-list';
+import {
+  WasteDialog,
+  wasteErrorMessage,
+} from '@/components/inventory/waste-dialog';
 import {
   PurchaseFormDialog,
   type InitialPurchaseLine,
@@ -76,10 +90,16 @@ export function AdminInventoryPage() {
   const inventoryQuery = useInventory();
   const setMinStock = useSetMinStock();
   const createPurchase = useCreatePurchase();
+  const createWaste = useCreateWaste();
+  const createCount = useCreateCount();
   const queryClient = useQueryClient();
 
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [wasteOpen, setWasteOpen] = useState(false);
+  const [wasteError, setWasteError] = useState<string | null>(null);
+  const [countOpen, setCountOpen] = useState(false);
+  const [countError, setCountError] = useState<string | null>(null);
 
   const view = inventoryQuery.data;
   const items = view?.items ?? [];
@@ -91,6 +111,14 @@ export function AdminInventoryPage() {
   useEffect(() => {
     setPurchaseError(null);
   }, [purchaseOpen]);
+
+  useEffect(() => {
+    setWasteError(null);
+  }, [wasteOpen]);
+
+  useEffect(() => {
+    setCountError(null);
+  }, [countOpen]);
 
   // The items by id: the suggestion carries the stock in usage units and the
   // item carries the factor, so the screen can say it in purchase units too.
@@ -162,6 +190,33 @@ export function AdminInventoryPage() {
     });
   };
 
+  const handleCreateWaste = (input: {
+    ingredientId: string;
+    quantity: number;
+    reason: string;
+    notes?: string;
+  }) => {
+    setWasteError(null);
+    createWaste.mutate(input, {
+      onSuccess: () => setWasteOpen(false),
+      onError: (err) => setWasteError(wasteErrorMessage(err)),
+    });
+  };
+
+  const handleCreateCount = (input: {
+    notes?: string;
+    lines: { ingredientId: string; countedQuantity: number }[];
+  }) => {
+    setCountError(null);
+    createCount.mutate(input, {
+      onSuccess: () => setCountOpen(false),
+      onError: (err) =>
+        setCountError(
+          writeErrorMessage(err, 'No pudimos registrar el conteo'),
+        ),
+    });
+  };
+
   const columns: RecordColumn<InventoryItem>[] = [
     {
       key: 'name',
@@ -207,8 +262,14 @@ export function AdminInventoryPage() {
     },
     {
       key: 'unitValue',
-      header: 'Valor',
+      header: 'Valor (último pagado)',
       render: (item) => formatPrice(item.unitValue),
+    },
+    {
+      key: 'fifoValue',
+      header: 'Valor (FIFO)',
+      className: 'text-muted-foreground',
+      render: (item) => formatPrice(item.fifoValue),
     },
     {
       key: 'lastPurchasedAt',
@@ -273,6 +334,32 @@ export function AdminInventoryPage() {
             Lo que queda de cada insumo, lo que vale y lo que hay que comprar
           </p>
         </div>
+        {canManageInventory && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setWasteError(null);
+                setWasteOpen(true);
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              Registrar merma
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCountError(null);
+                setCountOpen(true);
+              }}
+            >
+              <ClipboardCheck aria-hidden="true" />
+              Conteo físico
+            </Button>
+          </div>
+        )}
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -280,11 +367,16 @@ export function AdminInventoryPage() {
           <CardContent className="space-y-1">
             <p className="text-sm text-muted-foreground">Valor del inventario</p>
             <p className="font-heading text-2xl font-semibold">
-              {view ? formatPrice(view.totalValue) : '—'}
+              {view ? formatPrice(view.totalFifoValue) : '—'}
             </p>
             <p className="text-xs text-muted-foreground">
-              Valuado al último precio pagado de cada insumo
+              Valuado a FIFO: lo que el stock realmente costó
             </p>
+            {view && (
+              <p className="text-xs text-muted-foreground">
+                {`A último pagado: ${formatPrice(view.totalValue)}`}
+              </p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -464,6 +556,12 @@ export function AdminInventoryPage() {
         </p>
       )}
 
+      <section className="space-y-3">
+        {/* A real h2: the heading of the history of the stock. */}
+        <h2 className="font-heading text-lg font-semibold">Movimientos</h2>
+        <MovementsList items={items} />
+      </section>
+
       <PurchaseFormDialog
         open={purchaseOpen}
         onOpenChange={setPurchaseOpen}
@@ -471,6 +569,24 @@ export function AdminInventoryPage() {
         serverError={purchaseError}
         initialLines={initialLines}
         onSubmit={handleCreatePurchase}
+      />
+
+      <WasteDialog
+        open={wasteOpen}
+        onOpenChange={setWasteOpen}
+        items={items}
+        isSubmitting={createWaste.isPending}
+        serverError={wasteError}
+        onSubmit={handleCreateWaste}
+      />
+
+      <CountDialog
+        open={countOpen}
+        onOpenChange={setCountOpen}
+        items={items}
+        isSubmitting={createCount.isPending}
+        serverError={countError}
+        onSubmit={handleCreateCount}
       />
     </section>
   );

@@ -6,6 +6,7 @@ import {
   LogOut,
   Menu,
   MonitorSmartphone,
+  Coins,
   Package,
   PackageSearch,
   ShoppingBasket,
@@ -76,6 +77,12 @@ const NAV_ITEMS = [
     to: '/admin/inventory',
     label: 'Inventario',
     icon: PackageSearch,
+    permission: 'canManageCatalog' as const,
+  },
+  {
+    to: '/admin/costs',
+    label: 'Costo real',
+    icon: Coins,
     permission: 'canManageCatalog' as const,
   },
   {

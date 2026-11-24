@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createBatch,
   deleteBatch,
+  getCostReport,
   listBatches,
+  writeOffBatch,
   type CreateBatchInput,
+  type CreateBatchWasteInput,
 } from '../lib/production';
 import { toast } from '../lib/toast';
 import { productKeys } from './use-products';
@@ -13,6 +16,7 @@ export const productionKeys = {
   batches: ['production', 'batches'] as const,
   batchesByProduct: (productId: string | undefined) =>
     ['production', 'batches', productId ?? 'all'] as const,
+  costs: ['production', 'costs'] as const,
 };
 
 /**
@@ -69,5 +73,39 @@ export function useDeleteBatch() {
     onError: (err) => {
       toast.error(err, { fallback: 'No pudimos eliminar el lote' });
     },
+  });
+}
+
+/**
+ * Writes off units of a batch: they cannot be sold anymore.
+ *
+ * The units leave the shelf, so the availability of the batch and the cost
+ * of the production move.
+ */
+export function useWriteOffBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: CreateBatchWasteInput }) =>
+      writeOffBatch(id, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: productionKeys.batches });
+      void qc.invalidateQueries({ queryKey: productionKeys.costs });
+      void qc.invalidateQueries({ queryKey: productKeys.all });
+      toast.success('Unidades dadas de baja');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos dar de baja las unidades' });
+    },
+  });
+}
+
+/**
+ * What the production really cost.
+ */
+export function useCostReport() {
+  return useQuery({
+    queryKey: productionKeys.costs,
+    queryFn: getCostReport,
+    staleTime: 15_000,
   });
 }

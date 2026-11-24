@@ -1,9 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getInventory, setMinStock } from '../lib/inventory';
+import {
+  createCount,
+  createWaste,
+  getInventory,
+  listCounts,
+  listMovements,
+  setMinStock,
+  type CreateWasteInput,
+  type MovementFilters,
+} from '../lib/inventory';
 import { toast } from '../lib/toast';
 
 export const inventoryKeys = {
   all: ['inventory'] as const,
+  movements: (filters?: MovementFilters) =>
+    ['inventory', 'movements', filters ?? {}] as const,
+  counts: ['inventory', 'counts'] as const,
 };
 
 /**
@@ -49,6 +61,74 @@ export function useSetMinStock() {
     },
     onError: (err) => {
       toast.error(err, { fallback: 'No pudimos guardar el mínimo' });
+    },
+  });
+}
+
+/**
+ * The ledger of the movements of the stock.
+ */
+export function useMovements(filters?: MovementFilters) {
+  return useQuery({
+    queryKey: inventoryKeys.movements(filters),
+    queryFn: () => listMovements(filters),
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * Registers the waste of an ingredient.
+ *
+ * The waste leaves the store: the stock of that ingredient moves, and the
+ * inventory on screen is stale until it is read again.
+ */
+export function useCreateWaste() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateWasteInput) => createWaste(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: inventoryKeys.all });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.movements() });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.counts });
+      toast.success('Merma registrada');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos registrar la merma' });
+    },
+  });
+}
+
+/** The counts of the store. */
+export function useCounts() {
+  return useQuery({
+    queryKey: inventoryKeys.counts,
+    queryFn: listCounts,
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * Registers a physical count of the store.
+ *
+ * The stock of the counted ingredients moves, and the ledger gets the
+ * adjustments of the count.
+ */
+export function useCreateCount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      countedAt?: string;
+      notes?: string;
+      lines: { ingredientId: string; countedQuantity: number }[];
+    }) => createCount(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: inventoryKeys.all });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.movements() });
+      void qc.invalidateQueries({ queryKey: inventoryKeys.counts });
+      toast.success('Conteo registrado');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos registrar el conteo' });
     },
   });
 }
