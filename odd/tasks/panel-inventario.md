@@ -2,8 +2,8 @@
 
 > **Objetivo**: una vista de **panel** con gráficos (valor de lo guardado, insumos por debajo del mínimo y qué hay que comprar), el inventario limpio (sin valor ni "qué hay que comprar"), los movimientos con **verde lo que entra** y **rojo lo que sale**, y **fuera "Costo real"**.
 > **Rama**: `feat/panel-inventario`, sobre `main`.
-> **Estado**: en curso.
-> **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas anteriores).
+> **Estado**: **CERRADA** el 2026-11-24 (typecheck + build del web en verde, revisión en navegador de las tres pantallas).
+> **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas anteriores; el dueño eligió entregar la rama entera de una).
 > **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no cambia**.
 
 ## Por qué
@@ -28,13 +28,13 @@ El **"Costo real"** fue el caso extremo: *"el modulo de costo real no lo enteind
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S9 | Tracker de la feature y rama `feat/panel-inventario` | inline | (primer commit) |
-| **T2** | S4 | `lib/dashboard.ts`: agregaciones puras (flujo diario, valor por insumo, merma por insumo) | inline | — |
-| **T3** | S4 | Componentes de gráfico en SVG (`components/dashboard/`) | inline | — |
-| **T4** | S3, S4 | Página `/admin/panel`: tarjetas, gráficos y "qué hay que comprar" con el diálogo de compra | inline | — |
-| **T5** | S2, S7 | Inventario: quitar valor, mínimos y "qué hay que comprar"; sin columna FIFO | inline | — |
-| **T6** | S5 | Movimientos: cantidades en verde (entran) y rojo (salen) | inline | — |
-| **T7** | S6, S7 | Fuera "Costo real" (página, menú, ruta) y barrido de terminología FIFO | inline | — |
+| **T1** | S1-S9 | Tracker de la feature y rama `feat/panel-inventario` | inline | `91edc18` |
+| **T2** | S4 | `lib/dashboard.ts`: agregaciones puras (flujo diario, valor por insumo, merma por insumo) | inline | `6d054e8` |
+| **T3** | S4 | Componentes de gráfico en SVG (`components/dashboard/`) | inline | `6d054e8` |
+| **T4** | S3, S4 | Página `/admin/panel`: tarjetas, gráficos y "qué hay que comprar" con el diálogo de compra | inline | `6d054e8` |
+| **T5** | S2, S7 | Inventario: quitar valor, mínimos y "qué hay que comprar"; sin columna FIFO | inline | `c7e633e` |
+| **T6** | S5 | Movimientos: cantidades en verde (entran) y rojo (salen) | inline | `c7e633e` |
+| **T7** | S6, S7 | Fuera "Costo real" (página, menú, ruta) y barrido de terminología FIFO | inline | `aef457a` |
 | **T8** | S1-S9 | Verificación: `tsc`, `build` del web, revisión en navegador de las tres pantallas | inline | — |
 | **T9** | S1-S9 | Cierre: tracker, espejo en Engram y memoria | inline | — |
 
@@ -60,6 +60,22 @@ El **"Costo real"** fue el caso extremo: *"el modulo de costo real no lo enteind
 5. **`/admin/costs` responde con redirect** a `/admin/panel`: se borra la pantalla pero ningún enlace guardado queda muerto.
 6. **El color de los movimientos** usa los tokens que ya existen: `text-success-foreground` (verde) y `text-destructive` (rojo).
 
-### L4 — 2026-11-24 — lo que sigue
+### L4 — 2026-11-24 — la entrega que eligió el dueño
+
+*"Rama entera, merge a main (como siempre)"*: los cuatro commits van en `feat/panel-inventario` y se mergean a `main` de una, como las entregas anteriores.
+
+### L5 — 2026-11-24 — entregado
+
+- **Web** (`6d054e8`, `aef457a`, `c7e633e`): `lib/dashboard.ts` (las tres agregaciones), `components/dashboard/daily-flow-chart.tsx` y `components/dashboard/amount-bars.tsx` (SVG y barras a mano, **sin dependencia nueva**), la página **`/admin/panel`** con sus tres tarjetas, sus tres gráficos y la lista **"qué hay que comprar"** con el diálogo de compra prellenado, la entrada **"Panel"** en el menú (primera), el **inventario** limpio (sin valor, sin mínimos, sin "qué hay que comprar", sin columna FIFO) con la columna **"Valor a última compra"**, los **movimientos en verde y en rojo**, y **"Costo real" fuera del panel** (página borrada, entrada de menú quitada, `/admin/costs` con redirect a `/admin/panel`, cliente del informe de costo borrado del web; **la API no se toca**).
+
+### L6 — 2026-11-24 — verificación observada
+
+- **Web**: `npm run typecheck` y `npm run build` en 0.
+- **Navegador** (brave headless contra el dev server, capturas en `pedidos-web/.atl/shots/`): el **panel** muestra las tres tarjetas (valor de lo guardado S/ 103,00; 2 insumos por debajo del mínimo; 2 para comprar ≈ S/ 167,40), los **tres gráficos** con datos (barras verdes y rojas del flujo diario, valor del stock por insumo, merma por insumo) y la lista de compra; el **inventario** ya no tiene valor, mínimos ni "qué hay que comprar"; los **movimientos** salen en **verde** (`+50`, `+10,000`) y en **rojo** (`-1,000`, `-250`); el **menú** dice `Panel | Pedidos | Catálogo | Recetas | Insumos | Compras | Inventario | Usuarios` (**"Costo real" ya no está**).
+- **Rutas**: `/admin/costs` responde con **redirect a `/admin/panel`** y muestra el panel; `/admin/panel` sin sesión manda a `/login`.
+- **Diálogo de compra**: el botón "Registrar compra de lo que falta" abre el diálogo con las líneas de la sugerencia ya escritas (Harina 15 kg a 6,40; Huevo 102 a 0,70).
+- **Base local de desarrollo**: para que las capturas tuvieran algo que mostrar se dejaron mínimos (Harina 12 kg, Huevo 80 u), cuatro compras de prueba, una merma y un lote de producción. La contraseña del dueño local (`dueno@example.com`) se volvió a poner en el valor de `.env` (`una-clave-larga-de-prueba`), que es la que el seed declara.
+
+### L7 — 2026-11-24 — lo que sigue
 
 - Sin merge, sin push, sin deploy: siguen siendo decisiones del usuario.
