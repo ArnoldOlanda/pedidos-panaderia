@@ -48,6 +48,7 @@ const purchaseRow = (
     ingredientId: string;
     quantity: number;
     unitPrice: number;
+    remainingQuantity: number;
     purchasedAt: Date;
     supplier: string | null;
   }> = {},
@@ -56,6 +57,8 @@ const purchaseRow = (
   ingredientId: INGREDIENT_ID,
   quantity: 3000,
   unitPrice: 0.005,
+  // The lot is whole: it is what enters the store.
+  remainingQuantity: 3000,
   purchasedAt: new Date('2026-11-19T00:00:00Z'),
   supplier: null,
   ...overrides,
@@ -67,11 +70,17 @@ describe('InventoryService', () => {
   const ingredients = { find: jest.fn(), findOne: jest.fn(), save: jest.fn() };
   const purchases = { find: jest.fn(), create: jest.fn(), save: jest.fn() };
   const consumptions = { find: jest.fn() };
+  const wastes = { find: jest.fn(), create: jest.fn(), save: jest.fn() };
+  const adjustments = { find: jest.fn(), create: jest.fn(), save: jest.fn() };
+  const counts = { find: jest.fn(), create: jest.fn(), save: jest.fn() };
   const recipes = { find: jest.fn(), save: jest.fn() };
   const recipeIngredients = { find: jest.fn() };
   const products = { find: jest.fn(), save: jest.fn() };
 
   const savedConsumptions: unknown[] = [];
+  const savedRows: unknown[] = [];
+  /** The lots of the store, as the database would keep them. */
+  const lots: ReturnType<typeof purchaseRow>[] = [];
   const manager = {
     find: jest.fn(async (entity: { name: string }) => {
       if (entity.name === 'Ingredient') {
@@ -82,11 +91,24 @@ describe('InventoryService', () => {
       }
       return [];
     }),
+    findOne: jest.fn(async () => ingredientRow()),
     create: jest.fn((_entity: unknown, row: unknown) => row),
-    save: jest.fn(async (_entity: unknown, rows: unknown[]) => {
-      savedConsumptions.push(...rows);
+    save: jest.fn(async (entity: unknown, rows: unknown[] | unknown) => {
+      const list = Array.isArray(rows) ? rows : [rows];
+      if ((entity as { name?: string })?.name === 'IngredientConsumption') {
+        savedConsumptions.push(...list);
+      } else {
+        savedRows.push(...list);
+      }
       return rows;
     }),
+    getRepository: jest.fn(() => ({
+      find: jest.fn(async () => lots),
+      save: jest.fn(async (rows: unknown[]) => rows),
+    })),
+  };
+  const dataSource = {
+    transaction: jest.fn(async (cb: (m: unknown) => unknown) => cb(manager)),
   };
 
   beforeEach(() => {
@@ -104,6 +126,18 @@ describe('InventoryService', () => {
     purchases.create.mockImplementation((row: unknown) => row);
     purchases.save.mockImplementation(async (row: unknown) => row);
     purchases.find.mockImplementation(async () => [purchaseRow()]);
+    wastes.find.mockImplementation(async () => []);
+    wastes.create.mockImplementation((row: unknown) => row);
+    wastes.save.mockImplementation(async (row: unknown) => row);
+    adjustments.find.mockImplementation(async () => []);
+    adjustments.create.mockImplementation((row: unknown) => row);
+    adjustments.save.mockImplementation(async (row: unknown) => row);
+    counts.find.mockImplementation(async () => []);
+    counts.create.mockImplementation((row: unknown) => row);
+    counts.save.mockImplementation(async (row: unknown) => row);
+    lots.length = 0;
+    lots.push(purchaseRow());
+    savedRows.length = 0;
     // The consumptions are read twice: once for the stock and once for the
     // suggestion of the minimum (the one of the last days). The mock tells
     // them apart by the filter of the date.
@@ -135,6 +169,10 @@ describe('InventoryService', () => {
       recipes as never,
       recipeIngredients as never,
       products as never,
+      wastes as never,
+      adjustments as never,
+      counts as never,
+      dataSource as never,
     );
   });
 
@@ -396,14 +434,240 @@ describe('InventoryService', () => {
     });
   });
 
+  describe('the fifo', () => {
+    it('takes from the oldest lot first and leaves the newest alone', async () => {
+      lots.length = 0;
+      lots.push(
+        purchaseRow({
+          id: 'aaaaaaa1-1111-4111-8111-111111111111',
+          quantity: 2000,
+          unitPrice: 0.002,
+          remainingQuantity: 2000,
+          purchasedAt: new Date('2026-11-01T00:00:00Z'),
+        }),
+        purchaseRow({
+          id: 'bbbbbbb2-2222-4222-8222-222222222222',
+          quantity: 3000,
+          unitPrice: 0.005,
+          remainingQuantity: 3000,
+          purchasedAt: new Date('2026-11-10T00:00:00Z'),
+        }),
+      );
+
+      await svc.consume(manager as never, BATCH_ID, [
+        { ingredientId: INGREDIENT_ID, quantity: 500 },
+      ]);
+
+      // The oldest lot paid for the 500 grams.
+      expect(lots[0].remainingQuantity).toBe(1500);
+      expect(lots[1].remainingQuantity).toBe(3000);
+      expect(savedConsumptions).toEqual([
+        {
+          batchId: BATCH_ID,
+          ingredientId: INGREDIENT_ID,
+          quantity: 500,
+          unitCost: 0.002,
+        },
+      ]);
+    });
+
+    it('takes from two lots when the oldest one is not enough', async () => {
+      lots.length = 0;
+      lots.push(
+        purchaseRow({
+          id: 'aaaaaaa1-1111-4111-8111-111111111111',
+          quantity: 2000,
+          unitPrice: 0.002,
+          remainingQuantity: 2000,
+          purchasedAt: new Date('2026-11-01T00:00:00Z'),
+        }),
+        purchaseRow({
+          id: 'bbbbbbb2-2222-4222-8222-222222222222',
+          quantity: 3000,
+          unitPrice: 0.005,
+          remainingQuantity: 3000,
+          purchasedAt: new Date('2026-11-10T00:00:00Z'),
+        }),
+      );
+
+      await svc.consume(manager as never, BATCH_ID, [
+        { ingredientId: INGREDIENT_ID, quantity: 2500 },
+      ]);
+
+      expect(lots[0].remainingQuantity).toBe(0);
+      expect(lots[1].remainingQuantity).toBe(2500);
+      // The average of the two lots: (2000 x 0.002 + 500 x 0.005) / 2500.
+      expect(savedConsumptions[0]).toEqual(
+        expect.objectContaining({
+          unitCost: (2000 * 0.002 + 500 * 0.005) / 2500,
+        }),
+      );
+    });
+
+    it('values what is left of the store at the fifo prices', async () => {
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({
+          quantity: 3000,
+          unitPrice: 0.005,
+          remainingQuantity: 1500,
+        }),
+      ]);
+
+      const values = await svc.fifoValueOf([INGREDIENT_ID]);
+
+      expect(values.get(INGREDIENT_ID)).toBeCloseTo(7.5, 6);
+    });
+  });
+
+  describe('waste', () => {
+    it('registers the waste and takes it from the oldest lot', async () => {
+      lots.length = 0;
+      lots.push(purchaseRow({ remainingQuantity: 3000 }));
+
+      const waste = await svc.waste(
+        {
+          ingredientId: INGREDIENT_ID,
+          quantity: 500,
+          reason: 'Derrame',
+          notes: 'Se cayó el balde',
+        },
+        'owner-1',
+      );
+
+      expect(waste).toEqual(
+        expect.objectContaining({
+          ingredientId: INGREDIENT_ID,
+          ingredientName: 'Harina',
+          quantity: 500,
+          unitCost: 0.005,
+          totalCost: 2.5,
+          reason: 'Derrame',
+          notes: 'Se cayó el balde',
+        }),
+      );
+      expect(lots[0].remainingQuantity).toBe(2500);
+    });
+
+    it('refuses a waste of material that is not there', async () => {
+      // Inside the transaction the stock is read through the manager.
+      manager.find.mockImplementation(async (entity: { name: string }) => {
+        if (entity.name === 'Ingredient') return [ingredientRow()];
+        return [];
+      });
+
+      await expect(
+        svc.waste(
+          { ingredientId: INGREDIENT_ID, quantity: 500, reason: 'Roto' },
+          'owner-1',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses a waste without a reason', async () => {
+      await expect(
+        svc.waste(
+          { ingredientId: INGREDIENT_ID, quantity: 500, reason: '  ' },
+          'owner-1',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('count', () => {
+    it('writes the difference of every line and corrects the stock', async () => {
+      manager.find.mockImplementation(async (entity: { name: string }) => {
+        if (entity.name === 'Ingredient') return [ingredientRow()];
+        if (entity.name === 'IngredientPurchase') {
+          return [purchaseRow({ quantity: 3000 })];
+        }
+        return [];
+      });
+      lots.length = 0;
+      lots.push(purchaseRow({ remainingQuantity: 3000 }));
+
+      const count = await svc.count(
+        {
+          notes: 'Conteo del lunes',
+          lines: [{ ingredientId: INGREDIENT_ID, countedQuantity: 2500 }],
+        },
+        'owner-1',
+      );
+
+      expect(count.lines).toEqual([
+        expect.objectContaining({
+          ingredientId: INGREDIENT_ID,
+          ingredientName: 'Harina',
+          countedQuantity: 2500,
+          systemQuantity: 3000,
+          difference: -500,
+          unitCost: 0.005,
+          totalCost: 2.5,
+        }),
+      ]);
+      expect(count.totalDifference).toBe(-500);
+      // The difference leaves the store like a consumption.
+      expect(lots[0].remainingQuantity).toBe(2500);
+    });
+
+    it('values the material that was found at the price of today', async () => {
+      manager.find.mockImplementation(async (entity: { name: string }) => {
+        if (entity.name === 'Ingredient') return [ingredientRow()];
+        if (entity.name === 'IngredientPurchase') {
+          return [purchaseRow({ quantity: 1000 })];
+        }
+        return [];
+      });
+
+      const count = await svc.count(
+        { lines: [{ ingredientId: INGREDIENT_ID, countedQuantity: 1500 }] },
+        'owner-1',
+      );
+
+      expect(count.lines[0]).toEqual(
+        expect.objectContaining({
+          difference: 500,
+          // The price of today: 6.50 the kilo, so 0.0065 the gram.
+          unitCost: 0.0065,
+          totalCost: 3.25,
+        }),
+      );
+    });
+
+    it('refuses a count without lines', async () => {
+      await expect(svc.count({ lines: [] }, 'owner-1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('refuses the same ingredient twice', async () => {
+      await expect(
+        svc.count(
+          {
+            lines: [
+              { ingredientId: INGREDIENT_ID, countedQuantity: 1 },
+              { ingredientId: INGREDIENT_ID, countedQuantity: 2 },
+            ],
+          },
+          'owner-1',
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('consume', () => {
     it('takes the ingredients of the batch from the stock', async () => {
       await svc.consume(manager as never, BATCH_ID, [
         { ingredientId: INGREDIENT_ID, quantity: 500 },
       ]);
 
+      // The cost is the fifo cost of the lot it took: 0.005 the gram.
       expect(savedConsumptions).toEqual([
-        { batchId: BATCH_ID, ingredientId: INGREDIENT_ID, quantity: 500 },
+        {
+          batchId: BATCH_ID,
+          ingredientId: INGREDIENT_ID,
+          quantity: 500,
+          unitCost: 0.005,
+        },
       ]);
     });
 

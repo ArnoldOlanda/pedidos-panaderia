@@ -5,8 +5,11 @@ import { Ingredient } from '../ingredients/ingredient.entity';
 import { Product } from '../products/product.entity';
 import { Recipe } from '../recipes/recipe.entity';
 import { RecipeIngredient } from '../recipes/recipe-ingredient.entity';
+import { IngredientAdjustment } from './ingredient-adjustment.entity';
 import { IngredientConsumption } from './ingredient-consumption.entity';
 import { IngredientPurchase } from './ingredient-purchase.entity';
+import { IngredientWaste } from './ingredient-waste.entity';
+import { InventoryCount } from './inventory-count.entity';
 import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
 
@@ -27,6 +30,9 @@ import { InventoryService } from './inventory.service';
       Recipe,
       RecipeIngredient,
       Product,
+      IngredientWaste,
+      IngredientAdjustment,
+      InventoryCount,
     ]),
     AuthModule,
   ],

@@ -15,11 +15,15 @@ import { TwoFactorChallenge } from '../modules/auth/two-factor-challenge.entity'
 import { Business } from '../modules/businesses/business.entity';
 import { Ingredient } from '../modules/ingredients/ingredient.entity';
 import { IngredientPurchase } from '../modules/inventory/ingredient-purchase.entity';
+import { IngredientWaste } from '../modules/inventory/ingredient-waste.entity';
+import { InventoryCount } from '../modules/inventory/inventory-count.entity';
+import { IngredientAdjustment } from '../modules/inventory/ingredient-adjustment.entity';
 import { IngredientConsumption } from '../modules/inventory/ingredient-consumption.entity';
 import { Order } from '../modules/orders/order.entity';
 import { OrderItem } from '../modules/orders/order-item.entity';
 import { Product } from '../modules/products/product.entity';
 import { ProductionBatch } from '../modules/production/production-batch.entity';
+import { ProductionBatchWaste } from '../modules/production/production-batch-waste.entity';
 import { OrderBatchAllocation } from '../modules/production/order-batch-allocation.entity';
 import { PushSubscription } from '../modules/push/push-subscription.entity';
 import { PurchaseOrder } from '../modules/purchases/purchase-order.entity';
@@ -51,12 +55,16 @@ export default new DataSource({
     Ingredient,
     IngredientPurchase,
     IngredientConsumption,
+    IngredientWaste,
+    IngredientAdjustment,
+    InventoryCount,
     PurchaseOrder,
     Supplier,
     Product,
     Order,
     OrderItem,
     ProductionBatch,
+    ProductionBatchWaste,
     OrderBatchAllocation,
     PushSubscription,
     Session,

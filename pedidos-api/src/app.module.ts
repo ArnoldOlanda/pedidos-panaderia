@@ -18,6 +18,9 @@ import { Business } from './modules/businesses/business.entity';
 import { Ingredient } from './modules/ingredients/ingredient.entity';
 import { IngredientsModule } from './modules/ingredients/ingredients.module';
 import { IngredientPurchase } from './modules/inventory/ingredient-purchase.entity';
+import { IngredientWaste } from './modules/inventory/ingredient-waste.entity';
+import { InventoryCount } from './modules/inventory/inventory-count.entity';
+import { IngredientAdjustment } from './modules/inventory/ingredient-adjustment.entity';
 import { IngredientConsumption } from './modules/inventory/ingredient-consumption.entity';
 import { Order } from './modules/orders/order.entity';
 import { OrderItem } from './modules/orders/order-item.entity';
@@ -26,6 +29,7 @@ import { Product } from './modules/products/product.entity';
 import { ProductsModule } from './modules/products/products.module';
 import { ProductionModule } from './modules/production/production.module';
 import { ProductionBatch } from './modules/production/production-batch.entity';
+import { ProductionBatchWaste } from './modules/production/production-batch-waste.entity';
 import { OrderBatchAllocation } from './modules/production/order-batch-allocation.entity';
 import { PurchaseOrder } from './modules/purchases/purchase-order.entity';
 import { PurchasesModule } from './modules/purchases/purchases.module';
@@ -96,12 +100,16 @@ function rateLimitNumber(
           Ingredient,
           IngredientPurchase,
           IngredientConsumption,
+          IngredientWaste,
+          IngredientAdjustment,
+          InventoryCount,
           PurchaseOrder,
           Supplier,
           Product,
           Order,
           OrderItem,
           ProductionBatch,
+          ProductionBatchWaste,
           OrderBatchAllocation,
           PushSubscription,
           Session,
@@ -137,8 +145,16 @@ function rateLimitNumber(
       useFactory: (config: ConfigService) => [
         {
           name: 'default',
-          ttl: rateLimitNumber(config, 'RATE_LIMIT_TTL_MS', DEFAULT_RATE_LIMIT_TTL_MS),
-          limit: rateLimitNumber(config, 'RATE_LIMIT_MAX', DEFAULT_RATE_LIMIT_MAX),
+          ttl: rateLimitNumber(
+            config,
+            'RATE_LIMIT_TTL_MS',
+            DEFAULT_RATE_LIMIT_TTL_MS,
+          ),
+          limit: rateLimitNumber(
+            config,
+            'RATE_LIMIT_MAX',
+            DEFAULT_RATE_LIMIT_MAX,
+          ),
         },
       ],
     }),

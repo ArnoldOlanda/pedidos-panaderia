@@ -277,6 +277,9 @@ export class PurchasesService {
           ingredientId: ingredient.id,
           quantity: line.quantity * factor,
           unitPrice: factor > 0 ? line.unitPrice / factor : 0,
+          // The purchase is a lot: it all enters the store, and it leaves
+          // the oldest lot first (the fifo).
+          remainingQuantity: line.quantity * factor,
           purchasedAt,
           supplier: header.supplierName,
           supplierId: supplier?.id ?? null,
