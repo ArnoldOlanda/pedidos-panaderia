@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { NotFoundException } from '@nestjs/common';
-import { Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { Between, LessThanOrEqual, MoreThan, MoreThanOrEqual } from 'typeorm';
 import { OrdersService } from './orders.service';
 import { WebpushService } from '../push/webpush.service';
 jest.mock('@nestjs/typeorm', () => ({
@@ -807,6 +807,110 @@ describe('OrdersService', () => {
       orders.find.mockResolvedValue([]);
 
       await svc.listBusiness(outsider());
+
+      expect(orders.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ businessId: OTHER_BUSINESS_ID }),
+        }),
+      );
+    });
+  });
+
+  describe('listRecentSince', () => {
+    it('asks only for the orders of the business, newest first', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listRecentSince(employee());
+
+      expect(orders.find).toHaveBeenCalledWith({
+        where: { businessId: BUSINESS_ID },
+        order: { createdAt: 'DESC' },
+        relations: { items: true },
+        take: 20,
+      });
+    });
+
+    it('asks only for the orders that appeared after the moment', async () => {
+      orders.find.mockResolvedValue([]);
+      const since = new Date('2026-01-01T10:00:00.000Z');
+
+      await svc.listRecentSince(owner(), since);
+
+      // The column of the moment is a timestamp without timezone and it
+      // stores the moment in UTC, so the window is compared as the moment
+      // written in UTC: the timezone of the server would move it five
+      // hours and the orders of the morning would answer as if they had
+      // arrived in the afternoon.
+      expect(orders.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            businessId: BUSINESS_ID,
+            createdAt: MoreThan('2026-01-01 10:00:00.000'),
+          },
+        }),
+      );
+    });
+
+    it('answers a light view: no address, no note, no lines', async () => {
+      // The driver reads the naive column as a moment of the server, so
+      // the row arrives as the local reading of the column.
+      const createdAt = new Date('2026-01-01T10:00:00');
+      orders.find.mockResolvedValue([
+        {
+          ...order(),
+          buyerName: 'Ana',
+          buyerPhone: '999888777',
+          buyerAddress: 'Av. Siempre Viva 742',
+          buyerNote: 'Sin azúcar',
+          createdAt,
+        },
+      ]);
+
+      const result = await svc.listRecentSince(employee());
+
+      expect(Object.keys(result[0]).sort()).toEqual([
+        'buyerName',
+        'buyerPhone',
+        'createdAt',
+        'deliveryChannel',
+        'id',
+        'paymentMethod',
+        'paymentStatus',
+        'status',
+        'total',
+      ]);
+      expect(result[0]).toEqual({
+        id: ORDER_ID,
+        buyerName: 'Ana',
+        buyerPhone: '999888777',
+        total: 70,
+        status: 'PENDIENTE',
+        deliveryChannel: 'DELIVERY',
+        paymentMethod: 'CASH',
+        paymentStatus: 'PENDING',
+        createdAt: new Date('2026-01-01T10:00:00.000Z'),
+      });
+      expect(result[0].createdAt.toISOString()).toBe(
+        '2026-01-01T10:00:00.000Z',
+      );
+    });
+
+    it('answers the moment the order arrived, not the local reading of the column', async () => {
+      // The column stores the moment in UTC and the driver reads it as a
+      // moment of the server (Lima, five hours ahead). The answer corrects
+      // the reading: the alert says when the order really arrived.
+      const createdAt = new Date('2026-01-01T10:00:00');
+      orders.find.mockResolvedValue([{ ...order(), createdAt }]);
+
+      const result = await svc.listRecentSince(employee());
+
+      expect(result[0].createdAt.toISOString()).toBe('2026-01-01T10:00:00.000Z');
+    });
+
+    it('never shows the orders of another business', async () => {
+      orders.find.mockResolvedValue([]);
+
+      await svc.listRecentSince(outsider());
 
       expect(orders.find).toHaveBeenCalledWith(
         expect.objectContaining({

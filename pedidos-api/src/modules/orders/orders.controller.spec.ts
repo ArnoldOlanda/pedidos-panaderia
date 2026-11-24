@@ -74,6 +74,22 @@ const ORDER = {
 };
 
 /**
+ * The light view of an order that the alert of a new order uses: it says
+ * who bought and how much, and nothing else.
+ */
+const RECENT_ORDER = {
+  id: ORDER_ID,
+  buyerName: 'Bruno',
+  buyerPhone: '999888777',
+  total: 70,
+  status: 'PENDIENTE',
+  deliveryChannel: 'DELIVERY',
+  paymentMethod: 'CASH',
+  paymentStatus: 'PENDING',
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+/**
  * The routes of the orders, on a real Nest application.
  *
  * The lookup by DNI is gone, and the only way to see an order is the session
@@ -90,6 +106,7 @@ describe('the routes of the orders', () => {
     create: jest.fn(),
     listMine: jest.fn(),
     listBusiness: jest.fn(),
+    listRecentSince: jest.fn(),
     listByProduct: jest.fn(),
     updatePayment: jest.fn(),
     updateStatus: jest.fn(),
@@ -126,6 +143,7 @@ describe('the routes of the orders', () => {
     service.create.mockReset();
     service.listMine.mockReset();
     service.listBusiness.mockReset();
+    service.listRecentSince.mockReset();
     service.listByProduct.mockReset();
     service.updatePayment.mockReset();
     service.updateStatus.mockReset();
@@ -347,6 +365,53 @@ describe('the routes of the orders', () => {
   it('keeps the board of the business away from the buyer', async () => {
     await request(app.getHttpServer()).get('/orders/business').expect(403);
     expect(service.listBusiness).not.toHaveBeenCalled();
+  });
+
+  it('lists the recent orders of the business', async () => {
+    currentUser = OWNER;
+    service.listRecentSince.mockResolvedValue([RECENT_ORDER]);
+
+    const response = await request(app.getHttpServer())
+      .get('/orders/business/recent')
+      .query({ since: '2026-01-01T00:00:00.000Z' })
+      .expect(200);
+
+    expect(service.listRecentSince).toHaveBeenCalledWith(
+      { id: OWNER.id, businessId: BUSINESS_ID },
+      new Date('2026-01-01T00:00:00.000Z'),
+    );
+    expect(response.body).toEqual([RECENT_ORDER]);
+  });
+
+  it('lists the recent orders without a moment', async () => {
+    currentUser = EMPLOYEE;
+    service.listRecentSince.mockResolvedValue([]);
+
+    await request(app.getHttpServer()).get('/orders/business/recent').expect(200);
+
+    expect(service.listRecentSince).toHaveBeenCalledWith(
+      { id: EMPLOYEE.id, businessId: BUSINESS_ID },
+      undefined,
+    );
+  });
+
+  it('refuses a moment that is not a date', async () => {
+    currentUser = OWNER;
+
+    const response = await request(app.getHttpServer())
+      .get('/orders/business/recent')
+      .query({ since: 'ayer' })
+      .expect(400);
+
+    expect(JSON.stringify(response.body.message)).toContain('ISO 8601');
+    expect(service.listRecentSince).not.toHaveBeenCalled();
+  });
+
+  it('keeps the recent orders away from the buyer', async () => {
+    await request(app.getHttpServer())
+      .get('/orders/business/recent')
+      .expect(403);
+    expect(service.listRecentSince).not.toHaveBeenCalled();
   });
 
   it('confirms the payment of an order', async () => {
