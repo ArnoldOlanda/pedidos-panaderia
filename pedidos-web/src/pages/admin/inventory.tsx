@@ -19,7 +19,7 @@ import {
 } from '../../hooks/use-inventory';
 import { useCreatePurchase } from '../../hooks/use-purchases';
 import { toApiError } from '../../lib/api';
-import { formatDate, formatPrice } from '../../lib/format';
+import { formatDate, formatPrecisePrice, formatPrice } from '../../lib/format';
 import { formatQuantity, INGREDIENT_UNIT_LABELS } from '../../lib/ingredients';
 import type {
   InventoryItem,
@@ -263,13 +263,15 @@ export function AdminInventoryPage() {
     {
       key: 'unitValue',
       header: 'Valor (último pagado)',
-      render: (item) => formatPrice(item.unitValue),
+      // The value of one ingredient can be a fraction of a sol: the precise
+      // formatter shows it instead of rounding it to S/ 0.00.
+      render: (item) => formatPrecisePrice(item.unitValue),
     },
     {
       key: 'fifoValue',
       header: 'Valor (FIFO)',
       className: 'text-muted-foreground',
-      render: (item) => formatPrice(item.fifoValue),
+      render: (item) => formatPrecisePrice(item.fifoValue),
     },
     {
       key: 'lastPurchasedAt',

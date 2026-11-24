@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMovements } from '@/hooks/use-inventory';
-import { formatDate, formatPrice } from '@/lib/format';
+import { formatDate, formatPrecisePrice, formatPrice } from '@/lib/format';
 import { formatQuantity } from '@/lib/ingredients';
 import {
   MOVEMENT_TYPE_LABEL,
@@ -80,7 +80,9 @@ export function MovementsList({ items }: MovementsListProps) {
       key: 'unitCost',
       header: 'Costo por unidad',
       className: 'text-muted-foreground',
-      render: (movement) => formatPrice(movement.unitCost),
+      // The cost of one gram is often far below one sol: the precise
+      // formatter shows it instead of rounding it to S/ 0.00.
+      render: (movement) => formatPrecisePrice(movement.unitCost),
     },
     {
       key: 'totalCost',
