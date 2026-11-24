@@ -28,6 +28,9 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import { useLogout } from '../../hooks/use-auth';
+import { useOrderAlert } from '../../hooks/use-order-alert';
+import { primeAlertSound } from '../../lib/alert-sound';
+import { OrderAlertSoundToggle } from '../order-alert-sound-toggle';
 
 // The aside and the toggler share this id so the toggler's
 // `aria-controls` always points at a real element, even when the
@@ -112,6 +115,23 @@ export function AdminLayout() {
   const [open, setOpen] = useState(false);
   const togglerRef = useRef<HTMLButtonElement>(null);
   const asideRef = useRef<HTMLElement>(null);
+
+  // The alert of a new order: it is mounted here and not in the board, so
+  // it reaches the person from any screen of the panel.
+  useOrderAlert();
+
+  // Browsers only let a sound play after the person has interacted with
+  // the page. The first click or key press of the session primes the audio
+  // so the beep of a new order is heard even without a click after that.
+  useEffect(() => {
+    const prime = () => primeAlertSound();
+    window.addEventListener('pointerdown', prime, { once: true });
+    window.addEventListener('keydown', prime, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', prime);
+      window.removeEventListener('keydown', prime);
+    };
+  }, []);
 
   // A 401 with a live session means the session is gone (it was revoked or
   // it expired). The axios layer clears the context; here the person is sent
@@ -206,6 +226,7 @@ export function AdminLayout() {
           </Link>
         </div>
         <div className="flex items-center gap-3 text-sm">
+          <OrderAlertSoundToggle />
           {user && <span className="text-muted-foreground">{user.name}</span>}
           <Button
             type="button"
