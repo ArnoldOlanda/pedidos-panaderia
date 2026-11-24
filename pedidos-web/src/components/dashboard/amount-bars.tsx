@@ -1,5 +1,19 @@
-import { formatPrice } from '@/lib/format';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { formatAxisPrice, formatPrice } from '@/lib/format';
 import type { IngredientAmount } from '@/lib/dashboard';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart';
 
 interface AmountBarsProps {
   /** The rows of the chart, biggest first. */
@@ -28,37 +42,73 @@ export function AmountBars({
     return <p className="text-sm text-muted-foreground">{emptyMessage}</p>;
   }
 
-  const max = Math.max(...items.map((item) => item.value), 1);
-  const barColor =
-    tone === 'destructive'
-      ? 'bg-destructive'
-      : 'bg-primary';
+  const chartConfig = {
+    valor: {
+      label: title,
+      color:
+        tone === 'destructive'
+          ? 'var(--destructive)'
+          : 'var(--primary)',
+    },
+  } satisfies ChartConfig;
+
+  const data = items.map((item) => ({
+    name: item.name,
+    valor: item.value,
+  }));
 
   return (
-    <ul className="space-y-2">
-      {items.map((item) => (
-        <li
-          key={item.id}
-          className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2"
-        >
-          <span className="truncate text-sm text-foreground" title={item.name}>
-            {item.name}
-          </span>
-          <span
-            aria-hidden="true"
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <span
-              className={`block h-full rounded-full ${barColor}`}
-              style={{ width: `${Math.max((item.value / max) * 100, 2)}%` }}
+    <ChartContainer
+      config={chartConfig}
+      className="aspect-auto w-full"
+      style={{ height: Math.max(data.length * 44, 120) }}
+    >
+      <BarChart
+        data={data}
+        layout="vertical"
+        margin={{ left: 4, right: 64, top: 4 }}
+      >
+        <CartesianGrid horizontal={false} strokeDasharray="3 3" />
+        <XAxis
+          type="number"
+          tickLine={false}
+          axisLine={false}
+          tickMargin={8}
+          tickCount={4}
+          tickFormatter={formatAxisPrice}
+        />
+        <YAxis
+          type="category"
+          dataKey="name"
+          tickLine={false}
+          axisLine={false}
+          width={110}
+        />
+        <ChartTooltip
+          cursor={{ fill: 'var(--muted)' }}
+          content={
+            <ChartTooltipContent
+              hideLabel
+              formatter={(value) => formatPrice(Number(value))}
             />
-          </span>
-          <span className="text-sm tabular-nums text-muted-foreground">
-            {formatPrice(item.value)}
-          </span>
-        </li>
-      ))}
-      <li className="sr-only">{title}</li>
-    </ul>
+          }
+        />
+        <Bar
+          dataKey="valor"
+          fill="var(--color-valor)"
+          radius={[0, 4, 4, 0]}
+        >
+          {/* The money at the end of each bar: the tooltip is extra, this
+              is what the person reads without moving the mouse. */}
+          <LabelList
+            dataKey="valor"
+            position="right"
+            offset={8}
+            formatter={(value) => formatPrice(Number(value))}
+            className="fill-muted-foreground text-xs"
+          />
+        </Bar>
+      </BarChart>
+    </ChartContainer>
   );
 }
