@@ -722,6 +722,23 @@ describe('InventoryService', () => {
       expect(rows[0].type).toBe('PURCHASE');
     });
 
+    it('filters by the days of Lima', async () => {
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ purchasedAt: new Date('2026-11-19T12:00:00Z') }),
+      ]);
+      consumptions.find.mockImplementation(async () => []);
+
+      // The day of Lima starts at 00:00 of Lima: a purchase of the evening
+      // belongs to the day it was made, not to the next one.
+      const rows = await svc.movements({ from: '2026-11-19', to: '2026-11-19' });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].type).toBe('PURCHASE');
+
+      const empty = await svc.movements({ from: '2026-11-20' });
+      expect(empty).toHaveLength(0);
+    });
+
     it('filters by ingredient', async () => {
       purchases.find.mockImplementation(async () => [purchaseRow()]);
       consumptions.find.mockImplementation(async () => []);
