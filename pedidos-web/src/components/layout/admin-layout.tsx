@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChefHat,
   ClipboardList,
+  Coins,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Menu,
   MonitorSmartphone,
-  Coins,
   Package,
   PackageSearch,
   ShoppingBasket,
@@ -46,6 +47,13 @@ const SIDEBAR_ID = 'admin-sidebar';
  * always there for the screen readers and for the wide screens.
  */
 const NAV_ITEMS = [
+  {
+    to: '/admin/panel',
+    label: 'Panel',
+    icon: LayoutDashboard,
+    /** The permission the route needs; without it the entry is not shown. */
+    permission: 'canManageCatalog' as const,
+  },
   {
     to: '/admin/orders',
     label: 'Pedidos',
