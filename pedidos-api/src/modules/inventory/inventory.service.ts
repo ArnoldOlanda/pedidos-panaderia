@@ -14,6 +14,7 @@ import { IngredientAdjustment } from './ingredient-adjustment.entity';
 import { IngredientConsumption } from './ingredient-consumption.entity';
 import { IngredientPurchase } from './ingredient-purchase.entity';
 import { IngredientWaste } from './ingredient-waste.entity';
+import { limaDayEnd, limaDayStart } from '../../common/lima-day';
 import { InventoryCount } from './inventory-count.entity';
 
 /**
@@ -133,6 +134,28 @@ export interface InventoryView {
   lowStockCount: number;
   /** What to buy. */
   purchaseSuggestion: PurchaseSuggestionLine[];
+}
+
+/** The kind of movement the ledger can show. */
+export type MovementType = 'PURCHASE' | 'CONSUMPTION' | 'WASTE' | 'ADJUSTMENT';
+
+/** One line of the ledger of movements. */
+export interface MovementView {
+  id: string;
+  type: MovementType;
+  ingredientId: string;
+  ingredientName: string;
+  /** With its sign: it enters the store or it leaves it. In usage units. */
+  quantity: number;
+  /** What one usage unit of it cost. */
+  unitCost: number;
+  /** The money of the movement. */
+  totalCost: number;
+  occurredAt: Date;
+  /** What it was: "Compra", "Producción", "Merma: roto", "Conteo físico". */
+  description: string;
+  /** The row that produced it: the purchase, the batch, the waste, the adjustment. */
+  referenceId: string | null;
 }
 
 /** What the panel sees of a waste. */
@@ -593,6 +616,146 @@ export class InventoryService {
         totalDifference: lines.reduce((sum, line) => sum + line.difference, 0),
       };
     });
+  }
+
+  /**
+   * What the batches of a production really cost.
+   *
+   * It is the fifo cost of the ingredients they took: what was really paid
+   * for what was baked, and not what the ingredient costs today.
+   */
+  async batchRealCosts(batchIds: string[]): Promise<Map<string, number>> {
+    const costs = new Map<string, number>();
+    if (batchIds.length === 0) return costs;
+
+    const rows = await this.consumptions.find({
+      where: { batchId: In(batchIds) },
+    });
+    for (const row of rows) {
+      costs.set(
+        row.batchId,
+        (costs.get(row.batchId) ?? 0) + row.quantity * row.unitCost,
+      );
+    }
+    return costs;
+  }
+
+  /**
+   * The ledger of the movements of the stock.
+   *
+   * It is a reading over the rows that already exist (the purchases, the
+   * consumptions, the wastes and the adjustments): there is no second truth
+   * about the stock waiting to disagree with the first one. The most recent
+   * movement comes first.
+   */
+  async movements(filters: {
+    type?: MovementType;
+    ingredientId?: string;
+    from?: string;
+    to?: string;
+  }): Promise<MovementView[]> {
+    const rows: MovementView[] = [];
+    const ingredients = await this.ingredients.find();
+    const names = new Map(ingredients.map((row) => [row.id, row.name]));
+    const only = filters.ingredientId
+      ? { ingredientId: filters.ingredientId }
+      : {};
+
+    if (!filters.type || filters.type === 'PURCHASE') {
+      const purchases = await this.purchases.find({
+        where: only,
+        order: { purchasedAt: 'DESC' },
+      });
+      for (const purchase of purchases) {
+        rows.push({
+          id: purchase.id,
+          type: 'PURCHASE',
+          ingredientId: purchase.ingredientId,
+          ingredientName: names.get(purchase.ingredientId) ?? '',
+          quantity: purchase.quantity,
+          unitCost: purchase.unitPrice,
+          totalCost: purchase.quantity * purchase.unitPrice,
+          occurredAt: purchase.purchasedAt,
+          description: 'Compra',
+          referenceId: purchase.purchaseOrderId,
+        });
+      }
+    }
+
+    if (!filters.type || filters.type === 'CONSUMPTION') {
+      const consumptions = await this.consumptions.find({
+        where: only,
+        order: { createdAt: 'DESC' },
+      });
+      for (const consumption of consumptions) {
+        rows.push({
+          id: consumption.id,
+          type: 'CONSUMPTION',
+          ingredientId: consumption.ingredientId,
+          ingredientName: names.get(consumption.ingredientId) ?? '',
+          // What leaves the store leaves with a minus sign.
+          quantity: -consumption.quantity,
+          unitCost: consumption.unitCost,
+          totalCost: consumption.quantity * consumption.unitCost,
+          occurredAt: consumption.createdAt,
+          description: 'Producción',
+          referenceId: consumption.batchId,
+        });
+      }
+    }
+
+    if (!filters.type || filters.type === 'WASTE') {
+      const wastes = await this.wastes.find({
+        where: only,
+        order: { createdAt: 'DESC' },
+      });
+      for (const waste of wastes) {
+        rows.push({
+          id: waste.id,
+          type: 'WASTE',
+          ingredientId: waste.ingredientId,
+          ingredientName: names.get(waste.ingredientId) ?? '',
+          quantity: -waste.quantity,
+          unitCost: waste.unitCost,
+          // The money of the waste: the quantity times the fifo cost.
+          totalCost: waste.quantity * waste.unitCost,
+          occurredAt: waste.createdAt,
+          description: `Merma: ${waste.reason}`,
+          referenceId: waste.id,
+        });
+      }
+    }
+
+    if (!filters.type || filters.type === 'ADJUSTMENT') {
+      const adjustments = await this.adjustments.find({
+        where: only,
+        order: { createdAt: 'DESC' },
+      });
+      for (const adjustment of adjustments) {
+        rows.push({
+          id: adjustment.id,
+          type: 'ADJUSTMENT',
+          ingredientId: adjustment.ingredientId,
+          ingredientName: names.get(adjustment.ingredientId) ?? '',
+          quantity: adjustment.difference,
+          unitCost: adjustment.unitCost,
+          totalCost: adjustment.totalCost,
+          occurredAt: adjustment.createdAt,
+          description: adjustment.reason,
+          referenceId: adjustment.id,
+        });
+      }
+    }
+
+    const from = filters.from ? limaDayStart(filters.from) : null;
+    const to = filters.to ? limaDayEnd(filters.to) : null;
+    return rows
+      .filter(
+        (row) =>
+          (!from || row.occurredAt.getTime() >= from.getTime()) &&
+          (!to || row.occurredAt.getTime() <= to.getTime()),
+      )
+      .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   }
 
   /**

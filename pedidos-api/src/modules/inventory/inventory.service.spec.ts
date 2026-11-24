@@ -654,6 +654,85 @@ describe('InventoryService', () => {
     });
   });
 
+  describe('the ledger of movements', () => {
+    it('shows every movement of the stock, the most recent first', async () => {
+      ingredients.find.mockImplementation(async () => [ingredientRow()]);
+      purchases.find.mockImplementation(async () => [
+        purchaseRow({ purchasedAt: new Date('2026-11-19T00:00:00Z') }),
+      ]);
+      consumptions.find.mockImplementation(async () => [
+        {
+          id: 'consumption-1',
+          batchId: BATCH_ID,
+          ingredientId: INGREDIENT_ID,
+          quantity: 500,
+          unitCost: 0.005,
+          createdAt: new Date('2026-11-20T00:00:00Z'),
+        },
+      ]);
+      wastes.find.mockImplementation(async () => [
+        {
+          id: 'waste-1',
+          ingredientId: INGREDIENT_ID,
+          quantity: 100,
+          unitCost: 0.005,
+          reason: 'Roto',
+          createdAt: new Date('2026-11-21T00:00:00Z'),
+        },
+      ]);
+      adjustments.find.mockImplementation(async () => [
+        {
+          id: 'adjustment-1',
+          ingredientId: INGREDIENT_ID,
+          difference: -50,
+          unitCost: 0.005,
+          totalCost: 0.25,
+          reason: 'Conteo físico',
+          createdAt: new Date('2026-11-21T12:00:00Z'),
+        },
+      ]);
+
+      const rows = await svc.movements({});
+
+      expect(rows.map((row) => row.type)).toEqual([
+        'ADJUSTMENT',
+        'WASTE',
+        'CONSUMPTION',
+        'PURCHASE',
+      ]);
+      // What leaves the store leaves with a minus sign.
+      const consumption = rows.find((row) => row.type === 'CONSUMPTION');
+      expect(consumption?.quantity).toBe(-500);
+      expect(consumption?.totalCost).toBe(2.5);
+      expect(consumption?.description).toBe('Producción');
+      const purchase = rows.find((row) => row.type === 'PURCHASE');
+      expect(purchase?.quantity).toBe(3000);
+      expect(purchase?.description).toBe('Compra');
+      const waste = rows.find((row) => row.type === 'WASTE');
+      expect(waste?.description).toBe('Merma: Roto');
+    });
+
+    it('filters by type', async () => {
+      purchases.find.mockImplementation(async () => [purchaseRow()]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const rows = await svc.movements({ type: 'PURCHASE' });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].type).toBe('PURCHASE');
+    });
+
+    it('filters by ingredient', async () => {
+      purchases.find.mockImplementation(async () => [purchaseRow()]);
+      consumptions.find.mockImplementation(async () => []);
+
+      const rows = await svc.movements({ ingredientId: INGREDIENT_ID });
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].ingredientId).toBe(INGREDIENT_ID);
+    });
+  });
+
   describe('consume', () => {
     it('takes the ingredients of the batch from the stock', async () => {
       await svc.consume(manager as never, BATCH_ID, [

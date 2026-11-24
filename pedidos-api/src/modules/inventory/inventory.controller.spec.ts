@@ -89,6 +89,10 @@ describe('the routes of the inventory', () => {
   const service = {
     overview: jest.fn(),
     setMinStock: jest.fn(),
+    movements: jest.fn(),
+    waste: jest.fn(),
+    count: jest.fn(),
+    listCounts: jest.fn(),
   };
 
   beforeAll(async () => {
@@ -121,6 +125,10 @@ describe('the routes of the inventory', () => {
     currentUser = null;
     service.overview.mockReset();
     service.setMinStock.mockReset();
+    service.movements.mockReset();
+    service.waste.mockReset();
+    service.count.mockReset();
+    service.listCounts.mockReset();
   });
 
   it('serves the inventory to the staff of the business', async () => {
@@ -149,6 +157,145 @@ describe('the routes of the inventory', () => {
 
     await request(app.getHttpServer()).get('/inventory').expect(403);
     expect(service.overview).not.toHaveBeenCalled();
+  });
+
+  it('serves the ledger of movements to the staff', async () => {
+    currentUser = EMPLOYEE;
+    service.movements.mockResolvedValue([]);
+
+    const response = await request(app.getHttpServer())
+      .get('/inventory/movements')
+      .expect(200);
+
+    expect(response.body).toEqual([]);
+    expect(service.movements).toHaveBeenCalled();
+  });
+
+  it('keeps the ledger away from the buyer', async () => {
+    currentUser = BUYER;
+
+    await request(app.getHttpServer()).get('/inventory/movements').expect(403);
+    expect(service.movements).not.toHaveBeenCalled();
+  });
+
+  it('passes the filters of the ledger to the service', async () => {
+    currentUser = OWNER;
+    service.movements.mockResolvedValue([]);
+
+    await request(app.getHttpServer())
+      .get('/inventory/movements?type=WASTE&from=2026-11-01')
+      .expect(200);
+
+    expect(service.movements).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'WASTE', from: '2026-11-01' }),
+    );
+  });
+
+  it('refuses a filter that is not a movement', async () => {
+    currentUser = OWNER;
+
+    await request(app.getHttpServer())
+      .get('/inventory/movements?type=OTRO')
+      .expect(400);
+    expect(service.movements).not.toHaveBeenCalled();
+  });
+
+  it('lets the owner register a waste', async () => {
+    currentUser = OWNER;
+    service.waste.mockResolvedValue({
+      id: 'waste-1',
+      ingredientId: INGREDIENT_ID,
+      ingredientName: 'Harina',
+      quantity: 500,
+      unitCost: 0.005,
+      totalCost: 2.5,
+      reason: 'Derrame',
+      notes: null,
+      createdById: OWNER.id,
+      createdAt: '2026-11-21T00:00:00.000Z',
+    });
+
+    const response = await request(app.getHttpServer())
+      .post('/inventory/waste')
+      .send({ ingredientId: INGREDIENT_ID, quantity: 500, reason: 'Derrame' })
+      .expect(201);
+
+    expect(response.body).toEqual(
+      expect.objectContaining({ quantity: 500, reason: 'Derrame' }),
+    );
+    expect(service.waste).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ingredientId: INGREDIENT_ID,
+        quantity: 500,
+        reason: 'Derrame',
+      }),
+      OWNER.id,
+    );
+  });
+
+  it('does not let the employee register a waste', async () => {
+    currentUser = EMPLOYEE;
+
+    await request(app.getHttpServer())
+      .post('/inventory/waste')
+      .send({ ingredientId: INGREDIENT_ID, quantity: 500, reason: 'Derrame' })
+      .expect(403);
+    expect(service.waste).not.toHaveBeenCalled();
+  });
+
+  it('refuses a waste without a reason', async () => {
+    currentUser = OWNER;
+
+    await request(app.getHttpServer())
+      .post('/inventory/waste')
+      .send({ ingredientId: INGREDIENT_ID, quantity: 500 })
+      .expect(400);
+    expect(service.waste).not.toHaveBeenCalled();
+  });
+
+  it('lets the owner register a count', async () => {
+    currentUser = OWNER;
+    service.count.mockResolvedValue({
+      id: 'count-1',
+      countedAt: '2026-11-21T00:00:00.000Z',
+      notes: null,
+      createdById: OWNER.id,
+      createdAt: '2026-11-21T00:00:00.000Z',
+      lines: [],
+      totalDifference: 0,
+    });
+
+    await request(app.getHttpServer())
+      .post('/inventory/counts')
+      .send({ lines: [{ ingredientId: INGREDIENT_ID, countedQuantity: 2500 }] })
+      .expect(201);
+
+    expect(service.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [{ ingredientId: INGREDIENT_ID, countedQuantity: 2500 }],
+      }),
+      OWNER.id,
+    );
+  });
+
+  it('does not let the employee register a count', async () => {
+    currentUser = EMPLOYEE;
+
+    await request(app.getHttpServer())
+      .post('/inventory/counts')
+      .send({ lines: [{ ingredientId: INGREDIENT_ID, countedQuantity: 2500 }] })
+      .expect(403);
+    expect(service.count).not.toHaveBeenCalled();
+  });
+
+  it('refuses a count without lines', async () => {
+    currentUser = OWNER;
+
+    await request(app.getHttpServer())
+      .post('/inventory/counts')
+      .send({ lines: [] })
+      .expect(400);
+    expect(service.count).not.toHaveBeenCalled();
   });
 
   it('lets the owner set the minimum of an ingredient', async () => {

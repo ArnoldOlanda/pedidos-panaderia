@@ -39,6 +39,7 @@ export class IngredientWaste {
   @Column({ type: 'float' })
   unitCost!: number;
 
+
   /** Why it was thrown away: roto, derrame, vencido, otro. */
   @Column({ type: 'varchar', length: 60 })
   reason!: string;
