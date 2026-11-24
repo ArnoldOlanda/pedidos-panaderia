@@ -16,8 +16,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
-import { ProductionService, type BatchView } from './production.service';
+import {
+  ProductionService,
+  type BatchView,
+  type BatchWasteView,
+  type CostReportRow,
+} from './production.service';
 import { CreateBatchDto } from './dto/create-batch.dto';
+import { CreateBatchWasteDto } from './dto/create-batch-waste.dto';
 import { ProductionBatch } from './production-batch.entity';
 
 interface AuthedRequest extends Request {
@@ -64,6 +70,42 @@ export class ProductionController {
     return this.service.list(
       { id: req.user.id, businessId: req.user.businessId },
       productId,
+    );
+  }
+
+  /**
+   * What the production really cost.
+   */
+  @Get('costs')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  costs(@Req() req: AuthedRequest): Promise<CostReportRow[]> {
+    return this.service.costReport({
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
+  }
+
+  /**
+   * Writes off units of a batch: they cannot be sold anymore.
+   */
+  @Post('batches/:id/waste')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER')
+  @HttpCode(201)
+  writeOffBatch(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateBatchWasteDto,
+    @Req() req: AuthedRequest,
+  ): Promise<BatchWasteView> {
+    return this.service.writeOffBatch(
+      id,
+      {
+        quantity: dto.quantity,
+        reason: dto.reason,
+        notes: dto.notes ?? null,
+      },
+      { id: req.user.id, businessId: req.user.businessId },
     );
   }
 
