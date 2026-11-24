@@ -303,36 +303,77 @@ export class OrdersService {
     // The order and its lines and the units they reserve are written
     // together or not at all, so an order never exists without the stock it
     // reserved.
-    const linesSaved = await this.dataSource.transaction(async (manager) => {
-      const orderSaved = await manager.save(Order, order);
-      const itemsSaved = items.map((item) => {
-        item.orderId = orderSaved.id;
-        return item;
-      });
-      const saved = await manager.save(OrderItem, itemsSaved);
-      // The units are taken in a fixed order (by product): two carts with
-      // the same products in a different order would lock the batches in
-      // opposite order and could wait for each other forever.
-      //
-      // Every line reserves: every product is sold from its production, so
-      // there is no product that is sold without taking units.
-      const lines = [...saved].sort((a, b) =>
-        a.productId.localeCompare(b.productId),
-      );
-      for (const item of lines) {
-        // The product is sold with the units of its production: the order
-        // and the units it takes are written together or not at all.
-        await this.stock.reserve(
-          manager,
-          orderSaved.id,
-          item.productId,
-          item.quantity,
+    const { orderSaved, saved: linesSaved } = await this.dataSource.transaction(
+      async (manager) => {
+        const orderSaved = await manager.save(Order, order);
+        const itemsSaved = items.map((item) => {
+          item.orderId = orderSaved.id;
+          return item;
+        });
+        const saved = await manager.save(OrderItem, itemsSaved);
+        // The units are taken in a fixed order (by product): two carts with
+        // the same products in a different order would lock the batches in
+        // opposite order and could wait for each other forever.
+        //
+        // Every line reserves: every product is sold from its production, so
+        // there is no product that is sold without taking units.
+        const lines = [...saved].sort((a, b) =>
+          a.productId.localeCompare(b.productId),
         );
-      }
-      return saved;
+        for (const item of lines) {
+          // The product is sold with the units of its production: the order
+          // and the units it takes are written together or not at all.
+          await this.stock.reserve(
+            manager,
+            orderSaved.id,
+            item.productId,
+            item.quantity,
+          );
+        }
+        return { orderSaved, saved };
+      },
+    );
+
+    const view = this.toView({
+      ...order,
+      id: orderSaved.id,
+      items: linesSaved,
     });
 
-    return this.toView({ ...order, items: linesSaved });
+    // The notice to the team goes out when the order is already written:
+    // the panel warns about it too, and the team has to hear about it even
+    // with the panel closed. It never breaks the order.
+    //
+    // It is not awaited: the buyer must not wait for the push service, and
+    // a push service that hangs must not hang the order.
+    void this.notifyBusiness(view);
+
+    return view;
+  }
+
+  /**
+   * Warns the team of the business about a new order.
+   *
+   * The notice says who bought and how much: the same two things the panel
+   * says. It is a courtesy, so a push that fails is logged and the order
+   * goes on as if the notice had gone out.
+   */
+  private async notifyBusiness(view: OrderView): Promise<void> {
+    try {
+      await this.webpush.sendToBusiness(
+        view.businessId,
+        {
+          title: 'Nuevo pedido',
+          body: `${view.buyerName} · ${view.total}`,
+          tag: `order-${view.id}`,
+        },
+        { orderId: view.id },
+      );
+    } catch (err) {
+      this.logger.error(
+        `push notify of the new order ${view.id} failed: ${(err as Error).message}`,
+      );
+    }
   }
 
   /**

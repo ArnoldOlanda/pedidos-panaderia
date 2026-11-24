@@ -9,14 +9,30 @@ import {
   NotFoundException,
   Post,
   Query,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Request } from 'express';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
+import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { PushSubscriptionsService } from './push-subscriptions.service';
+import type { PushSubscriptionOwner } from './push-subscriptions.service';
 import { SubscribeDto } from './dto/subscribe.dto';
 import { UnsubscribeDto } from './dto/unsubscribe.dto';
 import { PublicKeyDto } from './dto/public-key.dto';
 
 const DEVICE_HEADER = 'x-device-id';
+
+/**
+ * A request that may carry a session.
+ *
+ * The session is optional: a visitor without a session can subscribe too,
+ * and then the subscription stays anonymous.
+ */
+interface OptionalAuthedRequest extends Request {
+  user?: JwtUser;
+}
 
 function requireDeviceId(value: string | undefined): string {
   if (!value || value.length === 0) {
@@ -46,14 +62,41 @@ export class PushController {
     return { publicKey };
   }
 
+  /**
+   * Subscribes the device.
+   *
+   * The session is optional: with one, the subscription is bound to the
+   * account, to the business and to the role, which is what lets the notice
+   * of a new order reach the team. Without one, the subscription stays
+   * anonymous and keeps working for the notices that go by device.
+   *
+   * The answer does not change: the id and the endpoint of the subscription.
+   */
   @Post('subscribe')
   @HttpCode(201)
+  @UseGuards(OptionalJwtAuthGuard)
   async subscribe(
     @Body() dto: SubscribeDto,
+    @Req() req: OptionalAuthedRequest,
   ): Promise<{ id: string; endpoint: string }> {
-    const owner = requireDeviceId(dto.deviceId);
-    const sub = await this.subscriptions.subscribe(owner, dto);
+    const device = requireDeviceId(dto.deviceId);
+    const sub = await this.subscriptions.subscribe(
+      device,
+      dto,
+      this.ownerOf(req),
+    );
     return { id: sub.id, endpoint: sub.endpoint };
+  }
+
+  /**
+   * The owner of the subscription: the account of the session, if there is
+   * one. Without a session there is no owner and the subscription is
+   * anonymous.
+   */
+  private ownerOf(req: OptionalAuthedRequest): PushSubscriptionOwner | undefined {
+    const user = req.user;
+    if (!user) return undefined;
+    return { userId: user.id, businessId: user.businessId, role: user.role };
   }
 
   // DELETE bodies are unreliable across reverse proxies, CDNs and many HTTP

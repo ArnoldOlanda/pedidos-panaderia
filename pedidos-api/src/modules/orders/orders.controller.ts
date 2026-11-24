@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -16,6 +17,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
+import { PushPresenceService } from '../push/push-presence.service';
 import { OrdersService } from './orders.service';
 import type { OrderView, RecentOrderView } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -28,9 +30,15 @@ interface AuthedRequest extends Request {
   user: JwtUser;
 }
 
+/** The header that says which device is making the request. */
+const DEVICE_HEADER = 'x-device-id';
+
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly presence: PushPresenceService,
+  ) {}
 
   /**
    * The order of the buyer of the session.
@@ -89,6 +97,11 @@ export class OrdersController {
    * It is the read the alert of a new order uses: it has no filters, so a
    * new order is found even when the board is narrowed by state, payment,
    * channel or dates.
+   *
+   * The request also says which device is looking at the panel: the panel
+   * warns about the new order with a toast, a notification and a sound, so
+   * the push of the business skips the devices that are here (they already
+   * heard the warning of the panel).
    */
   @Get('business/recent')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -96,7 +109,11 @@ export class OrdersController {
   async recent(
     @Query() query: RecentOrdersQueryDto,
     @Req() req: AuthedRequest,
+    @Headers(DEVICE_HEADER) deviceId?: string,
   ): Promise<RecentOrderView[]> {
+    if (deviceId) {
+      this.presence.markSeen(deviceId);
+    }
     return this.orders.listRecentSince(
       { id: req.user.id, businessId: req.user.businessId },
       query.since ? new Date(query.since) : undefined,

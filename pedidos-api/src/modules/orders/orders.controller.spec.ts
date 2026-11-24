@@ -3,6 +3,7 @@ import type { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PushPresenceService } from '../push/push-presence.service';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 
@@ -112,10 +113,17 @@ describe('the routes of the orders', () => {
     updateStatus: jest.fn(),
   };
 
+  // Which devices are looking at the panel: the panel asks for the orders
+  // every few seconds, and that is what says the device is there.
+  const presence = { markSeen: jest.fn(), isPresent: jest.fn() };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [OrdersController],
-      providers: [{ provide: OrdersService, useValue: service }],
+      providers: [
+        { provide: OrdersService, useValue: service },
+        { provide: PushPresenceService, useValue: presence },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({
@@ -147,6 +155,7 @@ describe('the routes of the orders', () => {
     service.listByProduct.mockReset();
     service.updatePayment.mockReset();
     service.updateStatus.mockReset();
+    presence.markSeen.mockReset();
   });
 
   it('does not answer the lookup of orders by DNI anymore', async () => {
@@ -412,6 +421,32 @@ describe('the routes of the orders', () => {
       .get('/orders/business/recent')
       .expect(403);
     expect(service.listRecentSince).not.toHaveBeenCalled();
+  });
+
+  it('marks the device that is looking at the panel as present', async () => {
+    // The panel warns about the new order with a toast, a notification and
+    // a sound. The push of the business skips the devices that are looking
+    // at the panel, so the same order is not warned twice.
+    currentUser = OWNER;
+    service.listRecentSince.mockResolvedValue([]);
+
+    await request(app.getHttpServer())
+      .get('/orders/business/recent')
+      .set('x-device-id', 'device-1')
+      .expect(200);
+
+    expect(presence.markSeen).toHaveBeenCalledWith('device-1');
+  });
+
+  it('does not mark any device when the request has no device', async () => {
+    currentUser = OWNER;
+    service.listRecentSince.mockResolvedValue([]);
+
+    await request(app.getHttpServer())
+      .get('/orders/business/recent')
+      .expect(200);
+
+    expect(presence.markSeen).not.toHaveBeenCalled();
   });
 
   it('confirms the payment of an order', async () => {
