@@ -46,6 +46,17 @@ export class IngredientPurchase {
   @Column({ type: 'float' })
   unitPrice!: number;
 
+  /**
+   * How much of this purchase is still in the store.
+   *
+   * It is the **lot**: the stock is a pool of lots and the oldest one is the
+   * first that leaves (that is the fifo). A purchase that was already used
+   * up has zero left, and its units are the ones the cost of a consumption
+   * takes.
+   */
+  @Column({ type: 'float', default: 0 })
+  remainingQuantity!: number;
+
   /** When it was bought. */
   @Column({ type: 'timestamptz' })
   purchasedAt!: Date;

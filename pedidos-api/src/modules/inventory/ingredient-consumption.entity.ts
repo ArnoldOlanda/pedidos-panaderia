@@ -42,6 +42,16 @@ export class IngredientConsumption {
   @Column({ type: 'float' })
   quantity!: number;
 
+  /**
+   * What one usage unit of this consumption really cost.
+   *
+   * It is the fifo cost: the weighted average of the purchase lots it took,
+   * the oldest first. It is a snapshot: the price of the ingredient moves,
+   * but what that batch cost does not.
+   */
+  @Column({ type: 'float', default: 0 })
+  unitCost!: number;
+
   @CreateDateColumn()
   createdAt!: Date;
 }
