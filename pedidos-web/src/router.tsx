@@ -23,7 +23,6 @@ import { AdminIngredientsPage } from './pages/admin/ingredients';
 import { AdminPurchasesPage } from './pages/admin/purchases';
 import { AdminInventoryPage } from './pages/admin/inventory';
 import { AdminPanelPage } from './pages/admin/panel';
-import { AdminCostsPage } from './pages/admin/costs';
 import { AdminUsersPage } from './pages/admin/users';
 import { AdminPasswordPage } from './pages/admin/password';
 import { NotFoundPage } from './pages/not-found';
@@ -155,14 +154,11 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      {
-        path: 'costs',
-        element: (
-          <ProtectedRoute permission="canManageCatalog">
-            <AdminCostsPage />
-          </ProtectedRoute>
-        ),
-      },
+      /*
+       * "Costo real" is not part of the panel anymore. The address still
+       * answers, with a redirect, so a link that was saved does not die.
+       */
+      { path: 'costs', element: <Navigate to="/admin/panel" replace /> },
       {
         path: 'users',
         element: (

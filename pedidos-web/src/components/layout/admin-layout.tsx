@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChefHat,
   ClipboardList,
-  Coins,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -89,12 +88,6 @@ const NAV_ITEMS = [
     to: '/admin/inventory',
     label: 'Inventario',
     icon: PackageSearch,
-    permission: 'canManageCatalog' as const,
-  },
-  {
-    to: '/admin/costs',
-    label: 'Costo real',
-    icon: Coins,
     permission: 'canManageCatalog' as const,
   },
   {
