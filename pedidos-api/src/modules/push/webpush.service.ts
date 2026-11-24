@@ -159,7 +159,7 @@ export class WebpushService implements OnModuleInit {
     let skipped = 0;
 
     for (const sub of subs) {
-      if (this.presence.isPresent(sub.deviceId)) {
+      if (this.presence.isPresent(sub.deviceId, businessId)) {
         skipped += 1;
         this.logger.debug(
           `skipped push to device ${sub.deviceId}: the panel is looking at it${ctx}`,

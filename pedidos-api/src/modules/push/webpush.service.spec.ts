@@ -97,7 +97,10 @@ describe('WebpushService', () => {
         sub({ deviceId: DEVICE, endpoint: EP }),
         sub({ deviceId: OTHER_DEVICE, endpoint: 'two' }),
       ]);
-      presence.isPresent.mockImplementation((deviceId: string) => deviceId === DEVICE);
+      presence.isPresent.mockImplementation(
+        (deviceId: string, businessId: string) =>
+          deviceId === DEVICE && businessId === BUSINESS,
+      );
       send.mockResolvedValue({});
 
       const out = await service.sendToBusiness(BUSINESS, { title: 't', body: 'b' });
@@ -105,6 +108,18 @@ describe('WebpushService', () => {
       expect(send).toHaveBeenCalledTimes(1);
       expect(send.mock.calls[0][0].endpoint).toBe('two');
       expect(out).toEqual({ delivered: 1, removed: 0, skipped: 1 });
+    });
+
+    it('asks whether the device is present in that business', async () => {
+      // The presence is scoped by business: the panel of another business
+      // does not mute the push of this one.
+      subscriptions.listForBusiness.mockResolvedValue([sub()]);
+      presence.isPresent.mockReturnValue(false);
+      send.mockResolvedValue({});
+
+      await service.sendToBusiness(BUSINESS, { title: 't', body: 'b' });
+
+      expect(presence.isPresent).toHaveBeenCalledWith(DEVICE, BUSINESS);
     });
 
     it('removes a dead endpoint of the business', async () => {

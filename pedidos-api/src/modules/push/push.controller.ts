@@ -112,9 +112,29 @@ export class PushController {
     return { removed };
   }
 
+  /**
+   * The subscriptions of the device.
+   *
+   * The device needs to know whether it is bound to the team of a business
+   * (the role and the business), and it needs the endpoint and the keys
+   * to unsubscribe. The account of the subscription does NOT travel to the
+   * browser: the route answers to anybody that knows a device id, and the
+   * id of an account is not something a device needs to know.
+   */
   @Get('mine')
   async mine(@Headers(DEVICE_HEADER) deviceId: string | undefined) {
     const owner = requireDeviceId(deviceId);
-    return this.subscriptions.listForDevice(owner);
+    const rows = await this.subscriptions.listForDevice(owner);
+    return rows.map((row) => ({
+      id: row.id,
+      deviceId: row.deviceId,
+      endpoint: row.endpoint,
+      p256dh: row.p256dh,
+      auth: row.auth,
+      role: row.role,
+      businessId: row.businessId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }));
   }
 }

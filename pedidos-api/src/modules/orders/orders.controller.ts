@@ -112,7 +112,9 @@ export class OrdersController {
     @Headers(DEVICE_HEADER) deviceId?: string,
   ): Promise<RecentOrderView[]> {
     if (deviceId) {
-      this.presence.markSeen(deviceId);
+      // The presence belongs to the business of the session: a browser
+      // shared by two businesses must not mute the push of the other one.
+      this.presence.markSeen(deviceId, req.user.businessId);
     }
     return this.orders.listRecentSince(
       { id: req.user.id, businessId: req.user.businessId },

@@ -38,7 +38,15 @@ const PRESENCE_MAX_AGE_MS = 5 * 60_000;
  */
 @Injectable()
 export class PushPresenceService {
-  /** The last moment each device was seen, by device. */
+  /**
+   * The last moment each device was seen, by device AND by business.
+   *
+   * The business is part of the key on purpose: a browser can be shared,
+   * and the panel of one business must not mask the push of another one
+   * (the push would be lost in silence). The presence says that a device
+   * is looking at the panel of a business, not that it is looking at
+   * something.
+   */
   private readonly lastSeen = new Map<string, number>();
 
   /** How many devices are remembered. */
@@ -47,30 +55,46 @@ export class PushPresenceService {
   }
 
   /**
-   * Marks a device as looking at the panel.
+   * Marks a device as looking at the panel of a business.
    *
    * The moment is the one of the server: the client cannot say when it
    * looked, and it does not have to.
    */
-  markSeen(deviceId: string): void {
+  markSeen(deviceId: string, businessId: string): void {
     if (!deviceId) return;
-    this.lastSeen.set(deviceId, Date.now());
+    this.lastSeen.set(this.key(deviceId, businessId), Date.now());
     this.sweep();
   }
 
   /**
-   * Whether the device was seen inside the window.
+   * Whether the device was seen inside the window, in that business.
    *
    * A device that was never seen, or that was seen too long ago, is not
-   * there: the notice of the business has to reach it.
+   * there: the notice of the business has to reach it. A device that is
+   * looking at the panel of another business is not there either: that
+   * panel already warned about its own orders, not about these.
    */
-  isPresent(deviceId: string, windowMs: number = DEFAULT_PRESENCE_WINDOW_MS): boolean {
-    const seenAt = this.lastSeen.get(deviceId);
+  isPresent(
+    deviceId: string,
+    businessId: string,
+    windowMs: number = DEFAULT_PRESENCE_WINDOW_MS,
+  ): boolean {
+    const seenAt = this.lastSeen.get(this.key(deviceId, businessId));
     if (seenAt === undefined) return false;
     // The entry is not deleted here: the sweep is the one that forgets the
     // old devices, and the window asked about can be wider than the
     // default one.
     return Date.now() - seenAt <= windowMs;
+  }
+
+  /**
+   * The key of a presence: the device and the business it belongs to.
+   *
+   * The separator cannot appear in an uuid, so two different pairs never
+   * share a key.
+   */
+  private key(deviceId: string, businessId: string): string {
+    return `${businessId}::${deviceId}`;
   }
 
   /**

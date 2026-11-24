@@ -139,6 +139,36 @@ describe('PushController', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual(rows);
   });
+  it('does not return the account of the subscription on GET /mine', async () => {
+    // The route answers to anybody that knows a device id: the account of
+    // the subscription is not something the device needs to know.
+    const rows = [
+      {
+        id: 'sub-2',
+        deviceId: DEVICE,
+        endpoint: EP,
+        p256dh: 'p',
+        auth: 'a',
+        userId: 'user-1',
+        role: 'OWNER',
+        businessId: 'business-1',
+      },
+    ];
+    subs.listForDevice.mockResolvedValue(rows);
+
+    const r = await request(app.getHttpServer())
+      .get('/api/push/mine')
+      .set('x-device-id', DEVICE);
+
+    expect(r.status).toBe(200);
+    expect(r.body[0].userId).toBeUndefined();
+    expect(r.body).not.toHaveProperty('0.userId');
+    // The role and the business stay: the web needs them to know whether
+    // the device is bound to the team of the business.
+    expect(r.body[0].role).toBe('OWNER');
+    expect(r.body[0].businessId).toBe('business-1');
+  });
+
   it('returns 400 on GET /mine without device id', async () => {
     const r = await request(app.getHttpServer()).get('/api/push/mine');
     expect(r.status).toBe(400);

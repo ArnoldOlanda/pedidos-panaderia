@@ -2,12 +2,17 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { UserRole } from '../users/user.entity';
+import { Business } from '../businesses/business.entity';
+import { User, type UserRole } from '../users/user.entity';
 
 @Entity('push_subscriptions')
+@Index('IDX_push_subscriptions_businessId', ['businessId'])
 export class PushSubscription {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -29,19 +34,40 @@ export class PushSubscription {
    * session. It is null for a visitor without a session: that subscription
    * belongs to the device and to nobody else.
    *
-   * The account is not a relation on purpose: the row only carries the id
-   * of the owner of the subscription, and the notice of a new order reads
-   * the subscriptions by business, not by account.
+   * The account is a relation with ON DELETE CASCADE, exactly as the
+   * migration created it: when the account goes, the subscription goes
+   * with it, and a subscription without an account never belongs to the
+   * business.
    */
   @Column({ type: 'uuid', nullable: true })
   userId!: string | null;
 
   /**
+   * The account of the subscription, when there is one.
+   */
+  @ManyToOne(() => User, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'userId', foreignKeyConstraintName: 'FK_push_subscriptions_userId' })
+  user!: User | null;
+
+  /**
    * The business of the account that subscribed. It is the boundary of the
    * notice of a new order: the business of somebody else never receives it.
+   *
+   * The relation and the index are the ones of the migration: a future
+   * `migration:generate` must not propose to drop them.
    */
   @Column({ type: 'uuid', nullable: true })
   businessId!: string | null;
+
+  /**
+   * The business of the subscription, when there is one.
+   */
+  @ManyToOne(() => Business, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({
+    name: 'businessId',
+    foreignKeyConstraintName: 'FK_push_subscriptions_businessId',
+  })
+  business!: Business | null;
 
   /**
    * The role of the account that subscribed. The buyer shares the business

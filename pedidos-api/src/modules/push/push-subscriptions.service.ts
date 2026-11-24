@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryFailedError, Repository } from 'typeorm';
-import type { UserRole } from '../users/user.entity';
+import { User, type UserRole } from '../users/user.entity';
 import { PushSubscription } from './push-subscription.entity';
 import { SubscribeDto } from './dto/subscribe.dto';
 
@@ -33,6 +33,10 @@ export class PushSubscriptionsService {
   constructor(
     @InjectRepository(PushSubscription)
     private readonly subs: Repository<PushSubscription>,
+    // The accounts of the subscriptions: the truth about a person lives in
+    // the users table, not in the row of the subscription.
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
   ) {}
 
   // Postgres SQLSTATE for unique_violation. The endpoint column has a UNIQUE
@@ -147,13 +151,44 @@ export class PushSubscriptionsService {
    * The subscriptions that hear the notice of the business.
    *
    * The business is the boundary: the business of somebody else never
-   * receives the notice. The role is the second boundary: the buyer shares
-   * the business with the owner, so only the subscriptions of an owner or
-   * an employee hear it.
+   * receives the notice.
+   *
+   * The role of the row is NOT trusted: it is the snapshot of the moment
+   * of the subscription, and it never changes by itself. An account that
+   * was deactivated, that stopped being part of the team, or that moved to
+   * another business keeps its row, and that row must not keep hearing the
+   * notices of the business. The truth lives in the `users` table, so the
+   * accounts are read and the row is kept only when the account is right
+   * now an active member of the staff of that business.
+   *
+   * A row without an account (the subscription of a visitor without a
+   * session) never belongs to the business.
    */
   async listForBusiness(businessId: string): Promise<PushSubscription[]> {
-    return this.subs.find({
-      where: { businessId, role: In(TEAM_ROLES) },
+    const rows = await this.subs.find({ where: { businessId } });
+    if (rows.length === 0) return [];
+
+    const accountIds = [
+      ...new Set(
+        rows
+          .map((row) => row.userId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    if (accountIds.length === 0) return [];
+
+    const accounts = await this.users.find({
+      where: { id: In(accountIds) },
+    });
+    const accountsById = new Map(accounts.map((account) => [account.id, account]));
+
+    return rows.filter((row) => {
+      if (!row.userId) return false;
+      const account = accountsById.get(row.userId);
+      if (!account) return false;
+      if (!account.isActive) return false;
+      if (!TEAM_ROLES.includes(account.role)) return false;
+      return account.businessId === businessId;
     });
   }
 

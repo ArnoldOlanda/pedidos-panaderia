@@ -435,7 +435,7 @@ describe('the routes of the orders', () => {
       .set('x-device-id', 'device-1')
       .expect(200);
 
-    expect(presence.markSeen).toHaveBeenCalledWith('device-1');
+    expect(presence.markSeen).toHaveBeenCalledWith('device-1', BUSINESS_ID);
   });
 
   it('does not mark any device when the request has no device', async () => {
