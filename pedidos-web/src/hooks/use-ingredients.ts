@@ -1,5 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
-import { listIngredients } from '../lib/ingredients';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  createIngredient,
+  createIngredientPurchase,
+  deleteIngredient,
+  fetchUnitPairs,
+  getIngredient,
+  listIngredientPurchases,
+  listIngredients,
+  updateIngredient,
+  type CreateIngredientInput,
+  type CreatePurchaseInput,
+  type UpdateIngredientInput,
+} from '../lib/ingredients';
+import { toast } from '../lib/toast';
+
+export const ingredientKeys = {
+  all: ['ingredients'] as const,
+  detail: (id: string | undefined) => ['ingredients', id] as const,
+  unitPairs: ['ingredient-unit-pairs'] as const,
+  purchases: (ingredientId: string | undefined) =>
+    ['ingredient-purchases', ingredientId ?? 'all'] as const,
+};
 
 // The catalog is cached for 60s by default, which is fine for browsing it.
 // Callers that reconcile the catalog against server-computed values (the recipe
@@ -9,9 +30,119 @@ export function useIngredients(options?: {
   refetchOnMount?: boolean | 'always';
 }) {
   return useQuery({
-    queryKey: ['ingredients'],
+    queryKey: ingredientKeys.all,
     queryFn: listIngredients,
     staleTime: 60_000,
     ...options,
+  });
+}
+
+export function useIngredient(id: string | undefined) {
+  return useQuery({
+    queryKey: ingredientKeys.detail(id),
+    queryFn: () => getIngredient(id as string),
+    enabled: Boolean(id),
+    staleTime: 60_000,
+  });
+}
+
+// The allowed usage/purchase unit pairs are static reference data served by
+// the backend; caching them for the session avoids refetching the table.
+export function useUnitPairs() {
+  return useQuery({
+    queryKey: ingredientKeys.unitPairs,
+    queryFn: fetchUnitPairs,
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The purchases of an ingredient, the most recent first.
+ *
+ * Only the staff of the business sees them: the buyer never reaches this
+ * route.
+ */
+export function useIngredientPurchases(ingredientId: string | undefined) {
+  return useQuery({
+    queryKey: ingredientKeys.purchases(ingredientId),
+    queryFn: () => listIngredientPurchases(ingredientId as string),
+    enabled: Boolean(ingredientId),
+    staleTime: 15_000,
+  });
+}
+
+export function useCreateIngredient() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateIngredientInput) => createIngredient(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ingredientKeys.all });
+      toast.success('Insumo creado');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos crear el insumo' });
+    },
+  });
+}
+
+export function useUpdateIngredient() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateIngredientInput }) =>
+      updateIngredient(id, input),
+    onSuccess: (_data, variables) => {
+      void qc.invalidateQueries({ queryKey: ingredientKeys.all });
+      void qc.invalidateQueries({ queryKey: ingredientKeys.detail(variables.id) });
+      toast.success('Insumo actualizado');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos actualizar el insumo' });
+    },
+  });
+}
+
+export function useDeleteIngredient() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteIngredient(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ingredientKeys.all });
+      toast.success('Insumo eliminado');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos eliminar el insumo' });
+    },
+  });
+}
+
+export interface CreatePurchaseVariables {
+  ingredientId: string;
+  input: CreatePurchaseInput;
+}
+
+/**
+ * Registers a purchase to a supplier.
+ *
+ * A purchase is the price of the ingredient from now on: the backend writes
+ * it, recalculates the recipes that use the ingredient and reprices their
+ * products, so the catalog and the panel tell the same story.
+ */
+export function useCreatePurchase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ingredientId, input }: CreatePurchaseVariables) =>
+      createIngredientPurchase(ingredientId, input),
+    onSuccess: (_data, variables) => {
+      // The purchase changes the price of the ingredient and its stock, and
+      // it is a new row of the history of that ingredient.
+      void qc.invalidateQueries({ queryKey: ingredientKeys.all });
+      void qc.invalidateQueries({
+        queryKey: ingredientKeys.purchases(variables.ingredientId),
+      });
+      toast.success('Compra registrada');
+    },
+    onError: (err) => {
+      toast.error(err, { fallback: 'No pudimos registrar la compra' });
+    },
   });
 }

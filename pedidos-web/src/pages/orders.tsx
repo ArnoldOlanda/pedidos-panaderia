@@ -1,39 +1,85 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { ArrowRight, RefreshCw, Search } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { useOrdersByDni } from '../hooks/use-orders-by-dni';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useMyOrders } from '../hooks/use-orders';
+import { usePermissions } from '../hooks/use-permissions';
 import { formatPrice } from '../lib/format';
 import type { Order } from '../lib/orders';
-import { STATUS_BADGE, STATUS_LABEL, TIME_FORMAT } from '../lib/order-status';
+import {
+  DELIVERY_CHANNEL_LABEL,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_STATUS_BADGE,
+  PAYMENT_STATUS_LABEL,
+  STATUS_BADGE,
+  STATUS_LABEL,
+  TIME_FORMAT,
+} from '../lib/order-status';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const LAST_DNI_KEY = 'buyer:last-dni';
-const DNI_PATTERN = /^\d{8}$/;
-
 function OrderCard({ order }: { order: Order }) {
-  const total = order.product.price * order.quantity;
   return (
     <article>
-      <Card>
-        <CardContent className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
+      <Card className="motion-card">
+        <CardContent className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-2">
             {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the card without a heading element. */}
-            <h2 className="font-heading text-lg font-semibold">
-              {order.product.name} × {order.quantity}
+            <h2 className="font-heading text-base font-semibold">
+              Pedido de {order.items.length}{' '}
+              {order.items.length === 1 ? 'producto' : 'productos'}
             </h2>
+            <ul className="space-y-1">
+              {order.items.map((item) => (
+                <li key={item.id} className="text-sm">
+                  {item.productName} × {item.quantity}{' '}
+                  <span className="text-muted-foreground">
+                    ({formatPrice(item.unitPrice)} c/u)
+                  </span>
+                </li>
+              ))}
+            </ul>
             <p className="text-xs text-muted-foreground">
               {TIME_FORMAT.format(new Date(order.createdAt))}
             </p>
+            {/* The snapshot of the order: what the buyer wrote on that day. */}
+            {order.deliveryChannel === 'PICKUP' ? (
+              <p className="text-xs text-muted-foreground">
+                Recojo en tienda
+              </p>
+            ) : (
+              order.buyerAddress && (
+                <p className="text-xs text-muted-foreground">
+                  Entrega en: {order.buyerAddress}
+                </p>
+              )
+            )}
+            {order.buyerPhone && (
+              <p className="text-xs text-muted-foreground">
+                Teléfono: {order.buyerPhone}
+              </p>
+            )}
+            {order.buyerNote && (
+              <p className="text-xs text-muted-foreground">
+                Nota: {order.buyerNote}
+              </p>
+            )}
           </div>
-          <div className="text-right space-y-1">
-            <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
-            <p className="text-sm font-medium text-foreground">{formatPrice(total)}</p>
+          <div className="space-y-1 text-right">
+            <div className="flex flex-wrap justify-end gap-1">
+              <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
+              <Badge {...PAYMENT_STATUS_BADGE[order.paymentStatus]}>
+                {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {DELIVERY_CHANNEL_LABEL[order.deliveryChannel]} ·{' '}
+              {PAYMENT_METHOD_LABEL[order.paymentMethod]}
+            </p>
+            <p className="font-heading text-lg font-semibold text-foreground">
+              {formatPrice(order.total)}
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -43,7 +89,7 @@ function OrderCard({ order }: { order: Order }) {
 
 function SkeletonCard() {
   return (
-    <Card>
+    <Card className="motion-card">
       <CardContent className="space-y-3">
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-4 w-1/3" />
@@ -54,65 +100,30 @@ function SkeletonCard() {
 }
 
 export function OrdersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const initialDni = searchParams.get('dni') ?? '';
-  const [dni, setDni] = useState(initialDni);
-  const [submittedDni, setSubmittedDni] = useState(initialDni);
-
-  useEffect(() => {
-    if (dni) return;
-    if (typeof localStorage === 'undefined') return;
-    const stored = localStorage.getItem(LAST_DNI_KEY);
-    if (stored) setDni(stored);
-  }, [dni]);
-
-  const query = useOrdersByDni(submittedDni);
-  const { data, isLoading, isError, refetch } = query;
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = dni.trim();
-    if (!DNI_PATTERN.test(trimmed)) return;
-    setSubmittedDni(trimmed);
-    setSearchParams({ dni: trimmed }, { replace: true });
-  };
+  const canManageOrders = usePermissions().canManageOrders;
+  const { data, isLoading, isError, refetch } = useMyOrders();
 
   return (
-    <section className="space-y-4">
-      {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
-      <h1 className="font-heading text-2xl font-semibold">Mis pedidos</h1>
+    <section className="space-y-6">
+      <header className="space-y-2">
+        {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Mis pedidos
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Los pedidos que hiciste, con lo que pediste y lo que pagaste.
+        </p>
+      </header>
 
-      <form onSubmit={handleSubmit}>
-        <Card>
-          <CardContent className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="dni">DNI</Label>
-              <Input
-                id="dni"
-                type="text"
-                inputMode="numeric"
-                pattern="\d{8}"
-                maxLength={8}
-                required
-                value={dni}
-                onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))}
-              />
-            </div>
-            <Button type="submit" disabled={!DNI_PATTERN.test(dni)}>
-              <Search aria-hidden="true" />
-              Buscar pedidos
-            </Button>
-          </CardContent>
-        </Card>
-      </form>
-
-      <p className="text-xs text-muted-foreground">
-        Vendedores: ver pedidos recibidos{' '}
-        <Link to="/vendor/orders" className="text-primary hover:underline">
-          aquí
-        </Link>
-        .
-      </p>
+      {canManageOrders && (
+        <p className="text-xs text-muted-foreground">
+          Equipo del negocio: ver pedidos recibidos{' '}
+          <Link to="/admin/orders" className="text-primary hover:underline">
+            aquí
+          </Link>
+          .
+        </p>
+      )}
 
       {/* role=status rather than aria-live: a live region must pre-exist and announce
           its own content change, not the name of the control the user just activated. */}
@@ -135,28 +146,30 @@ export function OrdersPage() {
             <Button
               type="button"
               variant="outline"
+              className="motion-button"
               onClick={() => {
                 void refetch();
               }}
             >
               <RefreshCw aria-hidden="true" />
-              Reintentar
+              Reintentar la carga
             </Button>
           </AlertDescription>
         </Alert>
       )}
 
-      {!isLoading && !isError && submittedDni && data && data.length === 0 && (
-        <Card className="text-muted-foreground">
-          <CardContent className="space-y-3">
-            <p>No encontramos pedidos para este DNI.</p>
-            <Link
-              to="/catalog"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-            >
-              Ver catálogo
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Link>
+      {!isLoading && !isError && data && data.length === 0 && (
+        <Card className="motion-card text-muted-foreground">
+          <CardContent className="space-y-4">
+            <p className="text-sm">
+              Todavía no hiciste ningún pedido.
+            </p>
+            <Button asChild className="motion-button">
+              <Link to="/catalog">
+                Ver el catálogo
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       )}

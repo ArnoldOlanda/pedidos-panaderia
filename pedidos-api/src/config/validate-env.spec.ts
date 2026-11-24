@@ -71,6 +71,25 @@ describe('validateEnv — database resolution', () => {
   });
 });
 
+describe('validateEnv — mail provider', () => {
+  it('rejects a mail provider that does not exist', () => {
+    // A typo must not silently fall back to the logger: that would put the
+    // reset and invitation links in the server log.
+    expect(() =>
+      validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'resned' })),
+    ).toThrow(EnvValidationError);
+  });
+
+  it('accepts the providers the application knows', () => {
+    expect(() =>
+      validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'resend' })),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'none' })),
+    ).not.toThrow();
+  });
+});
+
 describe('validateEnv — failure reporting', () => {
   it('reports every missing field at once, not just the first', () => {
     let issues = '';

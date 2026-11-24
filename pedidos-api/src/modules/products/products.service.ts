@@ -4,28 +4,80 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Product } from './product.entity';
+import { In, Repository } from 'typeorm';
+import { Product, type ProductVisibility } from './product.entity';
 import { Recipe } from '../recipes/recipe.entity';
+import { StockService, type StockAvailability } from '../production/stock.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductVisibilityDto } from './dto/update-product-visibility.dto';
+import { UpdateProductListingDto } from './dto/update-product-listing.dto';
 
 /**
- * Product shape for the shared vendor board.
+ * What the buyer sees in the public catalog.
  *
- * Deliberately not the `Product` entity: it adds the publisher's name while
- * keeping the `User` row (dni, pushSub, createdAt) out of the response.
+ * The cost, the profit and the margin are **not** here: they belong to the
+ * panel of the business, not to the public catalog.
  */
-export interface VendorTodayProduct {
+export interface CatalogProduct {
   id: string;
-  recipeId: string;
   name: string;
   price: number;
-  availableDate: string;
-  closesAt: Date;
-  closed: boolean;
-  createdById: string;
+  /** Whether the product is exhausted: it is visible but not orderable. */
+  soldOut: boolean;
+  /**
+   * The photograph of the product, or `null` when it has none: the public
+   * view shows the brand mark in its place.
+   */
+  imageUrl: string | null;
+  /** What the product is, in words. */
+  description: string | null;
+  /**
+   * The units that can still be sold.
+   *
+   * It is a number and never `null`: every product is sold from its
+   * production batches, so a product without batches has **zero** units
+   * left, not "an unknown amount".
+   */
+  available: number;
+  /** When what is available expires, the soonest first. */
+  nextExpiry: Date | null;
   createdAt: Date;
+}
+
+/**
+ * What the staff sees in the panel of the catalog.
+ *
+ * It adds the numbers of the recipe (cost, profit and margin) and the
+ * visibility, which the panel is where they are handled from.
+ */
+export interface PanelProduct {
+  id: string;
+  name: string;
+  recipeId: string;
+  recipeName: string;
+  /** The production cost of the recipe. */
+  cost: number;
+  /** The sale price. */
+  price: number;
+  /** The profit: the sale price minus the production cost. */
+  profit: number;
+  /** The margin of the recipe, in percent. */
+  margin: number;
+  visibility: ProductVisibility;
+  soldOut: boolean;
+  /** The photograph of the product, or `null` when it has none. */
+  imageUrl: string | null;
+  /** What the product is, in words. */
+  description: string | null;
+  /**
+   * The units that can still be sold.
+   */
+  available: number;
+  /** When what is available expires, the soonest first. */
+  nextExpiry: Date | null;
+  createdById: string;
   createdByName: string;
+  createdAt: Date;
 }
 
 @Injectable()
@@ -34,97 +86,127 @@ export class ProductsService {
     @InjectRepository(Product) private readonly repo: Repository<Product>,
     @InjectRepository(Recipe)
     private readonly recipeRepo: Repository<Recipe>,
+    private readonly stock: StockService,
   ) {}
 
-  private todayString(): string {
-    // The product is consumed in Lima; the catalog day boundary must match
-    // America/Lima, not the server's UTC clock. Otherwise a vendor who opens
-    // the form right around midnight UTC can submit a date the backend
-    // rejects with "availableDate must be today or later" because the
-    // server already rolled to the next Lima day.
-    const f = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Lima',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
+  /**
+   * The public catalog: the permanent entries of the menu.
+   *
+   * The hidden ones are out (the business took them off the menu) and the
+   * exhausted ones are in, marked as such: the buyer sees that the cake is
+   * sold out without having to ask.
+   */
+  async listCatalog(): Promise<CatalogProduct[]> {
+    const rows = await this.repo.find({
+      where: { visibility: In(['VISIBLE', 'SOLD_OUT']) },
+      order: { name: 'ASC' },
     });
-    return f.format(new Date());
-  }
-
-  async listTodayPublic(): Promise<Product[]> {
-    return this.repo.find({
-      where: { availableDate: this.todayString() },
-      order: { closesAt: 'ASC' },
-    });
-  }
-
-  async listMineToday(createdById: string): Promise<Product[]> {
-    return this.repo.find({
-      where: { availableDate: this.todayString(), createdById },
-      order: { closesAt: 'ASC' },
-    });
+    const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
+    return rows.map((p) => this.toCatalogProduct(p, availability.get(p.id)));
   }
 
   /**
-   * Today's products from every vendor, for the shared vendor board.
+   * A product of the public catalog.
    *
-   * Vendor-only: the publisher's name must not reach the public catalog, so
-   * this is a separate method and endpoint from `listTodayPublic`. The rows
-   * are mapped field by field instead of returned as entities, because
-   * returning them would serialise the eager-loaded `createdBy` User
-   * (dni, pushSub, createdAt) into the response.
+   * A hidden product is a 404: from the outside it does not exist.
    */
-  async listTodayAll(): Promise<VendorTodayProduct[]> {
-    const rows = await this.repo.find({
-      where: { availableDate: this.todayString() },
-      relations: { createdBy: true },
-      order: { closesAt: 'ASC' },
-    });
-    return rows.map((p) => ({
+  async findOnePublic(id: string): Promise<CatalogProduct> {
+    const p = await this.repo.findOne({ where: { id } });
+    if (!p || p.visibility === 'HIDDEN') {
+      throw new NotFoundException(`product ${id} not found`);
+    }
+    const availability = await this.stock.availabilityFor([p.id]);
+    return this.toCatalogProduct(p, availability.get(p.id));
+  }
+
+  /**
+   * The product of the public catalog.
+   *
+   * The exhausted ones are the ones the business took out of the menu and
+   * the ones that ran out of stock: both come as `soldOut`, and neither
+   * can be ordered.
+   */
+  private toCatalogProduct(
+    p: Product,
+    stock?: StockAvailability,
+  ): CatalogProduct {
+    const available = stock?.available ?? 0;
+    return {
       id: p.id,
-      recipeId: p.recipeId,
       name: p.name,
       price: p.price,
-      availableDate: p.availableDate,
-      closesAt: p.closesAt,
-      closed: p.closed,
-      createdById: p.createdById,
+      soldOut: p.visibility === 'SOLD_OUT' || available === 0,
+      imageUrl: p.imageUrl ?? null,
+      description: p.description ?? null,
+      available,
+      nextExpiry: stock?.nextExpiry ?? null,
       createdAt: p.createdAt,
+    };
+  }
+
+  /**
+   * The catalog of the business, for the panel.
+   *
+   * Every product of the business is listed, hidden ones included: the
+   * panel is where they are brought back.
+   */
+  async listPanel(): Promise<PanelProduct[]> {
+    const rows = await this.repo.find({
+      relations: { recipe: true, createdBy: true },
+      order: { name: 'ASC' },
+    });
+    const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
+    return rows.map((p) => this.toPanelProduct(p, availability.get(p.id)));
+  }
+
+  /**
+   * The numbers of a product, taken from its recipe.
+   *
+   * The price is the one the product carries, which is the price the buyer
+   * is charged: it comes from the recipe and it is refreshed every time the
+   * recipe changes. The profit is what is left after the production cost.
+   */
+  private async toPanelProductOf(p: Product): Promise<PanelProduct> {
+    const availability = await this.stock.availabilityFor([p.id]);
+    return this.toPanelProduct(p, availability.get(p.id));
+  }
+
+  private toPanelProduct(
+    p: Product,
+    stock?: StockAvailability,
+  ): PanelProduct {
+    const recipe = p.recipe;
+    const cost = recipe?.totalCost ?? 0;
+    const price = p.price;
+    const available = stock?.available ?? 0;
+    return {
+      id: p.id,
+      name: p.name,
+      recipeId: p.recipeId,
+      recipeName: recipe?.name ?? '',
+      cost,
+      price,
+      profit: price - cost,
+      margin: recipe?.utilidad ?? 0,
+      visibility: p.visibility,
+      soldOut: p.visibility === 'SOLD_OUT' || available === 0,
+      imageUrl: p.imageUrl ?? null,
+      description: p.description ?? null,
+      available,
+      nextExpiry: stock?.nextExpiry ?? null,
+      createdById: p.createdById,
       createdByName: p.createdBy?.name ?? '',
-    }));
+      createdAt: p.createdAt,
+    };
   }
 
-  async findOnePublic(id: string): Promise<Product> {
-    const p = await this.repo.findOne({ where: { id } });
-    if (!p) throw new NotFoundException(`product ${id} not found`);
-    return p;
-  }
-
-  async closeExpired(): Promise<{ closedCount: number; closed: Product[] }> {
-    const candidates = await this.repo.find({ where: { closed: false } });
-    const now = Date.now();
-    const expired = candidates.filter((p) => p.closesAt.getTime() <= now);
-    for (const p of expired) {
-      p.closed = true;
-      await this.repo.save(p);
-    }
-    return { closedCount: expired.length, closed: expired };
-  }
-
-  async create(
-    dto: CreateProductDto,
-    createdById: string,
-  ): Promise<Product> {
-    if (dto.closesAt.getTime() <= Date.now()) {
-      throw new BadRequestException('closesAt must be in the future');
-    }
-    const availableDateYmd = ymd(dto.availableDate);
-    const today = this.todayString();
-    if (availableDateYmd < today) {
-      throw new BadRequestException(
-        'availableDate must be today or later',
-      );
-    }
+  /**
+   * Publishes a product.
+   *
+   * The price is not asked: it comes from the recipe, which already knows
+   * the cost of the ingredients, the labour and the utility.
+   */
+  async create(dto: CreateProductDto, createdById: string): Promise<PanelProduct> {
     const recipe = await this.recipeRepo.findOne({
       where: { id: dto.recipeId },
     });
@@ -134,23 +216,117 @@ export class ProductsService {
     const product = this.repo.create({
       recipeId: dto.recipeId,
       name: dto.name,
-      price: dto.price,
-      availableDate: availableDateYmd,
-      closesAt: dto.closesAt,
-      closed: false,
+      price: recipe.suggestedPrice,
+      visibility: 'VISIBLE',
+      imageUrl: dto.imageUrl ?? null,
+      description: dto.description ?? null,
       createdById,
     });
-    return this.repo.save(product);
+    const saved = await this.repo.save(product);
+    // The panel shape needs the recipe and the author: they are loaded with
+    // the product that was just saved, so the answer is the same one the
+    // panel shows.
+    return this.toPanelProductOf(
+      await this.repo.findOne({
+        where: { id: saved.id },
+        relations: { recipe: true, createdBy: true },
+      }) ?? saved,
+    );
   }
-}
+  /**
+   * Changes the listing of a product: its name, its photograph and its
+   * description.
+   *
+   * The name of the catalog and the name of the recipe are two different
+   * things: the recipe is the recipe, the product is what the buyer is
+   * offered ("Torta de chocolate 1kg" out of "Torta de chocolate").
+   *
+   * A request that carries none of the three fields has nothing to change:
+   * it is refused instead of answering "everything is fine" without having
+   * touched anything.
+   */
+  async updateListing(
+    id: string,
+    dto: UpdateProductListingDto,
+  ): Promise<PanelProduct> {
+    const product = await this.findWithRelations(id);
+    if (
+      dto.name === undefined &&
+      dto.imageUrl === undefined &&
+      dto.description === undefined
+    ) {
+      throw new BadRequestException(
+        'No hay cambios: envía el nombre, la foto o la descripción',
+      );
+    }
+    if (dto.name !== undefined) product.name = dto.name;
+    if (dto.imageUrl !== undefined) product.imageUrl = dto.imageUrl;
+    if (dto.description !== undefined) product.description = dto.description;
+    await this.repo.save(product);
+    return this.toPanelProductOf(product);
+  }
 
-function ymd(d: Date): string {
-  // The DTO receives a calendar date-only string (e.g. "2026-10-02"), which
-  // class-transformer parses as UTC midnight. Use UTC accessors so the
-  // returned yyyy-MM-dd equals the calendar day the user typed, even when the
-  // server runs in a non-UTC timezone (e.g. America/Lima, UTC-5).
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  /**
+   * Changes where the product stands in the catalog.
+   *
+   * The visibility is the backend's business: the client asks for a state
+   * and the server moves the product there, without letting the request
+   * carry the price or the author on the way.
+   */
+  async setVisibility(
+    id: string,
+    dto: UpdateProductVisibilityDto,
+  ): Promise<PanelProduct> {
+    const product = await this.findWithRelations(id);
+    product.visibility = dto.visibility;
+    await this.repo.save(product);
+    return this.toPanelProductOf(product);
+  }
+
+  private async findWithRelations(id: string): Promise<Product> {
+    const product = await this.repo.findOne({
+      where: { id },
+      relations: { recipe: true, createdBy: true },
+    });
+    if (!product) {
+      throw new NotFoundException(`product ${id} not found`);
+    }
+    return product;
+  }
+
+  /**
+   * Refreshes the price of the products made with a recipe.
+   *
+   * The price of the catalog follows the recipe: when the cost of the
+   * ingredients or the utility change, the products made with that recipe
+   * are repriced. The orders already placed keep their own snapshot.
+   */
+  async repriceByRecipe(recipeId: string, suggestedPrice: number): Promise<void> {
+    const products = await this.repo.find({ where: { recipeId } });
+    for (const product of products) {
+      if (product.price === suggestedPrice) continue;
+      product.price = suggestedPrice;
+      await this.repo.save(product);
+    }
+  }
+
+  /**
+   * Whether the product can be ordered right now.
+   *
+   * A hidden product is not in the menu and an exhausted one is sold out:
+   * neither of them can be ordered.
+   */
+  async assertOrderable(id: string): Promise<Product> {
+    const product = await this.repo.findOne({
+      where: { id },
+      relations: { recipe: true, createdBy: true },
+    });
+    if (!product || product.visibility === 'HIDDEN') {
+      throw new NotFoundException('El producto no existe');
+    }
+    if (product.visibility === 'SOLD_OUT') {
+      throw new BadRequestException('Este producto está agotado');
+    }
+    return product;
+  }
 }

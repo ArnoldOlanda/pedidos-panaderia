@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,14 +10,8 @@ import { RecipeIngredient } from './recipe-ingredient.entity';
 import { Recipe } from './recipe.entity';
 import { CreateRecipeDto, RecipeIngredientDto } from './dto/create-recipe.dto';
 import { UpdateRecipeDto } from './dto/update-recipe.dto';
-
-interface CostBreakdown {
-  costoInsumos: number;
-  igv: number;
-  manoObra: number;
-  costoProd: number;
-  precioVenta: number;
-}
+import { ProductsService } from '../products/products.service';
+import { calculateCost, type CostBreakdown } from './costing';
 
 @Injectable()
 export class RecipesService {
@@ -26,6 +19,7 @@ export class RecipesService {
     @InjectRepository(Recipe) private readonly repo: Repository<Recipe>,
     @InjectRepository(Ingredient)
     private readonly ingredientsRepo: Repository<Ingredient>,
+    private readonly products: ProductsService,
   ) {}
 
   private calculate(
@@ -34,21 +28,10 @@ export class RecipesService {
     utilidad: number,
     manoObra: number,
   ): CostBreakdown {
-    const costoInsumos = lines.reduce((sum, line) => {
-      const ingredient = ingredientsById.get(line.ingredientId);
-      if (!ingredient) {
-        throw new BadRequestException(
-          `ingrediente ${line.ingredientId} no encontrado`,
-        );
-      }
-      const unitCost = ingredient.purchasePrice / ingredient.conversionFactor;
-      return sum + line.quantityUsed * unitCost;
-    }, 0);
-    const igv = costoInsumos * 0.18;
-    const costoManoObra = costoInsumos * (manoObra / 100);
-    const costoProd = costoInsumos + igv + costoManoObra;
-    const precioVenta = costoProd * (1 + utilidad / 100);
-    return { costoInsumos, igv, manoObra: costoManoObra, costoProd, precioVenta };
+    // The formula lives in a shared file: the inventory reprices the
+    // recipes when the price of an ingredient changes, and it has to be the
+    // same formula.
+    return calculateCost(lines, ingredientsById, utilidad, manoObra);
   }
 
   // Resolves every referenced ingredient in one query and fails with a single
@@ -125,6 +108,7 @@ export class RecipesService {
       manoObra,
       totalCost: costoProd,
       suggestedPrice: precioVenta,
+      shelfLifeDays: dto.shelfLifeDays ?? null,
       createdById,
       ingredients: this.buildLines(dto.ingredients, ingredientsById),
     });
@@ -140,9 +124,9 @@ export class RecipesService {
     dto: UpdateRecipeDto,
   ): Promise<Recipe> {
     const recipe = await this.findOne(id);
-    if (recipe.createdById !== vendorId) {
-      throw new ForbiddenException('only the creator can edit this recipe');
-    }
+    // The catalog belongs to the business, not to the person who wrote it:
+    // any employee of the business edits any recipe. The guard of the route
+    // is what keeps the buyer out.
     // @IsOptional() also skips validation for null, so a null optional field
     // reaches the service at runtime even though the DTO types say otherwise.
     // Normalize every optional field so null always means "not provided": it
@@ -151,6 +135,15 @@ export class RecipesService {
     const newLines = dto.ingredients ?? undefined;
     const utilidad = dto.utilidad ?? undefined;
     const manoObra = dto.manoObra ?? undefined;
+    // The useful life of what the recipe makes, in days: it is the default
+    // expiration of the production batches made with it.
+    //
+    // It is the one optional field where `null` means something: the baker
+    // emptied it, so the recipe stops having a useful life. The other
+    // optional fields keep the convention of the repo (`null` = "not
+    // provided"), because there `null` would force a silent recomputation.
+    const shelfLifeDays =
+      dto.shelfLifeDays === null ? null : dto.shelfLifeDays ?? undefined;
     // Short-circuit recalc when neither ingredients, utilidad nor manoObra
     // change: a pure name update must preserve the persisted cost + suggested
     // price (avoids float drift from re-running calculate on identical inputs).
@@ -161,6 +154,9 @@ export class RecipesService {
     ) {
       if (name !== undefined) {
         recipe.name = name;
+      }
+      if (shelfLifeDays !== undefined) {
+        recipe.shelfLifeDays = shelfLifeDays;
       }
       return this.repo.save(recipe);
     }
@@ -185,8 +181,14 @@ export class RecipesService {
     recipe.name = name ?? recipe.name;
     recipe.utilidad = mergedUtilidad;
     recipe.manoObra = mergedManoObra;
+    if (shelfLifeDays !== undefined) {
+      recipe.shelfLifeDays = shelfLifeDays;
+    }
     recipe.totalCost = costoProd;
     recipe.suggestedPrice = precioVenta;
+    // The price of the products made with this recipe follows the recipe:
+    // the catalog always shows what the recipe costs today.
+    await this.products.repriceByRecipe(recipe.id, precioVenta);
     if (newLines === undefined) {
       return this.repo.save(recipe);
     }
@@ -202,9 +204,7 @@ export class RecipesService {
 
   async remove(id: string, vendorId: string): Promise<void> {
     const recipe = await this.findOne(id);
-    if (recipe.createdById !== vendorId) {
-      throw new ForbiddenException('only the creator can delete this recipe');
-    }
+    // Same as the update: the recipe belongs to the business.
     await this.repo.delete(id);
   }
 

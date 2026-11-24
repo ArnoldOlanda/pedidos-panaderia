@@ -33,6 +33,18 @@ export interface EnvValidated {
   NODE_ENV?: string;
   PORT?: string;
   JWT_EXPIRES_IN?: string;
+  MAILER_PROVIDER?: string;
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  RATE_LIMIT_MAX?: string;
+  RATE_LIMIT_TTL_MS?: string;
+  AUTH_RATE_LIMIT_MAX?: string;
+  AUTH_RATE_LIMIT_TTL_MS?: string;
+  SESSION_TTL_SECONDS?: string;
+  PASSWORD_RESET_TTL_SECONDS?: string;
+  OWNER_EMAIL?: string;
+  OWNER_PASSWORD?: string;
+  OWNER_NAME?: string;
 }
 
 export class EnvValidationError extends Error {

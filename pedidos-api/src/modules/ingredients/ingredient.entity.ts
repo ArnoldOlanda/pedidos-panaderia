@@ -44,6 +44,16 @@ export class Ingredient {
   @Column({ type: 'float' })
   purchasePrice!: number;
 
+  /**
+   * The minimum the owner wants of this ingredient.
+   *
+   * It is the threshold of the alert: below it, the ingredient is on the
+   * list of "what to buy". It is zero by default: nobody counts a stock
+   * that was never counted.
+   */
+  @Column({ type: 'float', default: 0 })
+  minStock!: number;
+
   @CreateDateColumn()
   createdAt!: Date;
 

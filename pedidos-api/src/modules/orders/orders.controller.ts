@@ -17,10 +17,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { OrdersService } from './orders.service';
+import type { OrderView } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
-import { ByDniQueryDto } from './dto/by-dni.query.dto';
+import { BusinessOrdersQueryDto } from './dto/business-orders-query.dto';
+import { UpdateOrderPaymentDto } from './dto/update-order-payment.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
-import { Order } from './order.entity';
 
 interface AuthedRequest extends Request {
   user: JwtUser;
@@ -30,36 +31,103 @@ interface AuthedRequest extends Request {
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
+  /**
+   * The order of the buyer of the session.
+   *
+   * It needs a session: an order belongs to an account, and the account is
+   * what proves it is yours.
+   */
   @Post()
   @HttpCode(201)
-  async create(@Body() dto: CreateOrderDto): Promise<Order> {
-    return this.orders.create(dto);
+  @UseGuards(JwtAuthGuard)
+  async create(
+    @Body() dto: CreateOrderDto,
+    @Req() req: AuthedRequest,
+  ): Promise<OrderView> {
+    return this.orders.create(dto, {
+      id: req.user.id,
+      emailVerified: req.user.emailVerified,
+    });
   }
 
-  @Get()
-  async byDni(@Query() query: ByDniQueryDto): Promise<Order[]> {
-    return this.orders.listByDni(query.dni);
+  /**
+   * The orders of the buyer of the session, newest first.
+   *
+   * There is no public lookup of orders anymore: nobody sees the orders of
+   * somebody else, with a session or without one.
+   */
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  async mine(@Req() req: AuthedRequest): Promise<OrderView[]> {
+    return this.orders.listMine(req.user.id);
+  }
+
+  /**
+   * The board of the business.
+   *
+   * Every employee of the business sees every order of the business: the
+   * board does not hang from a product, it hangs from the business. The
+   * filters narrow it (state, payment, channel and dates).
+   */
+  @Get('business')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  async business(
+    @Query() query: BusinessOrdersQueryDto,
+    @Req() req: AuthedRequest,
+  ): Promise<OrderView[]> {
+    return this.orders.listBusiness(
+      { id: req.user.id, businessId: req.user.businessId },
+      query,
+    );
   }
 
   @Get('by-product/:productId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   async byProduct(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Req() req: AuthedRequest,
-  ): Promise<Order[]> {
-    return this.orders.listByProduct(productId, req.user.id);
+  ): Promise<OrderView[]> {
+    return this.orders.listByProduct(productId, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
+  }
+
+  /**
+   * The payment of an order, confirmed by the business.
+   *
+   * There is no integration with a payment provider: the person who saw the
+   * money arrive marks the order as paid.
+   */
+  @Patch(':id/payment')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  @HttpCode(200)
+  async updatePayment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateOrderPaymentDto,
+    @Req() req: AuthedRequest,
+  ): Promise<OrderView> {
+    return this.orders.updatePayment(id, dto.paymentStatus, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
   }
 
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VENDEDOR')
+  @Roles('OWNER', 'EMPLOYEE')
   @HttpCode(200)
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateOrderStatusDto,
     @Req() req: AuthedRequest,
-  ): Promise<Order> {
-    return this.orders.updateStatus(id, dto.status, req.user.id);
+  ): Promise<OrderView> {
+    return this.orders.updateStatus(id, dto.status, {
+      id: req.user.id,
+      businessId: req.user.businessId,
+    });
   }
 }

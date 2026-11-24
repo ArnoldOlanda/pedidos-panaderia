@@ -1,24 +1,44 @@
 import { join } from 'path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthController } from './app.controller';
 import { postgresSslOption } from './config/database-url';
 import { validateEnv } from './config/validate-env';
 import { AuthModule } from './modules/auth/auth.module';
+import { AuthEvent } from './modules/auth/auth-event.entity';
+import { EmailVerification } from './modules/auth/email-verification.entity';
+import { TwoFactorChallenge } from './modules/auth/two-factor-challenge.entity';
+import { PasswordResetToken } from './modules/auth/password-reset-token.entity';
+import { Session } from './modules/auth/session.entity';
+import { Business } from './modules/businesses/business.entity';
 import { Ingredient } from './modules/ingredients/ingredient.entity';
 import { IngredientsModule } from './modules/ingredients/ingredients.module';
+import { IngredientPurchase } from './modules/inventory/ingredient-purchase.entity';
+import { IngredientWaste } from './modules/inventory/ingredient-waste.entity';
+import { InventoryCount } from './modules/inventory/inventory-count.entity';
+import { IngredientAdjustment } from './modules/inventory/ingredient-adjustment.entity';
+import { IngredientConsumption } from './modules/inventory/ingredient-consumption.entity';
 import { Order } from './modules/orders/order.entity';
+import { OrderItem } from './modules/orders/order-item.entity';
 import { OrdersModule } from './modules/orders/orders.module';
 import { Product } from './modules/products/product.entity';
 import { ProductsModule } from './modules/products/products.module';
+import { ProductionModule } from './modules/production/production.module';
+import { ProductionBatch } from './modules/production/production-batch.entity';
+import { ProductionBatchWaste } from './modules/production/production-batch-waste.entity';
+import { OrderBatchAllocation } from './modules/production/order-batch-allocation.entity';
+import { PurchaseOrder } from './modules/purchases/purchase-order.entity';
+import { PurchasesModule } from './modules/purchases/purchases.module';
+import { Supplier } from './modules/purchases/supplier.entity';
 import { PushSubscription } from './modules/push/push-subscription.entity';
 import { PushModule } from './modules/push/push.module';
 import { RecipeIngredient } from './modules/recipes/recipe-ingredient.entity';
 import { Recipe } from './modules/recipes/recipe.entity';
 import { RecipesModule } from './modules/recipes/recipes.module';
-import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { User } from './modules/users/user.entity';
 import { UsersModule } from './modules/users/users.module';
 
@@ -30,6 +50,30 @@ import { UsersModule } from './modules/users/users.module';
 // controllers first). The path is `process.cwd()`-relative because
 // `start:dev` and `start:prod` both run from inside `pedidos-api/`.
 const SPA_DIR = join(process.cwd(), 'public');
+
+/**
+ * The global rate limit: generous enough for a normal session, cheap enough
+ * to slow down a flood. The credential endpoints use a much stricter limit
+ * of their own (see `AuthRateLimit`).
+ *
+ * It is deliberately high, because the tracker is the address and a whole
+ * neighbourhood can share one: a mobile carrier in Peru puts hundreds of
+ * subscribers behind a single IP, and a buyer browsing the catalog would
+ * spend the budget of everybody else.
+ */
+const DEFAULT_RATE_LIMIT_MAX = 300;
+const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
+
+function rateLimitNumber(
+  config: ConfigService,
+  key: string,
+  fallback: number,
+): number {
+  const raw = config.get<string>(key);
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 @Module({
   imports: [
@@ -49,13 +93,30 @@ const SPA_DIR = join(process.cwd(), 'public');
         password: config.getOrThrow<string>('DB_PASSWORD'),
         ssl: postgresSslOption(config.getOrThrow<boolean>('DB_SSL')),
         entities: [
+          Business,
           User,
           Recipe,
           RecipeIngredient,
           Ingredient,
+          IngredientPurchase,
+          IngredientConsumption,
+          IngredientWaste,
+          IngredientAdjustment,
+          InventoryCount,
+          PurchaseOrder,
+          Supplier,
           Product,
           Order,
+          OrderItem,
+          ProductionBatch,
+          ProductionBatchWaste,
+          OrderBatchAllocation,
           PushSubscription,
+          Session,
+          PasswordResetToken,
+          AuthEvent,
+          TwoFactorChallenge,
+          EmailVerification,
         ],
         synchronize: false,
         migrations: ['dist/database/migrations/*.js'],
@@ -78,15 +139,40 @@ const SPA_DIR = join(process.cwd(), 'public');
         fallthrough: true,
       },
     }),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => [
+        {
+          name: 'default',
+          ttl: rateLimitNumber(
+            config,
+            'RATE_LIMIT_TTL_MS',
+            DEFAULT_RATE_LIMIT_TTL_MS,
+          ),
+          limit: rateLimitNumber(
+            config,
+            'RATE_LIMIT_MAX',
+            DEFAULT_RATE_LIMIT_MAX,
+          ),
+        },
+      ],
+    }),
     UsersModule,
     AuthModule,
     RecipesModule,
     IngredientsModule,
     ProductsModule,
+    ProductionModule,
     OrdersModule,
-    SchedulerModule,
+    PurchasesModule,
     PushModule,
   ],
   controllers: [HealthController],
+  providers: [
+    // Every route is rate limited by address. The auth routes override the
+    // limit with a stricter one.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

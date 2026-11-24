@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { Ingredient, IngredientUnit } from './ingredient.entity';
+import { InventoryService } from '../inventory/inventory.service';
 import {
   ALLOWED_UNIT_PAIRS,
   AllowedUnitPair,
@@ -14,6 +15,16 @@ import {
 } from './ingredient-units';
 import { CreateIngredientDto } from './dto/create-ingredient.dto';
 import { UpdateIngredientDto } from './dto/update-ingredient.dto';
+
+/**
+ * An ingredient with its stock.
+ *
+ * Every ingredient is counted: the `available` is what was bought minus
+ * what was used, and zero when the ingredient was never bought.
+ */
+export interface IngredientWithStock extends Ingredient {
+  available: number;
+}
 
 const PURCHASE_UNIT_TOO_SMALL =
   'la unidad de compra debe ser mayor o igual que la de uso';
@@ -26,6 +37,7 @@ export class IngredientsService {
   constructor(
     @InjectRepository(Ingredient)
     private readonly repo: Repository<Ingredient>,
+    private readonly inventory: InventoryService,
   ) {}
 
   // Postgres SQLSTATE codes surfaced by the unique index and the recipe FK.
@@ -99,11 +111,23 @@ export class IngredientsService {
     ingredient.usageUnit = usageUnit;
     ingredient.purchaseUnit = purchaseUnit;
     ingredient.conversionFactor = conversionFactor;
+    // The price of the ingredient is the cost of the recipes that use it:
+    // when it changes, the cost has to run through the recipes and their
+    // products. A correction made by hand runs the same chain as a
+    // purchase.
+    const priceChanged =
+      dto.purchasePrice !== undefined &&
+      dto.purchasePrice !== null &&
+      dto.purchasePrice !== ingredient.purchasePrice;
     if (dto.purchasePrice !== undefined && dto.purchasePrice !== null) {
       ingredient.purchasePrice = dto.purchasePrice;
     }
     try {
-      return await this.repo.save(ingredient);
+      const saved = await this.repo.save(ingredient);
+      if (priceChanged) {
+        await this.inventory.repriceRecipesUsing(saved.id);
+      }
+      return saved;
     } catch (err) {
       if (this.driverCode(err) === IngredientsService.PG_UNIQUE_VIOLATION) {
         throw new ConflictException(DUPLICATE_NAME);
@@ -127,16 +151,32 @@ export class IngredientsService {
     }
   }
 
-  async list(): Promise<Ingredient[]> {
-    return this.repo.find({ order: { name: 'ASC' } });
+  async list(): Promise<IngredientWithStock[]> {
+    const rows = await this.repo.find({ order: { name: 'ASC' } });
+    return this.withStock(rows);
   }
 
-  async findOne(id: string): Promise<Ingredient> {
+  async findOne(id: string): Promise<IngredientWithStock> {
     const ingredient = await this.repo.findOne({ where: { id } });
     if (!ingredient) {
       throw new NotFoundException(`ingredient ${id} not found`);
     }
-    return ingredient;
+    const [withStock] = await this.withStock([ingredient]);
+    return withStock;
+  }
+
+  /**
+   * The ingredients with the stock that is left.
+   *
+   * The stock is computed by the inventory (what was bought minus what was
+   * used); this service only puts it next to the ingredient.
+   */
+  private async withStock(rows: Ingredient[]): Promise<IngredientWithStock[]> {
+    const stock = await this.inventory.stockOf(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      ...row,
+      available: stock.get(row.id) ?? 0,
+    }));
   }
 
   listAllowedUnitPairs(): readonly AllowedUnitPair[] {

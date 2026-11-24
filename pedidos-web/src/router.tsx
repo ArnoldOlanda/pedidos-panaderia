@@ -1,35 +1,187 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { Layout } from './components/layout';
+import { AdminLayout } from './components/layout/admin-layout';
+import { PublicLayout } from './components/layout/public-layout';
 import { ProtectedRoute } from './components/protected-route';
+import { StaffRoute } from './components/staff-route';
 import { LoginPage } from './pages/login';
 import { RegisterPage } from './pages/register';
+import { VerifyEmailPage } from './pages/verify-email';
+import { ForgotPasswordPage } from './pages/forgot-password';
+import { ResetPasswordPage } from './pages/reset-password';
+import { SessionsPage } from './pages/sessions';
+import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
+import { HomePage } from './pages/home';
 import { ProductDetailPage } from './pages/product-detail';
 import { OrdersPage } from './pages/orders';
-import { OrderNewPage } from './pages/order-new';
-import { VendorProductsPage } from './pages/vendor/products';
-import { VendorOrdersPage } from './pages/vendor/orders';
-import { VendorRecipesPage } from './pages/vendor/recipes';
-import { VendorIngredientsPage } from './pages/vendor/ingredients';
+import { CartPage } from './pages/cart';
+import { CheckoutPage } from './pages/checkout';
+import { AdminProductsPage } from './pages/admin/products';
+import { AdminOrdersPage } from './pages/admin/orders';
+import { AdminRecipesPage } from './pages/admin/recipes';
+import { AdminIngredientsPage } from './pages/admin/ingredients';
+import { AdminPurchasesPage } from './pages/admin/purchases';
+import { AdminInventoryPage } from './pages/admin/inventory';
+import { AdminCostsPage } from './pages/admin/costs';
+import { AdminUsersPage } from './pages/admin/users';
+import { AdminPasswordPage } from './pages/admin/password';
 import { NotFoundPage } from './pages/not-found';
 
+/**
+ * The two views of the app.
+ *
+ * The public one is the shop: the catalog, the cart, the checkout and the
+ * account of the buyer. The administrative one is the panel of the business,
+ * under `/admin`.
+ *
+ * The old `/vendor/*` addresses still work: they land on their new place
+ * with a redirect, so no link that was saved or shared stays dead.
+ */
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Layout />,
+    element: <PublicLayout />,
     children: [
-      { index: true, element: <Navigate to="/catalog" replace /> },
+      { index: true, element: <HomePage /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
-      { path: 'orders', element: <OrdersPage /> },
-      { path: 'orders/new', element: <OrderNewPage /> },
-      { path: 'vendor/recipes', element: <ProtectedRoute><VendorRecipesPage /></ProtectedRoute> },
-      { path: 'vendor/ingredients', element: <ProtectedRoute><VendorIngredientsPage /></ProtectedRoute> },
-      { path: 'vendor/products', element: <ProtectedRoute><VendorProductsPage /></ProtectedRoute> },
-      { path: 'vendor/orders', element: <ProtectedRoute><VendorOrdersPage /></ProtectedRoute> },
+      { path: 'cart', element: <CartPage /> },
+      { path: 'checkout', element: <CheckoutPage /> },
+      {
+        path: 'orders',
+        element: (
+          <ProtectedRoute>
+            <OrdersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'sessions',
+        element: (
+          <ProtectedRoute>
+            <SessionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'two-factor',
+        element: (
+          <ProtectedRoute>
+            <TwoFactorPage />
+          </ProtectedRoute>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    /*
+     * The door of the team. It lives outside the panel: it is an entrance
+     * for the people who work with the business, and it is open to the
+     * visitors that are not signed in.
+     */
+    path: '/admin/login',
+    element: <PublicLayout />,
+    children: [{ index: true, element: <LoginPage variant="staff" /> }],
+  },
+  {
+    path: '/admin',
+    element: (
+      <StaffRoute>
+        <AdminLayout />
+      </StaffRoute>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/admin/orders" replace /> },
+      {
+        path: 'orders',
+        element: (
+          <ProtectedRoute permission="canManageOrders">
+            <AdminOrdersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'products',
+        element: (
+          <ProtectedRoute permission="canPublishProducts">
+            <AdminProductsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'recipes',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminRecipesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'ingredients',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminIngredientsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'purchases',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminPurchasesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'inventory',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminInventoryPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'costs',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminCostsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'users',
+        element: (
+          <ProtectedRoute permission="canManageStaff">
+            <AdminUsersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'password',
+        element: (
+          <ProtectedRoute permission="canManageStaff">
+            <AdminPasswordPage />
+          </ProtectedRoute>
+        ),
+      },
+    ],
+  },
+  /*
+   * The old addresses of the panel. They answer with a redirect, not with a
+   * page: the person lands on the new place of the same screen.
+   */
+  { path: '/vendor', element: <Navigate to="/admin/orders" replace /> },
+  { path: '/vendor/orders', element: <Navigate to="/admin/orders" replace /> },
+  { path: '/vendor/products', element: <Navigate to="/admin/products" replace /> },
+  { path: '/vendor/recipes', element: <Navigate to="/admin/recipes" replace /> },
+  {
+    path: '/vendor/ingredients',
+    element: <Navigate to="/admin/ingredients" replace />,
   },
 ]);

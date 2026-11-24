@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { RecipesService } from './recipes.service';
 import { RecipeIngredient } from './recipe-ingredient.entity';
 import { Ingredient, IngredientUnit } from '../ingredients/ingredient.entity';
@@ -31,6 +27,7 @@ const ingredient = (overrides: Partial<Ingredient> = {}): Ingredient => ({
   purchaseUnit: IngredientUnit.KG,
   conversionFactor: 1000,
   purchasePrice: 5,
+  minStock: 0,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
@@ -59,6 +56,7 @@ const baseRecipe = (overrides: Partial<Recipe> = {}): Recipe =>
     manoObra: 20,
     totalCost: 6.9,
     suggestedPrice: 9.315,
+    shelfLifeDays: 3,
     createdById: VENDOR_A,
     createdBy: undefined,
     createdAt: new Date('2026-01-01T00:00:00Z'),
@@ -84,6 +82,11 @@ describe('RecipesService', () => {
   const ingredientsRepo = {
     find: jest.fn(),
   };
+  // The catalog follows the recipe: the service asks the products to be
+  // repriced when the recipe changes its price.
+  const products = {
+    repriceByRecipe: jest.fn(),
+  };
 
   beforeEach(() => {
     repo.create.mockReset();
@@ -93,12 +96,13 @@ describe('RecipesService', () => {
     repo.delete.mockReset();
     repo.manager.transaction.mockReset();
     ingredientsRepo.find.mockReset();
+    products.repriceByRecipe.mockReset();
     manager.save.mockReset();
     manager.delete.mockReset();
     repo.manager.transaction.mockImplementation(async (cb: (m: any) => any) =>
       cb(manager),
     );
-    svc = new RecipesService(repo as any, ingredientsRepo as any);
+    svc = new RecipesService(repo as any, ingredientsRepo as any, products as any);
   });
 
   describe('create', () => {
@@ -446,6 +450,33 @@ describe('RecipesService', () => {
       expect(repo.manager.transaction).not.toHaveBeenCalled();
     });
 
+    it('clears the useful life when the field is emptied', async () => {
+      // The useful life is the one optional field where `null` means
+      // something: the baker emptied it, so the recipe stops having one and
+      // its batches have to bring their own expiration.
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      const result = await svc.update(RECIPE_ID, VENDOR_A, {
+        shelfLifeDays: null,
+      } as unknown as UpdateRecipeDto);
+
+      expect(result.shelfLifeDays).toBeNull();
+    });
+
+    it('keeps the useful life when the field is not sent', async () => {
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      const result = await svc.update(RECIPE_ID, VENDOR_A, {
+        name: 'Pan renombrado',
+      });
+
+      expect(result.shelfLifeDays).toBe(existing.shelfLifeDays);
+    });
+
     it('treats a null ingredients field as not provided and does not throw', async () => {
       const existing = baseRecipe();
       repo.findOne.mockResolvedValue(existing);
@@ -592,15 +623,47 @@ describe('RecipesService', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('throws ForbiddenException when a different vendor tries to update', async () => {
+    it('lets another employee of the business update the recipe', async () => {
+      // The catalog belongs to the business, not to the person who wrote
+      // it: any employee of the business edits any recipe.
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      const result = await svc.update(RECIPE_ID, VENDOR_B, {
+        name: 'Pan de la casa',
+      });
+
+      expect(result.name).toBe('Pan de la casa');
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Pan de la casa' }),
+      );
+    });
+
+    it('reprices the products of the recipe when the price is recalculated', async () => {
       repo.findOne.mockResolvedValue(baseRecipe());
+      ingredientsRepo.find.mockResolvedValue([ingredient()]);
+      repo.save.mockImplementation(async (r) => r);
 
-      await expect(
-        svc.update(RECIPE_ID, VENDOR_B, { name: 'hack' }),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      await svc.update(RECIPE_ID, VENDOR_A, { utilidad: 50 });
 
-      expect(repo.save).not.toHaveBeenCalled();
-      expect(repo.manager.transaction).not.toHaveBeenCalled();
+      // costoInsumos=5, igv=0.9, manoObra=1 → costoProd=6.9 → 6.9 * 1.5 = 10.35
+      expect(products.repriceByRecipe).toHaveBeenCalledWith(
+        RECIPE_ID,
+        expect.closeTo(10.35, 5),
+      );
+    });
+
+    it('does not reprice the products when only the name changes', async () => {
+      // The name does not move the price: the short-circuit that preserves
+      // the cost must not touch the catalog either.
+      const existing = baseRecipe();
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation(async (r) => r);
+
+      await svc.update(RECIPE_ID, VENDOR_A, { name: 'Pan renombrado' });
+
+      expect(products.repriceByRecipe).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when the recipe does not exist', async () => {
@@ -623,13 +686,13 @@ describe('RecipesService', () => {
       expect(repo.delete).toHaveBeenCalledWith(RECIPE_ID);
     });
 
-    it('throws ForbiddenException when a different vendor tries to delete', async () => {
+    it('lets another employee of the business delete the recipe', async () => {
+      // Same as the update: the recipe belongs to the business.
       repo.findOne.mockResolvedValue(baseRecipe());
+      repo.delete.mockResolvedValue({ affected: 1 });
 
-      await expect(svc.remove(RECIPE_ID, VENDOR_B)).rejects.toBeInstanceOf(
-        ForbiddenException,
-      );
-      expect(repo.delete).not.toHaveBeenCalled();
+      await expect(svc.remove(RECIPE_ID, VENDOR_B)).resolves.toBeUndefined();
+      expect(repo.delete).toHaveBeenCalledWith(RECIPE_ID);
     });
 
     it('throws NotFoundException when the recipe does not exist', async () => {

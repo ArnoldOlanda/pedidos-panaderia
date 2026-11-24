@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useIngredients } from '../../hooks/use-ingredients';
 import { formatPrice, formatPercent } from '@/lib/format';
 import type { Ingredient } from '@/lib/ingredients';
-import type { RecipeIngredientInput } from '@/lib/recipes';
+import type { RecipeFormInput, RecipeIngredientInput } from '@/lib/recipes';
 import { IngredientRow } from '@/components/recipes/ingredient-row';
 import { validateRecipe } from '@/components/recipes/validate-recipe';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -56,13 +56,10 @@ interface RecipeFormProps {
   initialIngredientNames?: Record<string, string | undefined>;
   initialUtilidad?: number;
   initialManoObra?: number;
+  /** The useful life of what the recipe makes, in days. */
+  initialShelfLifeDays?: number | null;
   serverError: string | null;
-  onSubmit: (input: {
-    name: string;
-    ingredients: RecipeIngredientInput[];
-    utilidad: number;
-    manoObra: number;
-  }) => void;
+  onSubmit: (input: RecipeFormInput) => void;
 }
 
 /**
@@ -82,6 +79,7 @@ export function RecipeForm({
   initialIngredientNames,
   initialUtilidad,
   initialManoObra,
+  initialShelfLifeDays,
   serverError,
   onSubmit,
 }: RecipeFormProps) {
@@ -97,6 +95,7 @@ export function RecipeForm({
   const nameInputId = `${idPrefix}-name`;
   const utilidadInputId = `${idPrefix}-utilidad`;
   const manoObraInputId = `${idPrefix}-mano-obra`;
+  const shelfLifeInputId = `${idPrefix}-vida-util`;
 
   // Visible and announced loading text are the same string; one constant keeps
   // them from drifting apart.
@@ -105,6 +104,12 @@ export function RecipeForm({
   const [name, setName] = useState(initialName ?? '');
   const [utilidad, setUtilidad] = useState(initialUtilidad ?? 100);
   const [manoObra, setManoObra] = useState(initialManoObra ?? 20);
+  // The useful life is optional and it is kept as text while it is being
+  // written: an empty field means "this recipe does not say how long it
+  // keeps", which is not the same as zero days.
+  const [shelfLifeDays, setShelfLifeDays] = useState(
+    initialShelfLifeDays != null ? String(initialShelfLifeDays) : '',
+  );
   const [ingredients, setIngredients] = useState<RecipeIngredientInput[]>(
     initialIngredients && initialIngredients.length > 0
       ? initialIngredients
@@ -147,7 +152,17 @@ export function RecipeForm({
       setValidationError(v);
       return;
     }
-    onSubmit({ name: trimmedName, ingredients, utilidad, manoObra });
+
+    const trimmedShelfLife = shelfLifeDays.trim();
+    const days = trimmedShelfLife === '' ? undefined : Number(trimmedShelfLife);
+    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+      setValidationError('La vida útil debe ser un número entero entre 1 y 3650 días');
+      return;
+    }
+
+    // The useful life travels with the payload: the screen that owns the
+    // mutation sends it.
+    onSubmit({ name: trimmedName, ingredients, utilidad, manoObra, shelfLifeDays: days });
   };
 
   const formBody = (
@@ -190,6 +205,27 @@ export function RecipeForm({
             required
           />
         </div>
+      </div>
+
+      {/* The useful life is optional: it is the default expiration of the
+          production batches made with this recipe. Without it, every batch
+          has to bring its own expiration date. */}
+      <div className="space-y-1">
+        <Label htmlFor={shelfLifeInputId}>Vida útil (días)</Label>
+        <Input
+          id={shelfLifeInputId}
+          type="number"
+          step="1"
+          min="1"
+          max="3650"
+          inputMode="numeric"
+          placeholder="3"
+          value={shelfLifeDays}
+          onChange={(e) => setShelfLifeDays(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">
+          Opcional. Es el vencimiento por defecto de los lotes de este producto.
+        </p>
       </div>
 
       <div className="space-y-2">
@@ -300,7 +336,7 @@ export function RecipeForm({
         <CardContent className="space-y-2">
           <p>Para crear una receta primero necesitas insumos en el catálogo.</p>
           <Link
-            to="/vendor/ingredients"
+            to="/admin/ingredients"
             className="inline-block text-sm font-medium text-primary hover:underline"
           >
             Crear insumos →

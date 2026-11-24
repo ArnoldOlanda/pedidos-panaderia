@@ -137,3 +137,91 @@
     @apply font-sans;
   }
 }
+
+/*
+ * The public view.
+ *
+ * The panel and the shop are two skins of one system: the same tokens, the
+ * same primitives. This layer only changes how they look in the shop.
+ *
+ * It is a **place** (a bakery), so the treatment is the quiet one: a warm
+ * paper ground, flat colours, no shadows, no gradients, almost no radius, and
+ * one type scale. The photographs carry the page, not the effects.
+ */
+[data-view='public'] {
+  --background: oklch(0.985 0.006 75);
+  --foreground: oklch(0.24 0.012 60);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.012 60);
+  --muted: oklch(0.955 0.008 75);
+  --muted-foreground: oklch(0.48 0.012 60);
+  --secondary: oklch(0.955 0.008 75);
+  --secondary-foreground: oklch(0.24 0.012 60);
+  --accent: oklch(0.94 0.02 75);
+  --accent-foreground: oklch(0.24 0.012 60);
+  --border: oklch(0.89 0.008 70);
+  --input: oklch(0.89 0.008 70);
+  --primary: oklch(0.48 0.115 48);
+  --primary-foreground: oklch(0.99 0 0);
+  --ring: oklch(0.48 0.115 48);
+  --destructive: oklch(0.52 0.19 27);
+  /* A place is square: the radius scale is almost flat. */
+  --radius: 0.25rem;
+}
+
+/*
+ * The motion of the shop.
+ *
+ * The pointer gets an answer everywhere: a linked card lifts, a photograph
+ * zooms inside its frame, a button steps on hover and presses on click.
+ * Nothing tilts, nothing moves because the page scrolled.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-view='public'] .motion-card {
+    transition:
+      transform 200ms ease,
+      box-shadow 200ms ease;
+  }
+  [data-view='public'] .motion-card:hover {
+    transform: translateY(-2px);
+  }
+  [data-view='public'] .motion-frame {
+    overflow: hidden;
+  }
+  [data-view='public'] .motion-frame img {
+    transition: transform 400ms ease;
+  }
+  [data-view='public'] .motion-frame:hover img {
+    transform: scale(1.03);
+  }
+  [data-view='public'] .motion-button {
+    transition:
+      transform 120ms ease,
+      background-color 120ms ease;
+  }
+  [data-view='public'] .motion-button:hover {
+    transform: translateY(-1px);
+  }
+  [data-view='public'] .motion-button:active {
+    transform: translateY(1px);
+  }
+  [data-view='public'] .motion-link {
+    transition: color 120ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-view='public'] .motion-card,
+  [data-view='public'] .motion-frame img,
+  [data-view='public'] .motion-button {
+    transition: none;
+  }
+  [data-view='public'] .motion-card:hover,
+  [data-view='public'] .motion-button:hover,
+  [data-view='public'] .motion-button:active {
+    transform: none;
+  }
+  [data-view='public'] .motion-frame:hover img {
+    transform: none;
+  }
+}

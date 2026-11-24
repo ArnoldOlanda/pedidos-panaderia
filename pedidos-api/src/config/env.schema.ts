@@ -1,4 +1,5 @@
 import {
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsPort,
@@ -6,6 +7,18 @@ import {
   IsUrl,
   MinLength,
 } from 'class-validator';
+
+/**
+ * The transactional mail providers the application knows.
+ *
+ * `none` writes the message to the server log instead of sending it. It
+ * exists for development and for the test suite, and it is refused in
+ * production (see `createMailer`): the password reset links and the
+ * invitations are as secret as the log that holds them.
+ */
+export const MAILER_PROVIDERS = ['none', 'resend'] as const;
+
+export type MailerProvider = (typeof MAILER_PROVIDERS)[number];
 
 /**
  * Runtime env schema validated via class-validator. The fields below are
@@ -93,4 +106,72 @@ export class EnvSchema {
   @IsOptional()
   @IsString()
   JWT_EXPIRES_IN?: string;
+
+  // Transactional mail. `none` writes the message to the server log instead
+  // of sending it, which is what development and the test suite use. The
+  // value is validated as an enum so a typo cannot silently select the
+  // logger in production.
+  @IsOptional()
+  @IsIn(MAILER_PROVIDERS, {
+    message: `MAILER_PROVIDER debe ser uno de: ${MAILER_PROVIDERS.join(', ')}`,
+  })
+  MAILER_PROVIDER?: MailerProvider;
+
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
+  // Rate limiting. The global limit applies to every route; the auth limit
+  // is much stricter and only applies to the credential endpoints. The TTL
+  // is in milliseconds, which is why the name says so.
+  @IsOptional()
+  @IsString()
+  RATE_LIMIT_MAX?: string;
+
+  @IsOptional()
+  @IsString()
+  RATE_LIMIT_TTL_MS?: string;
+
+  @IsOptional()
+  @IsString()
+  AUTH_RATE_LIMIT_MAX?: string;
+
+  @IsOptional()
+  @IsString()
+  AUTH_RATE_LIMIT_TTL_MS?: string;
+
+  // Lifetimes, in seconds.
+  @IsOptional()
+  @IsString()
+  SESSION_TTL_SECONDS?: string;
+
+  @IsOptional()
+  @IsString()
+  PASSWORD_RESET_TTL_SECONDS?: string;
+
+  // The key that encrypts the secrets of the second factor: 32 bytes in
+  // base64. Optional at boot, so a deployment without it keeps running for
+  // the accounts that do not use the second factor, but mandatory to
+  // activate it: without the key the activation fails with a clear message.
+  @IsOptional()
+  @IsString()
+  TWO_FACTOR_ENCRYPTION_KEY?: string;
+
+  // The first account of the business: the owner. The seed creates it from
+  // these values; without them it creates nobody and says so.
+  @IsOptional()
+  @IsString()
+  OWNER_EMAIL?: string;
+
+  @IsOptional()
+  @IsString()
+  OWNER_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  OWNER_NAME?: string;
 }

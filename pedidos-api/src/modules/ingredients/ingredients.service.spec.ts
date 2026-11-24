@@ -24,6 +24,7 @@ const baseIngredient = (
   purchaseUnit: IngredientUnit.KG,
   conversionFactor: 1000,
   purchasePrice: 5,
+  minStock: 0,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
@@ -41,10 +42,19 @@ describe('IngredientsService', () => {
     findOne: jest.fn(),
     delete: jest.fn(),
   };
+  // The stock of the ingredients: what was bought minus what was used.
+  const inventory = {
+    stockOf: jest.fn(async () => new Map()),
+    repriceRecipesUsing: jest.fn(async () => undefined),
+  };
 
   beforeEach(() => {
     (Object.values(repo) as jest.Mock[]).forEach((m) => m.mockReset());
-    svc = new IngredientsService(repo as any);
+    inventory.stockOf.mockReset();
+    inventory.stockOf.mockResolvedValue(new Map());
+    inventory.repriceRecipesUsing.mockReset();
+    inventory.repriceRecipesUsing.mockResolvedValue(undefined);
+    svc = new IngredientsService(repo as any, inventory as any);
   });
 
   describe('create', () => {
@@ -149,6 +159,24 @@ describe('IngredientsService', () => {
   });
 
   describe('update', () => {
+    it('runs the cost through the recipes when the price is corrected by hand', async () => {
+      repo.findOne.mockResolvedValue(baseIngredient({ purchasePrice: 5 }));
+      repo.save.mockImplementation(async (row: any) => row);
+
+      await svc.update(INGREDIENT_ID, { purchasePrice: 6.5 });
+
+      expect(inventory.repriceRecipesUsing).toHaveBeenCalledWith(INGREDIENT_ID);
+    });
+
+    it('does not run the cost through the recipes when the price does not change', async () => {
+      repo.findOne.mockResolvedValue(baseIngredient({ purchasePrice: 5 }));
+      repo.save.mockImplementation(async (row: any) => row);
+
+      await svc.update(INGREDIENT_ID, { purchasePrice: 5 });
+
+      expect(inventory.repriceRecipesUsing).not.toHaveBeenCalled();
+    });
+
     it('merges the effective pair when only purchaseUnit changes to an invalid one', async () => {
       repo.findOne.mockResolvedValue(
         baseIngredient({
@@ -315,6 +343,28 @@ describe('IngredientsService', () => {
       repo.find.mockResolvedValue([]);
       await svc.list();
       expect(repo.find).toHaveBeenCalledWith({ order: { name: 'ASC' } });
+    });
+
+    it('says how much stock is left of each ingredient', async () => {
+      repo.find.mockResolvedValue([baseIngredient()]);
+      inventory.stockOf.mockResolvedValue(
+        new Map([[INGREDIENT_ID, 2500]]),
+      );
+
+      const [ingredient] = await svc.list();
+
+      expect(ingredient.available).toBe(2500);
+    });
+
+    it('says zero for an ingredient that was never bought', async () => {
+      repo.find.mockResolvedValue([baseIngredient()]);
+      inventory.stockOf.mockResolvedValue(
+        new Map([[INGREDIENT_ID, 0]]),
+      );
+
+      const [ingredient] = await svc.list();
+
+      expect(ingredient.available).toBe(0);
     });
   });
 

@@ -5,7 +5,6 @@ import { RecipeActions } from './recipe-actions';
 
 interface RecipeCardProps {
   recipe: Recipe;
-  canManage: boolean;
   onEdit: () => void;
   onDelete: () => void;
   isDeleting: boolean;
@@ -17,7 +16,6 @@ interface RecipeCardProps {
  */
 export function RecipeCard({
   recipe,
-  canManage,
   onEdit,
   onDelete,
   isDeleting,
@@ -34,6 +32,12 @@ export function RecipeCard({
               {formatPercent(recipe.utilidad)} · Mano de obra{' '}
               {formatPercent(recipe.manoObra)}
             </p>
+            {recipe.shelfLifeDays != null && (
+              <p className="text-sm text-muted-foreground">
+                Vida útil: {recipe.shelfLifeDays}{' '}
+                {recipe.shelfLifeDays === 1 ? 'día' : 'días'}
+              </p>
+            )}
           </div>
           <div className="text-right space-y-2">
             <p className="font-medium text-primary">
@@ -41,7 +45,6 @@ export function RecipeCard({
             </p>
             <RecipeActions
               recipe={recipe}
-              canManage={canManage}
               onEdit={onEdit}
               onDelete={onDelete}
               isDeleting={isDeleting}

@@ -27,8 +27,74 @@ export interface Ingredient {
   purchaseUnit: IngredientUnit;
   conversionFactor: number;
   purchasePrice: number;
+  /**
+   * The stock that is left, in usage units (grams, milliliters, units).
+   *
+   * Every ingredient is counted: it is what was bought minus what was used,
+   * and zero when the ingredient was never bought.
+   */
+  available: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A purchase to a supplier, as the panel sees it.
+ *
+ * The purchase is answered in both units: `quantity`/`unitPrice` are the
+ * usage units (what the stock and the recipes speak) and
+ * `purchaseQuantity`/`purchaseUnitPrice` are the purchase units (what the
+ * business bought and paid).
+ */
+export interface IngredientPurchase {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  /** How much was bought, in usage units. */
+  quantity: number;
+  /** What one usage unit cost. */
+  unitPrice: number;
+  /** How much was bought, in the purchase unit. */
+  purchaseQuantity: number;
+  /** What one purchase unit cost. */
+  purchaseUnitPrice: number;
+  purchasedAt: string;
+  supplier: string | null;
+  createdById: string;
+  createdAt: string;
+}
+
+/** What the registration of a purchase needs. */
+export interface CreatePurchaseInput {
+  /** How much was bought, in the purchase unit of the ingredient. */
+  quantity: number;
+  /** What one purchase unit cost. */
+  unitPrice: number;
+  /** When it was bought (ISO). It is now, when the client does not say. */
+  purchasedAt?: string;
+  /** Who it was bought from. It is optional. */
+  supplier?: string;
+}
+
+/**
+ * A quantity the way the person reads it: whole numbers without decimals,
+ * the rest with at most two.
+ */
+export function formatQuantity(quantity: number): string {
+  if (!Number.isFinite(quantity)) return '—';
+  return new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 }).format(
+    quantity,
+  );
+}
+
+/**
+ * The stock that is left, the way the panel reads it: "3 kg".
+ *
+ * Every ingredient is counted, so the stock is always a number: zero means
+ * "there is nothing left".
+ */
+export function stockLabel(ingredient: Ingredient): string {
+  return `${formatQuantity(ingredient.available)} ${INGREDIENT_UNIT_LABELS[ingredient.usageUnit]}`;
 }
 
 export function conversionLabel(ingredient: Ingredient): string {
@@ -80,6 +146,36 @@ export async function updateIngredient(
 
 export async function deleteIngredient(id: string): Promise<void> {
   await api.delete(`/ingredients/${id}`);
+}
+
+/**
+ * The purchases of an ingredient, the most recent first.
+ */
+export async function listIngredientPurchases(
+  ingredientId: string,
+): Promise<IngredientPurchase[]> {
+  const { data } = await api.get<IngredientPurchase[]>(
+    `/ingredients/${ingredientId}/purchases`,
+  );
+  return data;
+}
+
+/**
+ * Registers a purchase to a supplier.
+ *
+ * The quantity and the price are in the purchase unit of the ingredient
+ * ("3 kg at S/ 6.50 the kg"): the backend converts them to usage units and
+ * answers with the purchase in both units.
+ */
+export async function createIngredientPurchase(
+  ingredientId: string,
+  input: CreatePurchaseInput,
+): Promise<IngredientPurchase> {
+  const { data } = await api.post<IngredientPurchase>(
+    `/ingredients/${ingredientId}/purchases`,
+    input,
+  );
+  return data;
 }
 
 export async function fetchUnitPairs(): Promise<UnitPair[]> {

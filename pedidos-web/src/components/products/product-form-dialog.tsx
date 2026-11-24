@@ -1,9 +1,8 @@
 import { useId } from 'react';
 import { Send, X } from 'lucide-react';
-import type { PublishProductInput } from '../../hooks/use-publish-product';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/components/records/form-dialog';
-import { ProductForm } from './product-form';
+import { CatalogProductInput, ProductForm } from './product-form';
 
 interface ProductFormDialogProps {
   open: boolean;
@@ -13,12 +12,13 @@ interface ProductFormDialogProps {
   isSubmitting: boolean;
   serverError: string | null;
   publishErrorStatus: number | null;
-  onSubmit: (input: PublishProductInput) => void;
+  onSubmit: (input: CatalogProductInput) => void;
 }
 
 /**
- * Dialog for the products create flow. Per D5 the products page has no edit
- * mode, so there is no `mode` prop: this is the only flow the page gets.
+ * Dialog for the products create flow. The products page has no edit mode
+ * (the ficha of the product has its own dialog), so there is no `mode` prop:
+ * this is the only flow the page gets here.
  *
  * `idPrefix` stays a deterministic literal instead of the `useId()` value so
  * the field ids (`#vendor-products-name`) stay stable and meaningful while
@@ -41,8 +41,11 @@ export function ProductFormDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Publicar nuevo producto"
-      description={description}
+      title="Agregar un producto al catálogo"
+      description={
+        description ??
+        'Elige la receta, el nombre y la foto: el precio sale de la receta, no se escribe a mano.'
+      }
       size={size}
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -57,7 +60,7 @@ export function ProductFormDialog({
           </Button>
           <Button type="submit" form={formId} disabled={isSubmitting}>
             <Send aria-hidden="true" />
-            {isSubmitting ? 'Publicando…' : 'Publicar producto'}
+            {isSubmitting ? 'Agregando…' : 'Agregar al catálogo'}
           </Button>
         </div>
       }
