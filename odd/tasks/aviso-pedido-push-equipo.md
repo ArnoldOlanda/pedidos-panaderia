@@ -4,6 +4,8 @@
 
 **Rama**: `feat/aviso-pedido-push-equipo`, apilada sobre `feat/aviso-pedido-nuevo` (`e481a3a`), que a su vez está sobre `main` (`7bf0f40`).
 
+**Mergeada a `main`** el 2026-11-24 (`141a485`, `--no-ff`), encima del merge de la Fase 1 (`5d9fad0`). **Sin push, sin deploy**: el push sigue esperando las variables de Railway.
+
 **Alcance decidido por el usuario (2026-11-24)**: Fase 2 del plan "el negocio recibe el aviso de pedido nuevo".
 - **Fase 1** (ya entregada en `aviso-pedido-nuevo`): aviso con el panel abierto (toast + notificación + sonido).
 - **Fase 2** (esta feature): push al equipo con el panel cerrado.

@@ -4,6 +4,8 @@
 
 **Rama**: `feat/aviso-pedido-nuevo`, apilada sobre `main` (que ya tiene el merge local de las catorce entregas, `7bf0f40`).
 
+**Mergeada a `main`** el 2026-11-24 (`5d9fad0`, `--no-ff`). **Sin push, sin deploy**: el push sigue esperando las variables de Railway (`MAILER_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM`, `TWO_FACTOR_ENCRYPTION_KEY`).
+
 **Alcance decidido por el usuario (2026-11-24)**: Fase 1 del plan "el negocio recibe el aviso de pedido nuevo":
 - Fase 1 solamente (aviso con el panel abierto). **Queda fuera**: push al equipo con el panel cerrado (Fase 2), websockets, SSE, aviso de pago confirmado, correo de pedido.
 - El aviso le llega a **todo el equipo del negocio** (dueño y empleadas).
