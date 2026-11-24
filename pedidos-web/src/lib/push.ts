@@ -7,6 +7,16 @@ export interface MySubscription {
   endpoint: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The role of the person who subscribed, when the subscription was made
+   * with a session. `null` for a visitor without a session: that
+   * subscription belongs to the device and to nobody else.
+   */
+  role: 'OWNER' | 'EMPLOYEE' | 'BUYER' | null;
+  /** The business of the person who subscribed, when there was a session. */
+  businessId: string | null;
+  /** The account of the person who subscribed, when there was a session. */
+  userId: string | null;
 }
 
 // Shape the browser's PushSubscription serializes to (a subset of what
