@@ -33,6 +33,19 @@ interface MovementsListProps {
 const ALL = '__all__';
 
 /**
+ * The color of a quantity: green when the movement brings stock in, red
+ * when it takes it out.
+ *
+ * The sign of the quantity says the direction, so the color only has to
+ * repeat it for the eye.
+ */
+function quantityClass(quantity: number): string {
+  if (quantity > 0) return 'font-medium text-success-foreground';
+  if (quantity < 0) return 'font-medium text-destructive';
+  return 'text-muted-foreground';
+}
+
+/**
  * The ledger of the movements of the stock.
  *
  * It is the history of everything that entered or left the store: the
@@ -73,8 +86,11 @@ export function MovementsList({ items }: MovementsListProps) {
     {
       key: 'quantity',
       header: 'Cantidad',
-      render: (movement) =>
-        `${movement.quantity > 0 ? '+' : ''}${formatQuantity(movement.quantity)}`,
+      render: (movement) => (
+        <span className={quantityClass(movement.quantity)}>
+          {`${movement.quantity > 0 ? '+' : ''}${formatQuantity(movement.quantity)}`}
+        </span>
+      ),
     },
     {
       key: 'unitCost',
@@ -218,7 +234,7 @@ export function MovementsList({ items }: MovementsListProps) {
                     </div>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                       <dt className="text-muted-foreground">Cantidad</dt>
-                      <dd>
+                      <dd className={quantityClass(movement.quantity)}>
                         {`${movement.quantity > 0 ? '+' : ''}${formatQuantity(movement.quantity)}`}
                       </dd>
                       <dt className="text-muted-foreground">Total</dt>
