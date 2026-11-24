@@ -15,8 +15,6 @@ export interface MySubscription {
   role: 'OWNER' | 'EMPLOYEE' | 'BUYER' | null;
   /** The business of the person who subscribed, when there was a session. */
   businessId: string | null;
-  /** The account of the person who subscribed, when there was a session. */
-  userId: string | null;
 }
 
 // Shape the browser's PushSubscription serializes to (a subset of what
