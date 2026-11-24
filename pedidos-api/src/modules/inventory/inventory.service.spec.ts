@@ -730,7 +730,10 @@ describe('InventoryService', () => {
 
       // The day of Lima starts at 00:00 of Lima: a purchase of the evening
       // belongs to the day it was made, not to the next one.
-      const rows = await svc.movements({ from: '2026-11-19', to: '2026-11-19' });
+      const rows = await svc.movements({
+        from: '2026-11-19',
+        to: '2026-11-19',
+      });
 
       expect(rows).toHaveLength(1);
       expect(rows[0].type).toBe('PURCHASE');
