@@ -98,6 +98,40 @@ export interface PlaceOrderInput {
 }
 
 /**
+ * An order as the alert of a new order reads it.
+ *
+ * It is light on purpose: the alert says who bought and how much, and it
+ * asks for these orders every few seconds. The address, the note and the
+ * lines stay in the board, where somebody is reading them.
+ */
+export interface RecentOrder {
+  id: string;
+  buyerName: string;
+  buyerPhone: string | null;
+  total: number;
+  status: Order['status'];
+  deliveryChannel: OrderDeliveryChannel;
+  paymentMethod: OrderPaymentMethod;
+  paymentStatus: OrderPaymentStatus;
+  createdAt: string;
+}
+
+/**
+ * The orders of the business that appeared after a moment.
+ *
+ * It has no filters: a new order is found even when the board is narrowed
+ * by state, payment, channel or dates.
+ */
+export async function listRecentBusinessOrdersRequest(
+  since: string,
+): Promise<RecentOrder[]> {
+  const { data } = await api.get<RecentOrder[]>('/orders/business/recent', {
+    params: { since },
+  });
+  return data;
+}
+
+/**
  * The filters of the board of the business.
  *
  * Every one of them is optional: an empty filter is the whole board.

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listBusinessOrdersRequest,
   listMyOrdersRequest,
+  listRecentBusinessOrdersRequest,
   orderErrorMessage,
   placeOrder,
   updateOrderPayment,
@@ -17,6 +18,7 @@ export const orderKeys = {
   mine: ['orders', 'mine'] as const,
   business: (filters: BusinessOrderFilters) =>
     ['orders', 'business', filters] as const,
+  recent: (since: string) => ['orders', 'recent', since] as const,
 };
 
 /**
@@ -48,6 +50,28 @@ export function useBusinessOrders(filters: BusinessOrderFilters) {
     // The board refreshes on its own: the payment is confirmed by the staff
     // and the buyer watches the state of the order.
     refetchInterval: 30_000,
+  });
+}
+
+/**
+ * The orders of the business that appeared after a moment.
+ *
+ * It is the read the alert of a new order uses: it has no filters, so a new
+ * order is found even when the board is narrowed by state, payment,
+ * channel or dates.
+ *
+ * It polls on its own, faster than the board: the board shows the orders,
+ * the alert tells about the ones that just arrived.
+ */
+export function useRecentBusinessOrders(since: string | null) {
+  return useQuery({
+    queryKey: orderKeys.recent(since ?? ''),
+    queryFn: () => listRecentBusinessOrdersRequest(since as string),
+    // Without a moment there is nothing to ask for: the caller decides
+    // when the panel starts listening.
+    enabled: Boolean(since),
+    staleTime: 0,
+    refetchInterval: 15_000,
   });
 }
 

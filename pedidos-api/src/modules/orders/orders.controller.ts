@@ -17,9 +17,10 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtUser } from '../auth/strategies/jwt.strategy';
 import { OrdersService } from './orders.service';
-import type { OrderView } from './orders.service';
+import type { OrderView, RecentOrderView } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { BusinessOrdersQueryDto } from './dto/business-orders-query.dto';
+import { RecentOrdersQueryDto } from './dto/recent-orders-query.dto';
 import { UpdateOrderPaymentDto } from './dto/update-order-payment.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 
@@ -79,6 +80,26 @@ export class OrdersController {
     return this.orders.listBusiness(
       { id: req.user.id, businessId: req.user.businessId },
       query,
+    );
+  }
+
+  /**
+   * The orders of the business that appeared after a moment.
+   *
+   * It is the read the alert of a new order uses: it has no filters, so a
+   * new order is found even when the board is narrowed by state, payment,
+   * channel or dates.
+   */
+  @Get('business/recent')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('OWNER', 'EMPLOYEE')
+  async recent(
+    @Query() query: RecentOrdersQueryDto,
+    @Req() req: AuthedRequest,
+  ): Promise<RecentOrderView[]> {
+    return this.orders.listRecentSince(
+      { id: req.user.id, businessId: req.user.businessId },
+      query.since ? new Date(query.since) : undefined,
     );
   }
 

@@ -11,6 +11,7 @@ import {
   DataSource,
   In,
   LessThanOrEqual,
+  MoreThan,
   MoreThanOrEqual,
   Repository,
 } from 'typeorm';
@@ -83,6 +84,25 @@ export interface OrderView {
 }
 
 /**
+ * An order as the alert of a new order reads it.
+ *
+ * It is light on purpose: the alert only says who bought and how much, and
+ * the alert asks for these orders every few seconds. The address, the note
+ * and the lines stay in the board, where somebody is reading them.
+ */
+export interface RecentOrderView {
+  id: string;
+  buyerName: string;
+  buyerPhone: string;
+  total: number;
+  status: 'PENDIENTE' | 'LISTO' | 'ENTREGADO';
+  deliveryChannel: DeliveryChannel;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  createdAt: Date;
+}
+
+/**
  * The filters of the board of the business.
  *
  * Every one of them is optional: an empty filter is the whole board.
@@ -132,6 +152,42 @@ const MAX_UNITS_PER_PRODUCT = 10;
 
 /** The most products (lines) in one order. */
 const MAX_PRODUCTS_IN_CART = 20;
+
+/**
+ * The most orders the alert of a new order reads at once.
+ *
+ * The alert asks for the orders that appeared since the last look: they are
+ * one or two, and the cap is the net that keeps a wrong moment from
+ * answering with the whole history of the business.
+ */
+const RECENT_ORDERS_LIMIT = 20;
+
+/**
+ * The moment in the convention of the column.
+ *
+ * The column of the moment of an order is a timestamp without timezone and
+ * it stores the moment in UTC. A Date that travels to the database is
+ * written with the timezone of the server (Lima), so a window asked in UTC
+ * would be compared five hours off: the orders of the morning would answer
+ * as if they had arrived in the afternoon. The comparison is made with the
+ * moment written in UTC, in text: the database reads it as a naive
+ * timestamp and compares it with the column as it is.
+ */
+function utcNaive(moment: Date): string {
+  return moment.toISOString().replace('T', ' ').replace('Z', '');
+}
+
+/**
+ * The moment of the order as the instant it really happened.
+ *
+ * The column stores the moment in UTC and the database driver reads it as
+ * a moment of the server (Lima), five hours ahead. The board of the
+ * business shows it that way; this read corrects it, so the alert says
+ * when the order really arrived.
+ */
+function utcInstant(moment: Date): Date {
+  return new Date(moment.getTime() - moment.getTimezoneOffset() * 60_000);
+}
 
 @Injectable()
 export class OrdersService {
@@ -450,6 +506,59 @@ export class OrdersService {
       relations: { items: true },
     });
     return rows.map((order) => this.toView(order));
+  }
+
+  /**
+   * The orders of the business that appeared after a moment.
+   *
+   * The board is filtered: the person at the counter can be looking at the
+   * paid orders or at last week, and a brand-new order is not in that
+   * list. This read is the one the alert of a new order uses: it has no
+   * filters and it only asks for the orders that appeared after the last
+   * look, so the panel can warn about the ones it has not seen.
+   *
+   * The business is the boundary: the orders of the business of the
+   * session, never the ones of another one.
+   */
+  async listRecentSince(
+    staff: StaffIdentity,
+    since?: Date,
+  ): Promise<RecentOrderView[]> {
+    const where: Record<string, unknown> = { businessId: staff.businessId };
+    if (since) {
+      where.createdAt = MoreThan(utcNaive(since));
+    }
+    const rows = await this.orders.find({
+      where,
+      order: { createdAt: 'DESC' },
+      relations: { items: true },
+      take: RECENT_ORDERS_LIMIT,
+    });
+    return rows.map((order) => this.toRecentView(order));
+  }
+
+  /**
+   * The light view of an order: who bought, how much and how it is paid.
+   *
+   * The total is derived from the lines, exactly like in the board: it is
+   * never a column of the order.
+   */
+  private toRecentView(order: Order): RecentOrderView {
+    const items = order.items ?? [];
+    return {
+      id: order.id,
+      buyerName: order.buyerName,
+      buyerPhone: order.buyerPhone,
+      total: items.reduce(
+        (sum, item) => sum + item.unitPrice * item.quantity,
+        0,
+      ),
+      status: order.status,
+      deliveryChannel: order.deliveryChannel,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      createdAt: utcInstant(order.createdAt),
+    };
   }
 
   /**
