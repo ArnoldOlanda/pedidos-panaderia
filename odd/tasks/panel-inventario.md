@@ -53,12 +53,12 @@ El **"Costo real"** fue el caso extremo: *"el modulo de costo real no lo enteind
 
 ### L3 — 2026-11-24 — diseño
 
-1. **Sin dependencias nuevas**: los gráficos son **SVG a mano** (`components/dashboard/`), sin `recharts` ni otra librería: el bundle no crece y el control del color (verde/rojo) es total.
+1. **Los gráficos son el chart de shadcn** (`components/ui/chart.tsx` + `recharts`), no SVG a mano: el dueño lo pidió después de ver la primera versión (L4). El `import { cn }` del archivo del registry se repuntó a `@/lib/utils`, **sin agregar el paquete `cn`** (convención del repo).
 2. **El flujo diario se mide en dinero**, no en cantidad: mezclar gramos y mililitros en un mismo total no significa nada para una panadería; los soles sí. Las barras van por día, con el dinero que entró y el que salió.
-3. **Una sola lectura de movimientos**: el panel pide `GET /inventory/movements` con `from = hoy − 30 días` y de ahí salen los tres gráficos (el flujo diario, la merma por insumo y el valor por insumo vía `GET /inventory`).
+3. **Una sola lectura de movimientos**: el panel pide `GET /inventory/movements` con `from = hoy − 29 días` y de ahí salen los tres gráficos (el flujo diario, la merma por insumo y el valor por insumo vía `GET /inventory`).
 4. **La lista "qué hay que comprar" se muda, no se copia**: la deja el inventario y la recibe el panel con el mismo botón y el mismo diálogo de compra prellenado.
 5. **`/admin/costs` responde con redirect** a `/admin/panel`: se borra la pantalla pero ningún enlace guardado queda muerto.
-6. **El color de los movimientos** usa los tokens que ya existen: `text-success-foreground` (verde) y `text-destructive` (rojo).
+6. **El color de los movimientos** usa los tokens que ya existen: `text-success-foreground` (verde) y `text-destructive` (rojo); los gráficos usan los mismos tokens (`--success-foreground`, `--destructive`, `--primary`).
 
 ### L4 — 2026-11-24 — la entrega que eligió el dueño
 
@@ -76,6 +76,17 @@ El **"Costo real"** fue el caso extremo: *"el modulo de costo real no lo enteind
 - **Diálogo de compra**: el botón "Registrar compra de lo que falta" abre el diálogo con las líneas de la sugerencia ya escritas (Harina 15 kg a 6,40; Huevo 102 a 0,70).
 - **Base local de desarrollo**: para que las capturas tuvieran algo que mostrar se dejaron mínimos (Harina 12 kg, Huevo 80 u), cuatro compras de prueba, una merma y un lote de producción. La contraseña del dueño local (`dueno@example.com`) se volvió a poner en el valor de `.env` (`una-clave-larga-de-prueba`), que es la que el seed declara.
 
-### L7 — 2026-11-24 — lo que sigue
+### L7 — 2026-11-24 — los gráficos pasan al chart de shadcn
+
+El dueño preguntó si los gráficos eran los de shadcn y, al ver que eran a mano, pidió migrarlos (*"dale"*).
+
+- `npx shadcn add chart` → `src/components/ui/chart.tsx` (ChartContainer, ChartTooltip, ChartLegend, ChartStyle) + **`recharts` 3.8** como dependencia.
+- El archivo del registry importa `cn` del paquete `cn`: se repuntó a `@/lib/utils` y **el paquete `cn` no se instala** (convención del repo).
+- `daily-flow-chart.tsx` y `amount-bars.tsx` reescritos con `BarChart`: ejes, grilla, leyenda, tooltip al pasar el mouse y el dinero al final de cada barra (`LabelList`).
+- `formatAxisPrice` en `lib/format.ts`: el eje muestra "S/ 1.2k", "S/ 40" o "S/ 0.4" (con decimal por debajo de diez soles, para que dos ticks no se repitan).
+- **Costo**: el bundle del web pasó de 875 kB (253 kB gzip) a **1.249 kB (366 kB gzip)**.
+
+### L8 — 2026-11-24 — lo que sigue
 
 - Sin merge, sin push, sin deploy: siguen siendo decisiones del usuario.
+- Opcional: cargar `/admin/panel` en diferido (`lazy`) para que `recharts` no entre en el bundle de la tienda pública.
