@@ -31,6 +31,7 @@ import { useLogout } from '../../hooks/use-auth';
 import { useOrderAlert } from '../../hooks/use-order-alert';
 import { primeAlertSound } from '../../lib/alert-sound';
 import { OrderAlertSoundToggle } from '../order-alert-sound-toggle';
+import { StaffPushToggle } from '../staff-push-toggle';
 
 // The aside and the toggler share this id so the toggler's
 // `aria-controls` always points at a real element, even when the
@@ -226,6 +227,7 @@ export function AdminLayout() {
           </Link>
         </div>
         <div className="flex items-center gap-3 text-sm">
+          <StaffPushToggle />
           <OrderAlertSoundToggle />
           {user && <span className="text-muted-foreground">{user.name}</span>}
           <Button

@@ -129,7 +129,7 @@ describe('OrdersService', () => {
   };
   const orderItems = { create: jest.fn() };
   const products = { find: jest.fn(), findOne: jest.fn() };
-  const webpush = { sendToDevice: jest.fn() };
+  const webpush = { sendToDevice: jest.fn(), sendToBusiness: jest.fn() };
   // The stock of the production: an order of a product with stock control
   // takes its units from the batches.
   const stock = { reserve: jest.fn(), markDelivered: jest.fn() };
@@ -154,6 +154,7 @@ describe('OrdersService', () => {
     products.find.mockReset();
     products.findOne.mockReset();
     webpush.sendToDevice.mockReset();
+    webpush.sendToBusiness.mockReset();
     stock.reserve.mockReset();
     stock.markDelivered.mockReset();
     manager.save.mockReset();
@@ -614,6 +615,85 @@ describe('OrdersService', () => {
         'Este producto está agotado',
       );
       expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    describe('the notice to the team of the business', () => {
+      it('warns the team with the name of the buyer and the total', async () => {
+        const dto = baseDto();
+        webpush.sendToBusiness.mockResolvedValue({
+          delivered: 1,
+          removed: 0,
+          skipped: 0,
+        });
+
+        await svc.create(dto, buyer());
+
+        expect(webpush.sendToBusiness).toHaveBeenCalledTimes(1);
+        expect(webpush.sendToBusiness).toHaveBeenCalledWith(
+          BUSINESS_ID,
+          {
+            title: 'Nuevo pedido',
+            body: `Bruno · ${2 * 35}`,
+            tag: `order-${ORDER_ID}`,
+            url: '/admin/orders',
+          },
+          { orderId: ORDER_ID },
+        );
+      });
+
+      it('warns the team after the order is written, never inside the transaction', async () => {
+        // The notice goes out when the order is already committed: a push
+        // inside the transaction would warn about an order that maybe does
+        // not exist.
+        const steps: string[] = [];
+        dataSource.transaction.mockImplementation(async (work: any) => {
+          steps.push('transaction');
+          return work(manager);
+        });
+        webpush.sendToBusiness.mockImplementation(async () => {
+          steps.push('push');
+          return { delivered: 1, removed: 0, skipped: 0 };
+        });
+
+        await svc.create(baseDto(), buyer());
+
+        expect(steps).toEqual(['transaction', 'push']);
+      });
+
+      it('does not break the order when the notice fails', async () => {
+        const dto = baseDto();
+        webpush.sendToBusiness.mockRejectedValue(
+          new Error('VAPID not configured'),
+        );
+
+        const saved = await svc.create(dto, buyer());
+
+        expect(saved.buyerName).toBe(dto.name);
+        expect(saved.total).toBe(70);
+        // The notice is not awaited: its failure is logged a tick later.
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(errorSpy).toHaveBeenCalled();
+      });
+
+      it('does not make the buyer wait for the notice', async () => {
+        // The push service is out of the buyer's way: the order is
+        // answered as soon as it is written, and the notice goes out on its
+        // own.
+        let releasePush: () => void = () => {};
+        webpush.sendToBusiness.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              releasePush = () => resolve({ delivered: 1, removed: 0, skipped: 0 });
+            }),
+        );
+
+        const saved = await svc.create(baseDto(), buyer());
+
+        expect(saved.id).toBe(ORDER_ID);
+        expect(webpush.sendToBusiness).toHaveBeenCalledTimes(1);
+        releasePush();
+        await new Promise((resolve) => setImmediate(resolve));
+      });
     });
   });
 
