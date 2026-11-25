@@ -97,7 +97,17 @@ export function StaffPushToggle() {
           subscribe.mutate();
         }}
       >
-        {isBusy ? '…' : 'Activar avisos de pedidos'}
+        {isBusy ? (
+          '…'
+        ) : (
+          <>
+            {/* On the narrow screen the header has no room for the long
+                label: the short one says the same in fewer pixels, so the
+                controls of the header stay on the screen. */}
+            <span className="hidden sm:inline">Activar avisos de pedidos</span>
+            <span className="sm:hidden">Activar avisos</span>
+          </>
+        )}
       </Button>
       <PushBrowserHint />
     </>

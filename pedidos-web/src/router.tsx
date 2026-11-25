@@ -26,6 +26,7 @@ import { AdminInventoryPage } from './pages/admin/inventory';
 import { AdminPanelPage } from './pages/admin/panel';
 import { AdminUsersPage } from './pages/admin/users';
 import { AdminPasswordPage } from './pages/admin/password';
+import { AdminProfilePage } from './pages/admin/profile';
 import { NotFoundPage } from './pages/not-found';
 
 /**
@@ -181,6 +182,36 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute permission="canManageStaff">
             <AdminPasswordPage />
+          </ProtectedRoute>
+        ),
+      },
+      /*
+       * The profile of the person: the settings of her own account, inside
+       * the panel. The same screens that the shop offers to the buyer
+       * (`/sessions` and `/two-factor`) are mounted here too, so the person
+       * does not leave the panel to change a setting of her own account.
+       */
+      {
+        path: 'profile',
+        element: (
+          <ProtectedRoute>
+            <AdminProfilePage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'sessions',
+        element: (
+          <ProtectedRoute>
+            <SessionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'two-factor',
+        element: (
+          <ProtectedRoute>
+            <TwoFactorPage />
           </ProtectedRoute>
         ),
       },
