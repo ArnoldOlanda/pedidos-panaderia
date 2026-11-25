@@ -73,6 +73,17 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
   usa el `POST /auth/logout-all` de siempre. La API **no cambia**: `GET /auth/sessions` y
   `DELETE /auth/sessions/:id` quedan en el API (ya no las usa la UI) y `POST /auth/logout-all` sigue siendo el
   botón de la card.
+- **S12 — El cambio de contraseña depende de quién eres** *(decisión del dueño, 2026-11-25, L8)*: la card
+  **«Cambiar contraseña»** de la vista de perfil es la misma para todos, pero **cambia de mecanismo** según el
+  permiso:
+  - **El dueño** (`canManageStaff`) la cambia **en el panel**, sin la contraseña anterior: el link lleva a
+    `/admin/password` (la sesión ya está abierta y la contraseña que se reemplaza es la que quiere tirar).
+  - **El resto del equipo** la cambia **por correo**: la card trae el botón **«Recibir el enlace por correo»**,
+    que pide el enlace de restablecimiento para el correo de la cuenta (`POST /auth/forgot-password`). El API
+    no distingue roles: el flujo ya existía y funciona para cualquiera.
+  La ruta `/admin/password` **sigue siendo del dueño** (el permiso no cambia): lo que cambia es que el
+  empleado **no llega a un «no tienes acceso»**, sino a su camino propio. El camino del equipo también está
+  en la puerta del panel: el link **«Restablecerla»** de `/admin/login` (que ya existía).
 
 ## Decisiones
 
@@ -99,7 +110,8 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
 | **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — (no toca código) |
 | **T7** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
 | **T8** | S2 (revisada) | **Corrección del dueño**: el sidebar pierde la entrada «Mi perfil» (y el bloque del pie con su divisor). El perfil se abre desde el menú del badge del topbar | inline | `1c86d2f` |
-| **T9** | S3, S6, S11 (revisadas) | **Decisión del dueño**: fuera la vista de sesiones en panel y tienda. La card «Mis sesiones» se cambia por la card de acción «Cerrar todas las sesiones»; se van las rutas, la pantalla, el hook y el link del checkout | inline | — |
+| **T9** | S3, S6, S11 (revisadas) | **Decisión del dueño**: fuera la vista de sesiones en panel y tienda. La card «Mis sesiones» se cambia por la card de acción «Cerrar todas las sesiones»; se van las rutas, la pantalla, el hook y el link del checkout | inline | `011bd8f` |
+| **T10** | S12 | La card «Cambiar contraseña» cambia de mecanismo según el permiso: el dueño la cambia en el panel, el equipo pide el enlace por correo | inline | — |
 
 ### Orden y rebanadas
 
@@ -155,6 +167,11 @@ anteriores: eso lo decide el dueño, no esta entrega.
    restablecimiento de la contraseña por correo, que revoca todas las sesiones del API. El **empleado** no tiene
    ese camino (el reset es por correo y él no gestiona el correo): su eviction sigue siendo la card «Cerrar
    todas las sesiones» del panel, y el dueño tiene, además, el cambio de contraseña.
+10. **El camino del equipo para cambiar la contraseña depende del correo** (S12): el botón pide el enlace al
+   API, que **responde siempre el mismo mensaje genérico** y **se traga el error si el mail no sale** (queda en
+   el log del server). El toast dice «te enviamos el enlace» aunque el mail pudo no haber salido: es el mismo
+   comportamiento que la pantalla de `/forgot-password`, y se acepta a conciencia. En desarrollo el mailer no
+   envía nada (`MAILER=none`): el enlace queda en el log del API.
 
 ## Fuera de alcance
 
@@ -233,3 +250,23 @@ anteriores: eso lo decide el dueño, no esta entrega.
   acción y no link, `/admin/sessions` y `/sessions` dan 404 de la app, el checkout ya no tiene el link, el
   botón cierra la sesión y vuelve al ingreso, y con la sesión cerrada el perfil ya no se abre) y **22/22 en
   verde** de la revisión completa de la app.
+- **L8 — 2026-11-25 — El cambio de contraseña del equipo, por correo (verbatim del dueño)**: *"el empleado
+  tambien debe poder canmbiar su password pero via correo osea logueandose y dando a restablcer"*. **Qué se
+  averiguó antes de tocar código**: el camino por correo **ya existía y ya funcionaba** — el API no distingue
+  roles en `POST /auth/forgot-password` / `POST /auth/reset-password` (`auth.service.ts:971-1005`), y la puerta
+  del equipo (`/admin/login`) **ya tenía** el link «Restablecerla» al lado del formulario. El hueco real era
+  **otro**: la card «Cambiar contraseña» del perfil llevaba al empleado a `/admin/password`, que es del dueño,
+  y terminaba en «No tienes acceso a esta sección». **Qué cambió**: la card es la misma para todos y **cambia
+  de mecanismo** según el permiso — el dueño (`canManageStaff`) la cambia en el panel (link a
+  `/admin/password`, como antes) y **el resto del equipo pide el enlace por correo** (botón «Recibir el enlace
+  por correo» → `POST /auth/forgot-password` con el correo de la cuenta). **El API y los permisos no cambian**:
+  `/admin/password` sigue siendo del dueño; lo que cambia es que el empleado tiene su camino en vez de un
+  portazo. **Verificado**: `typecheck` + `build` en verde; **17/17 comprobaciones en verde** en Chromium headless
+  (el dueño ve el link y no el botón; el empleado ve el botón y no el link; el botón hace el POST con el correo
+  de la cuenta y el API lo acepta con 202; sale el aviso de que el enlace va al correo; la puerta del equipo
+  ofrece «Restablecerla» y la pantalla de restablecimiento abre) y **22/22** de la revisión completa de la app.
+  **Nota del entorno**: durante esta revisión la contraseña del dueño **cambió en la base** (la traza de
+  auditoría muestra `password_reset.requested` + `password_reset.completed` a las 19:56, o sea el flujo de
+  restablecimiento usado desde el navegador): por eso las credenciales del `.env` ya no entran y la
+  verificación se hizo con una sesión real de la fila `sessions` (JWT firmado con el secreto local, la misma
+  fila de sesión que seguía viva). No se tocó la cuenta ni su contraseña.

@@ -3,6 +3,7 @@ import {
   ClipboardList,
   KeyRound,
   LogOut,
+  Mail,
   MonitorSmartphone,
   User,
 } from 'lucide-react';
@@ -16,8 +17,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { toast } from '@/lib/toast';
 import { useAuth, type AuthUserRole } from '../../store/auth';
-import { useLogoutAll } from '../../hooks/use-auth';
+import { usePermissions } from '../../hooks/use-permissions';
+import { useForgotPassword, useLogoutAll } from '../../hooks/use-auth';
 
 /** The name of the roles, as the panel shows them. */
 const ROLE_LABEL: Record<AuthUserRole, string> = {
@@ -34,13 +37,6 @@ const ROLE_LABEL: Record<AuthUserRole, string> = {
  * the account of whoever is signed in.
  */
 const PROFILE_OPTIONS = [
-  {
-    to: '/admin/password',
-    icon: KeyRound,
-    title: 'Cambiar contraseña',
-    description:
-      'Reemplaza tu contraseña. Las sesiones abiertas en otros dispositivos se cierran; esta sigue abierta.',
-  },
   {
     to: '/admin/two-factor',
     icon: ClipboardList,
@@ -60,7 +56,20 @@ const PROFILE_OPTIONS = [
  */
 export function AdminProfilePage() {
   const user = useAuth((s) => s.user);
+  const permissions = usePermissions();
   const logoutAll = useLogoutAll();
+  const forgot = useForgotPassword();
+
+  /**
+   * The owner changes her password from the panel, without the old one:
+   * the session is already open and the password being replaced is usually
+   * the one she wants to get rid of.
+   *
+   * The rest of the team does it with the link that arrives by mail: the
+   * panel screen of the password belongs to the owner, and sending the link
+   * is the way to prove that the mail reaches the account.
+   */
+  const changesPasswordHere = permissions.canManageStaff;
 
   return (
     <section className="space-y-6">
@@ -94,6 +103,76 @@ export function AdminProfilePage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {/* The password. The same card for everybody: what changes is how
+            the new password is set. */}
+        <Card
+          className={
+            changesPasswordHere
+              ? 'relative transition-colors hover:bg-accent/40'
+              : undefined
+          }
+        >
+          <CardHeader>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+              <KeyRound aria-hidden="true" className="size-4 text-muted-foreground" />
+            </div>
+            <CardTitle>
+              <h2 className="flex items-center gap-1.5">
+                {changesPasswordHere ? (
+                  <Link
+                    to="/admin/password"
+                    className="after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    Cambiar contraseña
+                  </Link>
+                ) : (
+                  'Cambiar contraseña'
+                )}
+                {changesPasswordHere && (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground"
+                  />
+                )}
+              </h2>
+            </CardTitle>
+            <CardDescription>
+              {changesPasswordHere
+                ? 'Reemplaza tu contraseña. Las sesiones abiertas en otros dispositivos se cierran; esta sigue abierta.'
+                : 'Te enviamos un enlace a tu correo para elegir una contraseña nueva.'}
+            </CardDescription>
+          </CardHeader>
+          {!changesPasswordHere && user?.email && (
+            <CardContent>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={forgot.isPending}
+                onClick={() => {
+                  forgot.mutate(
+                    { email: user.email as string },
+                    {
+                      onSuccess: () => {
+                        toast.success(
+                          'Te enviamos el enlace a tu correo para cambiar la contraseña',
+                        );
+                      },
+                      onError: (err) => {
+                        toast.error(err, {
+                          fallback: 'No pudimos enviar el enlace a tu correo',
+                        });
+                      },
+                    },
+                  );
+                }}
+              >
+                <Mail aria-hidden="true" />
+                {forgot.isPending ? 'Enviando…' : 'Recibir el enlace por correo'}
+              </Button>
+            </CardContent>
+          )}
+        </Card>
+
         {PROFILE_OPTIONS.map((option) => {
           const Icon = option.icon;
           return (
