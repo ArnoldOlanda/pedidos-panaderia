@@ -27,11 +27,12 @@ import { ResponsiveRecordList } from '@/components/records/responsive-record-lis
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { PurchaseDetailDialog } from '@/components/purchases/purchase-detail-dialog';
 import { PurchaseFormDialog } from '@/components/purchases/purchase-form-dialog';
-import { SupplierActions } from '@/components/purchases/supplier-actions';
+import { SupplierActions } from '@/components/suppliers/supplier-actions';
+import { SupplierCard } from '@/components/suppliers/supplier-card';
 import {
   SupplierFormDialog,
   type SupplierFormValues,
-} from '@/components/purchases/supplier-form-dialog';
+} from '@/components/suppliers/supplier-form-dialog';
 
 /**
  * The message of a refusal, as the person reads it.
@@ -441,40 +442,18 @@ export function AdminPurchasesPage() {
               columns={supplierColumns}
               getRowKey={(supplier) => supplier.id}
               renderCard={(supplier) => (
-                <article>
-                  <Card>
-                    <CardContent className="space-y-3">
-                      <div className="space-y-1">
-                        <p className="font-medium text-foreground">
-                          {supplier.name}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {supplier.phone ?? 'Sin teléfono'}
-                        </p>
-                      </div>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                        <dt className="text-muted-foreground">Compras</dt>
-                        <dd>{`${supplier.purchasesCount}`}</dd>
-                        <dt className="text-muted-foreground">Gasto total</dt>
-                        <dd>{formatPrice(supplier.totalSpent)}</dd>
-                        <dt className="text-muted-foreground">Última compra</dt>
-                        <dd>{formatDate(supplier.lastPurchaseAt)}</dd>
-                      </dl>
-                      <SupplierActions
-                        supplier={supplier}
-                        onEdit={() => {
-                          setSupplierError(null);
-                          setEditingSupplier(supplier);
-                        }}
-                        onDelete={() => handleDeleteSupplier(supplier)}
-                        isDeleting={
-                          deleteSupplier.isPending &&
-                          deleteSupplier.variables === supplier.id
-                        }
-                      />
-                    </CardContent>
-                  </Card>
-                </article>
+                <SupplierCard
+                  supplier={supplier}
+                  onEdit={() => {
+                    setSupplierError(null);
+                    setEditingSupplier(supplier);
+                  }}
+                  onDelete={() => handleDeleteSupplier(supplier)}
+                  isDeleting={
+                    deleteSupplier.isPending &&
+                    deleteSupplier.variables === supplier.id
+                  }
+                />
               )}
             />
           )}
