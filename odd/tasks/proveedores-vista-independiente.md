@@ -2,6 +2,7 @@
 
 > **Objetivo**: que el CRUD de proveedores tenga **su propia vista** en el panel, con su entrada en el sidebar, y que desde el modal de **«Registrar compra»** se pueda crear un proveedor al vuelo con un botón **«+»**, quedándolo **seleccionado automáticamente**. El modal de alta/edición es **uno solo**, compartido por el CRUD y el alta rápida.
 > **Rama**: `feat/proveedores-vista`, apilada sobre `feat/panel-inventario` (7 commits adelante de `main`).
+> **Estado**: **CERRADA** el 2026-11-25 (typecheck + build del web en verde, y los tres flujos verificados en navegador con Chromium headless contra el stack local).
 > **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas anteriores).
 > **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no cambia**.
 
@@ -69,13 +70,13 @@ recién creado, para que la compra siga sin interrupciones.
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S10 | Tracker de la feature y rama `feat/proveedores-vista` desde `feat/panel-inventario` | inline | — |
-| **T2** | S5, D5 | `components/suppliers/`: mover `supplier-actions.tsx` y `supplier-form-dialog.tsx`, crear `supplier-card.tsx` | inline | — |
-| **T3** | S2 | Página `/admin/suppliers`: lista con `ResponsiveRecordList`, alta, edición y borrado | inline | — |
-| **T4** | S2 | Menú del sidebar: entrada «Proveedores» + ruta `/admin/suppliers` con `canManageCatalog` | inline | — |
-| **T5** | S3 | `/admin/purchases`: fuera el bloque «Proveedores» y el botón «Agregar proveedor» | inline | — |
-| **T6** | S4, S6, S7 | Alta rápida en `PurchaseFormDialog`: botón «+», modal reutilizable en modo create, alta → selección automática, y saca «Escribir un proveedor» | inline | — |
-| **T7** | S10 | Verificación: `typecheck` + `build` del web y revisión en navegador de los tres flujos | inline | — |
+| **T1** | S1-S10 | Tracker de la feature y rama `feat/proveedores-vista` desde `feat/panel-inventario` | inline | `34e2a52` |
+| **T2** | S5, D5 | `components/suppliers/`: mover `supplier-actions.tsx` y `supplier-form-dialog.tsx`, crear `supplier-card.tsx` | inline | `c77d88a` |
+| **T3** | S2 | Página `/admin/suppliers`: lista con `ResponsiveRecordList`, alta, edición y borrado | inline | `998df53` |
+| **T4** | S2 | Menú del sidebar: entrada «Proveedores» + ruta `/admin/suppliers` con `canManageCatalog` | inline | `998df53` |
+| **T5** | S3 | `/admin/purchases`: fuera el bloque «Proveedores» y el botón «Agregar proveedor» | inline | `6e99af2` |
+| **T6** | S4, S6, S7 | Alta rápida en `PurchaseFormDialog`: botón «+», modal reutilizable en modo create, alta → selección automática, y saca «Escribir un proveedor» | inline | `5603be9` + `b9f6ae7` |
+| **T7** | S10 | Verificación: `typecheck` + `build` del web y revisión en navegador de los tres flujos | inline | `b9f6ae7` |
 | **T8** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
 
 ### Orden y rebanadas
@@ -93,15 +94,23 @@ comportamiento del modal de compra) y T7/T8 no tocan código.
 ## Riesgos y deuda declarada
 
 1. **Modales anidados (Radix)**: el «+» abre un `Dialog` dentro del `Dialog` de «Registrar compra». Radix
-   soporta el apilado (el contenido externo queda `aria-hidden` e inerte mientras el interno está abierto), pero
-   el comportamiento del **foco al cerrar** (debería volver al botón «+», dentro del modal de compra) y el
-   scroll del modal externo **no lo ve ningún gate automático**: se confirma en la revisión en navegador (T7).
-2. **Sin runner de tests**: la regresión de «el proveedor nuevo queda seleccionado» y de «el modal anidado abre»
-   no la atrapa ninguna prueba automática. Queda como deuda transversal del web.
-3. **El constructor de la lista del select**: si el `POST /suppliers` respondiera sin el `SupplierView` (hoy lo
-   devuelve), la selección automática no tendría el `id`. La API actual sí lo devuelve; queda anotado por si
-   esa respuesta cambia.
-4. **Sin «Escribir un proveedor»**: se pierde la capacidad de registrar una compra con un proveedor que no está
+   soporta el apilado (el contenido externo queda `aria-hidden` e inerte mientras el interno está abierto).
+   **Verificado en navegador** (desktop y mobile): el modal anidado abre, el interno se cierra al guardar y el
+   foco vuelve al botón «+».
+2. **El valor de un `Select` de Radix se vacía si su `option` todavía no se renderizó**: este fue el **defecto
+   real** que encontró la revisión en navegador. Radix mantiene el valor elegido en un `<select>` nativo oculto
+   y, cuando el valor se cambia a un item que acaba de aparecer en la lista, ese `<select>` todavía no tiene la
+   `<option>`: el setter deja el valor vacío, dispara un `change` y el `Select` visible queda en blanco.
+   **Arreglo**: la selección del proveedor nuevo espera a que el item esté en la lista (estado `pendingSupplierId`
+   + `useEffect`), no se aplica en el mismo commit que inserta el item en la caché. Es una trampa de Radix que
+   puede volver a aparecer en cualquier `Select` cuyo item se agregue en runtime.
+3. **Sin runner de tests**: la regresión de «el proveedor nuevo queda seleccionado» y de «el modal anidado abre»
+   no la atrapa ninguna prueba automática. Queda como deuda transversal del web. La verificación de esta feature
+   fue **manual, automatizada en navegador** (Chromium headless), no una prueba que queda en el repo.
+4. **El constructor de la lista del select**: el `POST /suppliers` devuelve el `SupplierView` creado (con `id`),
+   así que la selección automática tiene con qué trabajar. Si esa respuesta cambiara, el alta rápida dejaría de
+   seleccionar.
+5. **Sin «Escribir un proveedor»**: se pierde la capacidad de registrar una compra con un proveedor que no está
    en el catálogo. Decisión del dueño (D2); el nombre del proveedor ya no queda suelto en la compra.
 
 ## Fuera de alcance
@@ -123,3 +132,38 @@ comportamiento del modal de compra) y T7/T8 no tocan código.
   proveedor» (nombre suelto, sin ficha en el catálogo) **se quita** del modal de «Registrar compra»: el botón
   «+» es la única vía de alta desde ahí, y toda compra con proveedor referencia un proveedor del catálogo.
   Preguntado antes de escribir el plan, porque cambiaría el alcance de T6.
+- **L3 — 2026-11-25 — T2-T4**: los componentes de proveedor se mudan a `src/components/suppliers/` y nace
+  `supplier-card.tsx` (la card mobile, con el nombre como `<h3>`, siguiendo la convención de `IngredientCard`).
+  La página nueva `/admin/suppliers` (`src/pages/admin/suppliers.tsx`, 311 líneas) replica el patrón de las
+  demás pantallas de CRUD: tabla en desktop / cards en mobile, `AlertDialog` con `variant="destructive"` para
+  borrar, y el mensaje de «solo para el equipo del negocio» para el que no tiene permiso. El sidebar gana la
+  entrada «Proveedores» (ícono `Truck`), entre «Compras» e «Inventario».
+- **L4 — 2026-11-25 — T5**: `/admin/purchases` baja de 523 a 268 líneas: fuera el bloque «Proveedores» y el
+  botón «Agregar proveedor», y con ellos el estado, los handlers y los imports del CRUD. La pantalla conserva
+  el documento de compra y su diálogo.
+- **L5 — 2026-11-25 — T6**: el botón «+» vive al lado del `Select` del proveedor, dentro de
+  `PurchaseFormDialog`, y abre el **mismo** `SupplierFormDialog` del CRUD en modo `create`. El alta se resuelve
+  en el propio diálogo (D3): el `POST /suppliers` inserta el proveedor en la caché de `supplierKeys.all` y el
+  `Select` lo deja elegido.
+- **L6 — 2026-11-25 — Defecto encontrado en la revisión en navegador y corregido (`b9f6ae7`)**: la primera
+  versión de T6 **no seleccionaba** al proveedor nuevo: el `Select` quedaba en «Sin proveedor». No era un
+  problema de caché (el item estaba en la lista y en el dropdown) sino del `Select` de Radix: mantiene el valor
+  elegido en un `<select>` nativo oculto, y al cambiar el valor a un item que **todavía no se había renderizado**,
+  ese `<select>` no tenía la `<option>`; el setter deja el valor vacío y dispara un `change` que devuelve el
+  valor vacío al `Select` visible. El arreglo es esperar a que el item esté en la lista (`pendingSupplierId` +
+  `useEffect`) antes de seleccionar. **Es una trampa general de Radix, no de esta feature**: cualquier `Select` al
+  que se le agregue un item en runtime la va a sufrir.
+- **L7 — 2026-11-25 — T7 (verificación)**: `npm run typecheck` y `npm run build` del web en verde. La revisión
+  en navegador se hizo con **Chromium headless** contra el stack local (el API ya estaba corriendo en `:3000` y
+  el web se levantó con `vite --port 5199` sobre `VITE_API_PROXY_TARGET=http://localhost:3000`), y **no** con un
+  runner de tests del repo: el web no tiene. Lo verificado, en desktop (1280×900) y mobile (375×800):
+  (1) `/admin/suppliers` carga con la entrada del sidebar, la tabla con sus seis columnas, y el ciclo
+  **alta → edición → borrado** funciona; (2) `/admin/purchases` ya **no** tiene el bloque de proveedores ni el
+  botón «Agregar proveedor»; (3) el modal «Registrar compra» tiene el botón «+», **no** tiene la opción
+  «Escribir un proveedor», el modal anidado abre encima (dos diálogos apilados) y, al guardar, **el proveedor
+  nuevo queda seleccionado en el `Select`**; (4) en mobile la vista de proveedores muestra las cards y el botón
+  «+» es visible y abre el modal anidado. Los proveedores creados por la verificación se borraron al final: la
+  base quedó con el proveedor que ya existía («Mass Ventas»).
+- **L8 — 2026-11-25 — T8 (cierre)**: tracker actualizado y espejo en Engram bajo
+  `odd/proveedores-vista-independiente/tasks`. La rama queda **sin merge, sin push y sin deploy**: el merge lo
+  decide el dueño.
