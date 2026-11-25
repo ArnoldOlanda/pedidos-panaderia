@@ -1,6 +1,14 @@
-import { ChevronRight, ClipboardList, KeyRound, MonitorSmartphone, User } from 'lucide-react';
+import {
+  ChevronRight,
+  ClipboardList,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  User,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -9,6 +17,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { useAuth, type AuthUserRole } from '../../store/auth';
+import { useLogoutAll } from '../../hooks/use-auth';
 
 /** The name of the roles, as the panel shows them. */
 const ROLE_LABEL: Record<AuthUserRole, string> = {
@@ -21,8 +30,8 @@ const ROLE_LABEL: Record<AuthUserRole, string> = {
  * The settings of the person.
  *
  * They live together in this screen and not in the sidebar: the sidebar
- * carries the navigation of the business, and these three are the settings
- * of the account of whoever is signed in.
+ * carries the navigation of the business, and these are the settings of
+ * the account of whoever is signed in.
  */
 const PROFILE_OPTIONS = [
   {
@@ -31,13 +40,6 @@ const PROFILE_OPTIONS = [
     title: 'Cambiar contraseña',
     description:
       'Reemplaza tu contraseña. Las sesiones abiertas en otros dispositivos se cierran; esta sigue abierta.',
-  },
-  {
-    to: '/admin/sessions',
-    icon: MonitorSmartphone,
-    title: 'Mis sesiones',
-    description:
-      'Revoca las sesiones que no reconozcas: la persona que las use ya no podrá ingresar.',
   },
   {
     to: '/admin/two-factor',
@@ -58,6 +60,7 @@ const PROFILE_OPTIONS = [
  */
 export function AdminProfilePage() {
   const user = useAuth((s) => s.user);
+  const logoutAll = useLogoutAll();
 
   return (
     <section className="space-y-6">
@@ -126,6 +129,45 @@ export function AdminProfilePage() {
             </Card>
           );
         })}
+
+        {/*
+          This one is not a screen: it is an action. The card carries the
+          button instead of a link, because closing the sessions does not
+          take the person anywhere else — it ends the session she has, and
+          the login screen is what comes after.
+        */}
+        <Card>
+          <CardHeader>
+            <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+              <MonitorSmartphone
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+            </div>
+            <CardTitle>
+              <h2>Cerrar todas las sesiones</h2>
+            </CardTitle>
+            <CardDescription>
+              Cierra la sesión en todos los dispositivos, incluido este. Vas a
+              volver a la pantalla de ingreso.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={logoutAll.isPending}
+              onClick={() => {
+                logoutAll.mutate();
+              }}
+            >
+              <LogOut aria-hidden="true" />
+              {logoutAll.isPending
+                ? 'Cerrando…'
+                : 'Cerrar todas las sesiones'}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </section>
   );

@@ -8,7 +8,6 @@ import { RegisterPage } from './pages/register';
 import { VerifyEmailPage } from './pages/verify-email';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { ResetPasswordPage } from './pages/reset-password';
-import { SessionsPage } from './pages/sessions';
 import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
 import { HomePage } from './pages/home';
@@ -59,14 +58,6 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <OrdersPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'sessions',
-        element: (
-          <ProtectedRoute>
-            <SessionsPage />
           </ProtectedRoute>
         ),
       },
@@ -187,23 +178,15 @@ export const router = createBrowserRouter([
       },
       /*
        * The profile of the person: the settings of her own account, inside
-       * the panel. The same screens that the shop offers to the buyer
-       * (`/sessions` and `/two-factor`) are mounted here too, so the person
-       * does not leave the panel to change a setting of her own account.
+       * the panel. The two-step verification is mounted here too, so the
+       * person does not leave the panel to change a setting of her own
+       * account.
        */
       {
         path: 'profile',
         element: (
           <ProtectedRoute>
             <AdminProfilePage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'sessions',
-        element: (
-          <ProtectedRoute>
-            <SessionsPage />
           </ProtectedRoute>
         ),
       },

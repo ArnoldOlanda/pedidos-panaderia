@@ -2,21 +2,6 @@ import { api, toApiError } from './api';
 import type { AuthContext, AuthUser } from '../store/auth';
 
 /**
- * A session as the "mis sesiones" screen shows it: enough to recognize a
- * device, without anything that could be used against the account.
- */
-export interface SessionSummary {
-  id: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  expiresAt: string;
-  ip: string | null;
-  userAgent: string | null;
-  /** Whether this is the session of the request that is reading the list. */
-  current: boolean;
-}
-
-/**
  * What the login endpoint answers.
  *
  * The session is open, or the account has a second factor and the client has
@@ -199,17 +184,6 @@ export async function forgotPasswordRequest(email: string): Promise<string> {
 /** Sets a new password with the token of the reset link. */
 export async function resetPasswordRequest(token: string, password: string): Promise<void> {
   await api.post('/auth/reset-password', { token, password });
-}
-
-/** The sessions of the user that are still alive. */
-export async function listSessionsRequest(): Promise<SessionSummary[]> {
-  const { data } = await api.get<SessionSummary[]>('/auth/sessions');
-  return data;
-}
-
-/** Revokes one of the sessions of the user. */
-export async function revokeSessionRequest(id: string): Promise<void> {
-  await api.delete(`/auth/sessions/${id}`);
 }
 
 export { toApiError };

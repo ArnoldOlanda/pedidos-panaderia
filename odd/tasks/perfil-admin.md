@@ -1,15 +1,15 @@
 # Feature: perfil-admin
 
 > **Objetivo**: que el panel de administración tenga **una vista de perfil propia** (`/admin/profile`) que agrupe
-> en **cards** las opciones personales (cambiar contraseña, mis sesiones, verificación en dos pasos), que
-> **«Ver la tienda» salga del sidebar y baje al topbar**, y que el botón **«Salir»** se reemplace por **un badge
-> con ícono de usuario** que, al desplegarse, ofrece **«Mi perfil»** y **«Salir»**.
+> en **cards** las opciones personales (cambiar contraseña, cerrar todas las sesiones, verificación en dos
+> pasos), que **«Ver la tienda» salga del sidebar y baje al topbar**, y que el botón **«Salir»** se reemplace por
+> **un badge con ícono de usuario** que, al desplegarse, ofrece **«Mi perfil»** y **«Salir»**.
 > **Rama**: `feat/perfil-admin`, apilada sobre `feat/proveedores-vista` (cierre de la vista de proveedores).
-> **Estado**: **CERRADA** el 2026-11-25 (typecheck + build del web en verde, y los cuatro hechos verificados en
-> navegador con Chromium headless contra el stack local: 23 comprobaciones en verde; incluye la corrección del
-> dueño que saca la entrada «Mi perfil» del sidebar, L6).
-> **Delivery**: commits por work unit (`3e16cd1`, `24d1e7a`, `373658f`); **sin merge, sin push, sin deploy**
-> (acuerdo vigente en las entregas anteriores).
+> **Estado**: **CERRADA** el 2026-11-25 (typecheck + build del web en verde, y los hechos verificados en
+> navegador con Chromium headless contra el stack local; incluye la corrección del dueño que saca la entrada
+> «Mi perfil» del sidebar (L6) y la que saca la vista de sesiones de panel y tienda (L7)).
+> **Delivery**: commits por work unit (`3e16cd1`, `24d1e7a`, `373658f`, `1c86d2f`); **sin merge, sin push, sin
+> deploy** (acuerdo vigente en las entregas anteriores).
 > **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no
 > cambia**.
 
@@ -37,9 +37,15 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
   `/admin/profile`, alcanzable **desde el menú del badge de cuenta del topbar** (opción «Mi perfil»). **El
   sidebar no tiene ninguna entrada de perfil**: lleva solo la navegación del negocio. Es una **vista**, no un
   desplegable: el sidebar en desktop es un rail de íconos de 80 px y no tiene espacio para un panel de cuenta.
-- **S3 — Las opciones personales, agrupadas en cards**: la vista agrupa en **cards** las tres opciones personales
-  del encargo: **«Cambiar contraseña»**, **«Mis sesiones»** y **«Verificación en dos pasos»**. Cada card lleva
-  ícono, título y una frase que explica qué hace, y es clickable en toda su superficie.
+- **S3 — Las opciones personales, agrupadas en cards** *(revisada el 2026-11-25, L7)*: la vista agrupa en **cards** las opciones
+  personales del encargo: **«Cambiar contraseña»** y **«Verificación en dos pasos»**, que son links a su
+  pantalla, y **«Cerrar todas las sesiones»**, que es una **acción** (trae el botón adentro, no es un link).
+  Cada card lleva ícono, título y una frase que explica qué hace; las de link son clickables en toda su
+  superficie. **Ya no está la card «Mis sesiones»**: la lista de dispositivos desaparece de la app (S11).
+- **S6 — Las opciones personales se abren dentro del panel** *(revisada el 2026-11-25, L7)*: las cards de la
+  vista de perfil llevan a rutas del panel (**`/admin/password`** y **`/admin/two-factor`**), así la persona no
+  sale del panel hacia el layout público. La ruta pública `/two-factor` sigue existiendo para el comprador;
+  la ruta pública **`/sessions` ya no existe** (S11).
 - **S4 — «Ver la tienda» sale del sidebar y baja al topbar**: el link **«Ver la tienda»** (ícono de cesta, hacia
   `/catalog`) **ya no está en el sidebar**; vive en el **topbar**, junto a la marca, como enlace al catálogo.
 - **S5 — El botón «Salir» se reemplaza por un badge de cuenta**: el topbar **no muestra el botón «Salir»**. En su
@@ -59,6 +65,14 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
   el badge de cuenta) el topbar del panel **no tiene que desbordarse en 375 px**: el badge se ve sin scroll
   horizontal. El botón de avisos del negocio dice **«Activar avisos»** en la pantalla angosta (la etiqueta larga
   se queda para la ancha) y los gaps del grupo derecho son más cortos en móvil.
+- **S11 — La vista de sesiones sale de la app** *(decisión del dueño, 2026-11-25, L7)*: **no hay lista de
+  sesiones en ninguna pantalla**. Se van la pantalla `/admin/sessions`, la pública `/sessions`, la card «Mis
+  sesiones», el link «Ver mis sesiones» del checkout y el código de la lista (`pages/sessions.tsx`,
+  `hooks/use-sessions.ts`, `listSessionsRequest`, `revokeSessionRequest`). **La capacidad de expulsar se
+  conserva**: queda **«Cerrar todas las sesiones»** como card de acción en la vista de perfil del panel, que
+  usa el `POST /auth/logout-all` de siempre. La API **no cambia**: `GET /auth/sessions` y
+  `DELETE /auth/sessions/:id` quedan en el API (ya no las usa la UI) y `POST /auth/logout-all` sigue siendo el
+  botón de la card.
 
 ## Decisiones
 
@@ -84,7 +98,8 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
 | **T5** | S4, S5, S10 | Layout: el sidebar deja «Ver la tienda» y las tres opciones y gana «Mi perfil»; el topbar gana «Ver la tienda» y el badge de cuenta en lugar del botón «Salir»; el topbar entra en 375 px | inline | `373658f` |
 | **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — (no toca código) |
 | **T7** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
-| **T8** | S2 (revisada) | **Corrección del dueño**: el sidebar pierde la entrada «Mi perfil» (y el bloque del pie con su divisor). El perfil se abre desde el menú del badge del topbar | inline | — |
+| **T8** | S2 (revisada) | **Corrección del dueño**: el sidebar pierde la entrada «Mi perfil» (y el bloque del pie con su divisor). El perfil se abre desde el menú del badge del topbar | inline | `1c86d2f` |
+| **T9** | S3, S6, S11 (revisadas) | **Decisión del dueño**: fuera la vista de sesiones en panel y tienda. La card «Mis sesiones» se cambia por la card de acción «Cerrar todas las sesiones»; se van las rutas, la pantalla, el hook y el link del checkout | inline | — |
 
 ### Orden y rebanadas
 
@@ -133,6 +148,13 @@ anteriores: eso lo decide el dueño, no esta entrega.
    **comprobaciones** (texto del DOM, URL, estado del menú) siguieron corriendo y son las que dan el veredicto;
    las capturas que sí salieron, de la vista de perfil, del desplegable y del móvil, son de antes de los últimos
    retoques de espaciado (D8).
+8. **Dos endpoints del API quedan sin uso desde la UI**: `GET /auth/sessions` y `DELETE /auth/sessions/:id`
+   siguen existiendo (S11), pero ya no los llama el web. Se dejan: quitarlos es romper un contrato sin ganancia
+   (y son la materia prima de una futura pantalla de «actividad»). Es deuda declarada, no un olvido.
+9. **El comprador pierde la lista de sesiones** (S11): su forma de expulsar a otro dispositivo pasa a ser el
+   restablecimiento de la contraseña por correo, que revoca todas las sesiones del API. El **empleado** no tiene
+   ese camino (el reset es por correo y él no gestiona el correo): su eviction sigue siendo la card «Cerrar
+   todas las sesiones» del panel, y el dueño tiene, además, el cambio de contraseña.
 
 ## Fuera de alcance
 
@@ -191,3 +213,23 @@ anteriores: eso lo decide el dueño, no esta entrega.
   en verde y **23 comprobaciones en verde** en Chromium headless (el sidebar ya **no** tiene «Mi perfil» ni las
   opciones personales sueltas, en desktop y en el drawer móvil; el desplegable del badge sigue ofreciendo «Mi
   perfil» y «Salir», y «Mi perfil» abre `/admin/profile`).
+- **L7 — 2026-11-25 — Decisión del dueño sobre la vista de sesiones (verbatim)**: *"es que lo que no me cuadra
+  es la vista de sesiones en la app, en apps de laravel no vi eso, por eso te proponia una implementacion
+  similar"*, y las dos decisiones que tomó: *"Sacar lista, dejar «cerrar todas» como card (recomendado)"* y
+  *"Panel y tienda: sacarla en los dos lados"*. **Por qué**: en las apps de Laravel la lista de sesiones no se
+  ve (salvo en Jetstream, que la ofrece), y el dueño quiere que la app no exponga ese concepto. **Lo que se
+  discutió antes de tocar código** (L7a): el *formato* del token (JWT vs. token opaco estilo Sanctum) y la
+  *pantalla* son dos decisiones separadas — el token es invisible para la persona, así que migrar a token opaco
+  no cambia nada de lo que se ve; y la pantalla se puede sacar sin tocar el token. También se dejó asentado que
+  **el empleado no puede cambiar su contraseña** (`/admin/password` es del dueño) y que por eso la pantalla de
+  sesiones era **su única forma de expulsar a otro dispositivo**: por eso la capacidad se conserva como acción.
+  **Qué cambió**: la card «Mis sesiones» del perfil se convierte en la card de acción **«Cerrar todas las
+  sesiones»** (botón adentro, no link); se van la ruta `/admin/sessions`, la pública `/sessions`, la pantalla
+  (`pages/sessions.tsx`), el hook (`hooks/use-sessions.ts`), `listSessionsRequest`, `revokeSessionRequest`, el
+  tipo `SessionSummary` y la clave `authKeys.sessions`; y se cae el link «Ver mis sesiones» del checkout. **La API
+  no se toca**: `POST /auth/logout-all` es el que usa la card, y `GET /auth/sessions` +
+  `DELETE /auth/sessions/:id` quedan en el API sin uso desde la UI (Riesgo 8). **Verificado**: `typecheck` +
+  `build` en verde; **11/11 comprobaciones en verde** en Chromium headless para este cambio (la card es de
+  acción y no link, `/admin/sessions` y `/sessions` dan 404 de la app, el checkout ya no tiene el link, el
+  botón cierra la sesión y vuelve al ingreso, y con la sesión cerrada el perfil ya no se abre) y **22/22 en
+  verde** de la revisión completa de la app.

@@ -21,7 +21,6 @@ import { toast } from '../lib/toast';
 export const authKeys = {
   all: ['auth'] as const,
   me: ['auth', 'me'] as const,
-  sessions: ['auth', 'sessions'] as const,
   twoFactor: ['auth', 'two-factor'] as const,
 };
 
