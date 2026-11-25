@@ -5,9 +5,10 @@
 > **«Ver la tienda» salga del sidebar y baje al topbar**, y que el botón **«Salir»** se reemplace por **un badge
 > con ícono de usuario** que, al desplegarse, ofrece **«Mi perfil»** y **«Salir»**.
 > **Rama**: `feat/perfil-admin`, apilada sobre `feat/proveedores-vista` (cierre de la vista de proveedores).
-> **Estado**: **EN CURSO**.
-> **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas
-> anteriores).
+> **Estado**: **CERRADA** el 2026-11-25 (typecheck + build del web en verde, y los cuatro hechos verificados en
+> navegador con Chromium headless contra el stack local: 22 comprobaciones en verde).
+> **Delivery**: commits por work unit (`3e16cd1`, `24d1e7a`, `373658f`); **sin merge, sin push, sin deploy**
+> (acuerdo vigente en las entregas anteriores).
 > **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no
 > cambia**.
 
@@ -74,12 +75,12 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S10 | Tracker de la feature y rama `feat/perfil-admin` | inline | — |
-| **T2** | S5, D3, D7 | `components/ui/dropdown-menu.tsx`: el componente del CLI de shadcn, con `cn` repuntado a `@/lib/utils` | inline | — |
-| **T3** | S2, S3 | Página `/admin/profile`: identidad de la cuenta + grid de cards con las tres opciones personales | inline | — |
-| **T4** | S6 | Rutas: `/admin/profile`, `/admin/sessions` y `/admin/two-factor` dentro del panel | inline | — |
-| **T5** | S4, S5, S10 | Layout: el sidebar deja «Ver la tienda» y las tres opciones y gana «Mi perfil»; el topbar gana «Ver la tienda» y el badge de cuenta en lugar del botón «Salir»; el topbar entra en 375 px | inline | — |
-| **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — |
+| **T1** | S1-S10 | Tracker de la feature y rama `feat/perfil-admin` | inline | `3e16cd1` |
+| **T2** | S5, D3, D7 | `components/ui/dropdown-menu.tsx`: el componente del CLI de shadcn, con `cn` repuntado a `@/lib/utils` | inline | `24d1e7a` |
+| **T3** | S2, S3 | Página `/admin/profile`: identidad de la cuenta + grid de cards con las tres opciones personales | inline | `24d1e7a` |
+| **T4** | S6 | Rutas: `/admin/profile`, `/admin/sessions` y `/admin/two-factor` dentro del panel | inline | `373658f` |
+| **T5** | S4, S5, S10 | Layout: el sidebar deja «Ver la tienda» y las tres opciones y gana «Mi perfil»; el topbar gana «Ver la tienda» y el badge de cuenta en lugar del botón «Salir»; el topbar entra en 375 px | inline | `373658f` |
+| **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — (no toca código) |
 | **T7** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
 
 ### Orden y rebanadas
@@ -92,6 +93,11 @@ para que el link del sidebar apunte a algo real:
 
 T2+T3+T4 caben en un commit de work unit por debajo de las 400 líneas; T5 va en su propio commit (cambia el
 comportamiento del layout) y T6/T7 no tocan código de la app.
+
+**Frontera de la rebanada**: la feature son **tres commits** sobre `feat/proveedores-vista`, cada uno por debajo
+de las 400 líneas (`3e16cd1` tracker, `24d1e7a` la vista de perfil, `373658f` el layout). La rama está apilada
+sobre `feat/proveedores-vista` y `feat/panel-inventario`, así que el diff contra `main` mezcla las features
+anteriores: eso lo decide el dueño, no esta entrega.
 
 ## Riesgos y deuda declarada
 
