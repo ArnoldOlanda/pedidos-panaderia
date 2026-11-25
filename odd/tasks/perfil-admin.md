@@ -6,7 +6,8 @@
 > con ícono de usuario** que, al desplegarse, ofrece **«Mi perfil»** y **«Salir»**.
 > **Rama**: `feat/perfil-admin`, apilada sobre `feat/proveedores-vista` (cierre de la vista de proveedores).
 > **Estado**: **CERRADA** el 2026-11-25 (typecheck + build del web en verde, y los cuatro hechos verificados en
-> navegador con Chromium headless contra el stack local: 22 comprobaciones en verde).
+> navegador con Chromium headless contra el stack local: 23 comprobaciones en verde; incluye la corrección del
+> dueño que saca la entrada «Mi perfil» del sidebar, L6).
 > **Delivery**: commits por work unit (`3e16cd1`, `24d1e7a`, `373658f`); **sin merge, sin push, sin deploy**
 > (acuerdo vigente en las entregas anteriores).
 > **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no
@@ -32,9 +33,10 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
   topbar pero las otras opcines si son netamente de perfil y configuraciones personales. incluso yo digo moverlo
   como un menu en le top bar y ne vez de mostrar el boton de salir seria un badge con un icono de user y que al
   desplegar muestre la opcion de mi perfil y logout"*.
-- **S2 — Vista de perfil propia**: el panel tiene una **vista de perfil** en `/admin/profile`, alcanzable desde el
-  sidebar con la entrada **«Mi perfil»** (ícono de usuario). Es una **vista**, no un desplegable: el sidebar en
-  desktop es un rail de íconos de 80 px y no tiene espacio para un panel de cuenta.
+- **S2 — Vista de perfil propia** *(revisada el 2026-11-25, L6)*: el panel tiene una **vista de perfil** en
+  `/admin/profile`, alcanzable **desde el menú del badge de cuenta del topbar** (opción «Mi perfil»). **El
+  sidebar no tiene ninguna entrada de perfil**: lleva solo la navegación del negocio. Es una **vista**, no un
+  desplegable: el sidebar en desktop es un rail de íconos de 80 px y no tiene espacio para un panel de cuenta.
 - **S3 — Las opciones personales, agrupadas en cards**: la vista agrupa en **cards** las tres opciones personales
   del encargo: **«Cambiar contraseña»**, **«Mis sesiones»** y **«Verificación en dos pasos»**. Cada card lleva
   ícono, título y una frase que explica qué hace, y es clickable en toda su superficie.
@@ -51,8 +53,8 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
   **Conventional Commits** sin atribución de IA; **sin merge, sin push, sin deploy**; **≤400 líneas** por commit.
 - **S9 — Verificación**: el web no tiene runner de tests, así que el gate es `npm run typecheck` + `npm run build`
   en `pedidos-web`, más la **revisión en navegador** (Chromium headless contra el stack local) de los cuatro
-  hechos: la vista de perfil con sus tres cards, el sidebar con la entrada «Mi perfil», el topbar con «Ver la
-  tienda» y el badge de cuenta, y el desplegable con «Mi perfil» y «Salir».
+  hechos: la vista de perfil con sus tres cards, el sidebar con **solo la navegación del negocio** (sin entradas
+  personales), el topbar con «Ver la tienda» y el badge de cuenta, y el desplegable con «Mi perfil» y «Salir».
 - **S10 — El topbar entra en la pantalla del teléfono**: con los controles nuevos (el enlace «Ver la tienda» y
   el badge de cuenta) el topbar del panel **no tiene que desbordarse en 375 px**: el badge se ve sin scroll
   horizontal. El botón de avisos del negocio dice **«Activar avisos»** en la pantalla angosta (la etiqueta larga
@@ -62,7 +64,7 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
 
 | # | Decisión | Valor |
 |---|----------|-------|
-| D1 | Forma de la vista de perfil | **Una ruta propia** (`/admin/profile`), no un desplegable del sidebar: en desktop el sidebar es un rail de íconos de 80 px (S2) |
+| D1 | Forma de la vista de perfil | **Una ruta propia** (`/admin/profile`), no un desplegable del sidebar: en desktop el sidebar es un rail de íconos de 80 px (S2). **Y sin entrada en el sidebar** (L6): con el menú del badge en el topbar, un segundo acceso sería duplicado |
 | D2 | Dónde vive «Ver la tienda» | **Topbar, junto a la marca** (izquierda), como enlace a `/catalog`: es navegación hacia afuera del panel, no una sección del panel (S4) |
 | D3 | Forma del badge de cuenta | **`DropdownMenu` de shadcn** con un trigger circular (ícono `User`, fondo `muted`) y `align="end"`; el contenido lleva identidad, «Mi perfil» y «Salir» (S5) |
 | D4 | Identidad en el desplegable | **Nombre y correo** de la sesión, en la etiqueta del desplegable: el topbar ya no muestra el nombre suelto (S5) |
@@ -82,6 +84,7 @@ identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
 | **T5** | S4, S5, S10 | Layout: el sidebar deja «Ver la tienda» y las tres opciones y gana «Mi perfil»; el topbar gana «Ver la tienda» y el badge de cuenta en lugar del botón «Salir»; el topbar entra en 375 px | inline | `373658f` |
 | **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — (no toca código) |
 | **T7** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
+| **T8** | S2 (revisada) | **Corrección del dueño**: el sidebar pierde la entrada «Mi perfil» (y el bloque del pie con su divisor). El perfil se abre desde el menú del badge del topbar | inline | — |
 
 ### Orden y rebanadas
 
@@ -179,3 +182,12 @@ anteriores: eso lo decide el dueño, no esta entrega.
   Chromium headless empezó a colgar en `Page.captureScreenshot`, también fuera de la app, así que las últimas
   capturas no se pudieron rehacer; las comprobaciones del DOM no dependen de la captura y son las que dan el
   veredicto.
+- **L6 — 2026-11-25 — Corrección del dueño (verbatim)**: *"no pues si ya tenemos el menu en el top bar ya no
+  necesitamos el link de mi perfil en el sidebar, quitalo"*. **Qué cambió**: el sidebar pierde la entrada
+  «Mi perfil» y, con ella, el bloque del pie con su divisor: **el sidebar queda solo con la navegación del
+  negocio** (Panel, Pedidos, Catálogo, Recetas, Insumos, Compras, Proveedores, Inventario, Usuarios). El perfil
+  se sigue abriendo desde el menú del badge del topbar, que es el acceso único. Se reescribieron **S2** y **D1**
+  (el acceso al perfil es el badge), y se reabrió **T5** para hacer el cambio. **Verificado**: `typecheck` + `build`
+  en verde y **23 comprobaciones en verde** en Chromium headless (el sidebar ya **no** tiene «Mi perfil» ni las
+  opciones personales sueltas, en desktop y en el drawer móvil; el desplegable del badge sigue ofreciendo «Mi
+  perfil» y «Salir», y «Mi perfil» abre `/admin/profile`).

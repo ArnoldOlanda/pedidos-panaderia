@@ -9,7 +9,6 @@ import {
   ShoppingBasket,
   ShoppingCart,
   Truck,
-  User,
   Users,
   X,
 } from 'lucide-react';
@@ -111,7 +110,6 @@ const NAV_ITEMS = [
  * in the topbar.
  */
 export function AdminLayout() {
-  const user = useAuth((s) => s.user);
   const expired = useAuth((s) => s.expired);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const permissions = usePermissions();
@@ -310,20 +308,6 @@ export function AdminLayout() {
               },
             )}
           </nav>
-
-          {/*
-            The account of the person, apart from the navigation of the
-            business: the profile holds the settings of her own account
-            (password, sessions and two-step verification) in one screen.
-          */}
-          <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-3">
-            {user && (
-              <NavLink to="/admin/profile" className={navLinkClassName} title="Mi perfil">
-                <User aria-hidden="true" className="size-4 shrink-0" />
-                <span>Mi perfil</span>
-              </NavLink>
-            )}
-          </div>
         </aside>
         {/* `mx-auto` centers the column: the main is a flex item with a
             `max-w-7xl` cap, so without the auto margins the leftover space
