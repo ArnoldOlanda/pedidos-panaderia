@@ -11,6 +11,7 @@ import {
   PackageSearch,
   ShoppingBasket,
   ShoppingCart,
+  Truck,
   Users,
   X,
 } from 'lucide-react';
@@ -82,6 +83,12 @@ const NAV_ITEMS = [
     to: '/admin/purchases',
     label: 'Compras',
     icon: ShoppingCart,
+    permission: 'canManageCatalog' as const,
+  },
+  {
+    to: '/admin/suppliers',
+    label: 'Proveedores',
+    icon: Truck,
     permission: 'canManageCatalog' as const,
   },
   {
