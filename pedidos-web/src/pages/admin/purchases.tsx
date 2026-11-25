@@ -1,23 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Eye, ShoppingCart, Truck } from 'lucide-react';
+import { Eye, ShoppingCart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import {
-  useCreatePurchase,
-  useCreateSupplier,
-  useDeleteSupplier,
-  usePurchases,
-  useSuppliers,
-  useUpdateSupplier,
-} from '../../hooks/use-purchases';
+import { useCreatePurchase, usePurchases } from '../../hooks/use-purchases';
 import { toApiError } from '../../lib/api';
 import { formatDate, formatPrice } from '../../lib/format';
-import type {
-  CreatePurchaseInput,
-  PurchaseOrderView,
-  SupplierView,
-} from '../../lib/purchases';
+import type { CreatePurchaseInput, PurchaseOrderView } from '../../lib/purchases';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -27,12 +16,6 @@ import { ResponsiveRecordList } from '@/components/records/responsive-record-lis
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { PurchaseDetailDialog } from '@/components/purchases/purchase-detail-dialog';
 import { PurchaseFormDialog } from '@/components/purchases/purchase-form-dialog';
-import { SupplierActions } from '@/components/suppliers/supplier-actions';
-import { SupplierCard } from '@/components/suppliers/supplier-card';
-import {
-  SupplierFormDialog,
-  type SupplierFormValues,
-} from '@/components/suppliers/supplier-form-dialog';
 
 /**
  * The message of a refusal, as the person reads it.
@@ -51,36 +34,23 @@ function writeErrorMessage(err: unknown, fallback: string): string {
  * The screen of the purchases of the business.
  *
  * A purchase is a document: a date, an optional supplier, N lines of
- * ingredients and a total. The suppliers are administered here too, because
- * the purchase of the panel and its catalogue belong to the same section.
+ * ingredients and a total. The catalogue of the suppliers has its own
+ * screen, in "Proveedores".
  */
 export function AdminPurchasesPage() {
   const user = useAuth((s) => s.user);
   const { canManageCatalog } = usePermissions();
   const purchasesQuery = usePurchases();
-  const suppliersQuery = useSuppliers();
   const createPurchase = useCreatePurchase();
-  const createSupplier = useCreateSupplier();
-  const updateSupplier = useUpdateSupplier();
-  const deleteSupplier = useDeleteSupplier();
 
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [detailPurchase, setDetailPurchase] =
     useState<PurchaseOrderView | null>(null);
-  const [supplierOpen, setSupplierOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState<SupplierView | null>(
-    null,
-  );
-  const [supplierError, setSupplierError] = useState<string | null>(null);
 
   // The error of a write belongs to the dialog that is open: it is cleared
   // whenever the target changes, so a stale message does not render above
   // empty fields.
-  useEffect(() => {
-    setSupplierError(null);
-  }, [supplierOpen, editingSupplier]);
-
   useEffect(() => {
     setPurchaseError(null);
   }, [purchaseOpen]);
@@ -108,7 +78,6 @@ export function AdminPurchasesPage() {
   }
 
   const purchases = purchasesQuery.data ?? [];
-  const suppliers = suppliersQuery.data ?? [];
 
   const handleCreatePurchase = (input: CreatePurchaseInput) => {
     setPurchaseError(null);
@@ -119,51 +88,6 @@ export function AdminPurchasesPage() {
           writeErrorMessage(err, 'No pudimos registrar la compra'),
         ),
     });
-  };
-
-  const handleCreateSupplier = (values: SupplierFormValues) => {
-    setSupplierError(null);
-    createSupplier.mutate(
-      {
-        name: values.name,
-        ...(values.phone ? { phone: values.phone } : {}),
-        ...(values.notes ? { notes: values.notes } : {}),
-      },
-      {
-        onSuccess: () => setSupplierOpen(false),
-        onError: (err) =>
-          setSupplierError(
-            writeErrorMessage(err, 'No pudimos crear el proveedor'),
-          ),
-      },
-    );
-  };
-
-  const handleUpdateSupplier = (values: SupplierFormValues) => {
-    if (!editingSupplier) return;
-    setSupplierError(null);
-    updateSupplier.mutate(
-      {
-        id: editingSupplier.id,
-        input: {
-          name: values.name,
-          // An empty field takes the value away: the API stores a null.
-          phone: values.phone || null,
-          notes: values.notes || null,
-        },
-      },
-      {
-        onSuccess: () => setEditingSupplier(null),
-        onError: (err) =>
-          setSupplierError(
-            writeErrorMessage(err, 'No pudimos actualizar el proveedor'),
-          ),
-      },
-    );
-  };
-
-  const handleDeleteSupplier = (supplier: SupplierView) => {
-    deleteSupplier.mutate(supplier.id);
   };
 
   const purchaseColumns: RecordColumn<PurchaseOrderView>[] = [
@@ -210,55 +134,6 @@ export function AdminPurchasesPage() {
     },
   ];
 
-  const supplierColumns: RecordColumn<SupplierView>[] = [
-    {
-      key: 'name',
-      header: 'Nombre',
-      className: 'text-foreground',
-      render: (supplier) => supplier.name,
-    },
-    {
-      key: 'phone',
-      header: 'Teléfono',
-      className: 'text-muted-foreground',
-      render: (supplier) => supplier.phone ?? '—',
-    },
-    {
-      key: 'purchasesCount',
-      header: 'Compras',
-      render: (supplier) => `${supplier.purchasesCount}`,
-    },
-    {
-      key: 'totalSpent',
-      header: 'Gasto total',
-      render: (supplier) => formatPrice(supplier.totalSpent),
-    },
-    {
-      key: 'lastPurchaseAt',
-      header: 'Última compra',
-      className: 'text-muted-foreground',
-      render: (supplier) => formatDate(supplier.lastPurchaseAt),
-    },
-    {
-      key: 'actions',
-      header: 'Acciones',
-      headerClassName: 'text-right',
-      render: (supplier) => (
-        <SupplierActions
-          supplier={supplier}
-          onEdit={() => {
-            setSupplierError(null);
-            setEditingSupplier(supplier);
-          }}
-          onDelete={() => handleDeleteSupplier(supplier)}
-          isDeleting={
-            deleteSupplier.isPending && deleteSupplier.variables === supplier.id
-          }
-        />
-      ),
-    },
-  ];
-
   return (
     <section className="space-y-6">
       <header className="flex items-start justify-between gap-3">
@@ -270,29 +145,16 @@ export function AdminPurchasesPage() {
             que costó todo
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setSupplierError(null);
-              setSupplierOpen(true);
-            }}
-          >
-            <Truck aria-hidden="true" />
-            Agregar proveedor
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              setPurchaseError(null);
-              setPurchaseOpen(true);
-            }}
-          >
-            <ShoppingCart aria-hidden="true" />
-            Registrar compra
-          </Button>
-        </div>
+        <Button
+          type="button"
+          onClick={() => {
+            setPurchaseError(null);
+            setPurchaseOpen(true);
+          }}
+        >
+          <ShoppingCart aria-hidden="true" />
+          Registrar compra
+        </Button>
       </header>
 
       <section className="space-y-3">
@@ -386,79 +248,6 @@ export function AdminPurchasesPage() {
           )}
       </section>
 
-      <section className="space-y-3">
-        {/* A real h2, not CardTitle: the heading of the catalogue of the
-            suppliers, under the section of the purchases. */}
-        <h2 className="font-heading text-lg font-semibold">Proveedores</h2>
-
-        <span role="status" className="sr-only">
-          {suppliersQuery.isLoading ? 'Cargando proveedores' : ''}
-        </span>
-
-        {suppliersQuery.isLoading && (
-          <div aria-hidden="true">
-            <Card>
-              <CardContent className="space-y-3">
-                <Skeleton className="h-5 w-2/3" />
-                <Skeleton className="h-4 w-1/2" />
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {!suppliersQuery.isLoading && suppliersQuery.isError && (
-          <Alert variant="destructive">
-            <AlertTitle>No pudimos cargar los proveedores</AlertTitle>
-            <AlertDescription>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  void suppliersQuery.refetch();
-                }}
-              >
-                Reintentar
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {!suppliersQuery.isLoading &&
-          !suppliersQuery.isError &&
-          suppliers.length === 0 && (
-            <Card className="text-muted-foreground">
-              <CardContent className="space-y-1">
-                <p>Todavía no hay proveedores registrados.</p>
-                <p>Agrega un proveedor para identificar de quién compra el negocio.</p>
-              </CardContent>
-            </Card>
-          )}
-
-        {!suppliersQuery.isLoading &&
-          !suppliersQuery.isError &&
-          suppliers.length > 0 && (
-            <ResponsiveRecordList
-              records={suppliers}
-              columns={supplierColumns}
-              getRowKey={(supplier) => supplier.id}
-              renderCard={(supplier) => (
-                <SupplierCard
-                  supplier={supplier}
-                  onEdit={() => {
-                    setSupplierError(null);
-                    setEditingSupplier(supplier);
-                  }}
-                  onDelete={() => handleDeleteSupplier(supplier)}
-                  isDeleting={
-                    deleteSupplier.isPending &&
-                    deleteSupplier.variables === supplier.id
-                  }
-                />
-              )}
-            />
-          )}
-      </section>
-
       <PurchaseFormDialog
         open={purchaseOpen}
         onOpenChange={setPurchaseOpen}
@@ -473,29 +262,6 @@ export function AdminPurchasesPage() {
           if (!open) setDetailPurchase(null);
         }}
         purchase={detailPurchase}
-      />
-
-      <SupplierFormDialog
-        mode="create"
-        open={supplierOpen}
-        onOpenChange={(open) => {
-          if (!open) setSupplierOpen(false);
-        }}
-        isSubmitting={createSupplier.isPending}
-        serverError={supplierError}
-        onSubmit={handleCreateSupplier}
-      />
-
-      <SupplierFormDialog
-        mode="edit"
-        open={editingSupplier !== null}
-        onOpenChange={(open) => {
-          if (!open) setEditingSupplier(null);
-        }}
-        supplier={editingSupplier}
-        isSubmitting={updateSupplier.isPending}
-        serverError={supplierError}
-        onSubmit={handleUpdateSupplier}
       />
     </section>
   );
