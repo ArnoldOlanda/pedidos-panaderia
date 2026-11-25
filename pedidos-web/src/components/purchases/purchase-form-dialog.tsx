@@ -105,6 +105,10 @@ export function PurchaseFormDialog({
   /** The high of a provider that happens inside the form of the purchase. */
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddError, setQuickAddError] = useState<string | null>(null);
+  /** The provider that was just created and still has to be selected. */
+  const [pendingSupplierId, setPendingSupplierId] = useState<string | null>(
+    null,
+  );
 
   const newLine = (): LineState => ({
     key: `line-${nextKey.current++}`,
@@ -213,6 +217,24 @@ export function PurchaseFormDialog({
   };
 
   /**
+   * Selects the provider that was just created.
+   *
+   * The selection waits for the provider to be in the list. Radix keeps the
+   * selected value in a hidden native select: setting a value whose option
+   * was not rendered yet leaves that select empty, and the empty value comes
+   * back as a change, so the visible select would end up showing nothing.
+   */
+  useEffect(() => {
+    if (!pendingSupplierId) return;
+    const isInTheList = suppliers.some(
+      (supplier) => supplier.id === pendingSupplierId,
+    );
+    if (!isInTheList) return;
+    setSupplierChoice(pendingSupplierId);
+    setPendingSupplierId(null);
+  }, [suppliers, pendingSupplierId]);
+
+  /**
    * Creates a provider from inside the form of the purchase and selects it.
    *
    * The list of the select comes from the cache, so the provider that was
@@ -238,7 +260,7 @@ export function PurchaseFormDialog({
               return [supplier, ...list];
             },
           );
-          setSupplierChoice(supplier.id);
+          setPendingSupplierId(supplier.id);
           setQuickAddOpen(false);
         },
         onError: (err) => {
