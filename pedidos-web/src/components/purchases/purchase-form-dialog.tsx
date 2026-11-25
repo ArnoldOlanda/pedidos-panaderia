@@ -1,12 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, X } from 'lucide-react';
 import { useIngredients } from '@/hooks/use-ingredients';
-import { useSuppliers } from '@/hooks/use-purchases';
+import {
+  supplierKeys,
+  useCreateSupplier,
+  useSuppliers,
+} from '@/hooks/use-purchases';
+import { toApiError } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import { INGREDIENT_UNIT_LABELS } from '@/lib/ingredients';
-import type { CreatePurchaseInput } from '@/lib/purchases';
+import type { CreatePurchaseInput, SupplierView } from '@/lib/purchases';
 import { ActionButton } from '@/components/records/action-button';
 import { FormDialog } from '@/components/records/form-dialog';
+import {
+  SupplierFormDialog,
+  type SupplierFormValues,
+} from '@/components/suppliers/supplier-form-dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,8 +68,6 @@ interface LineState {
 
 /** Radix does not accept an empty string as the value of an item. */
 const EMPTY = '__none__';
-/** The option of the provider that is written by hand. */
-const NEW_SUPPLIER = '__new__';
 
 /**
  * The dialog that registers a purchase: a date, an optional supplier, N lines
@@ -84,15 +92,19 @@ export function PurchaseFormDialog({
 
   const ingredientsQuery = useIngredients();
   const suppliersQuery = useSuppliers();
+  const createSupplier = useCreateSupplier();
+  const queryClient = useQueryClient();
   const ingredients = ingredientsQuery.data ?? [];
   const suppliers = suppliersQuery.data ?? [];
 
   const [purchasedAt, setPurchasedAt] = useState('');
   const [supplierChoice, setSupplierChoice] = useState<string>(EMPTY);
-  const [supplierName, setSupplierName] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<LineState[]>([]);
   const [clientError, setClientError] = useState<string | null>(null);
+  /** The high of a provider that happens inside the form of the purchase. */
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddError, setQuickAddError] = useState<string | null>(null);
 
   const newLine = (): LineState => ({
     key: `line-${nextKey.current++}`,
@@ -108,7 +120,6 @@ export function PurchaseFormDialog({
     if (!open) return;
     setPurchasedAt(todayInputValue());
     setSupplierChoice(EMPTY);
-    setSupplierName('');
     setNotes('');
     setLines(
       initialLines && initialLines.length > 0
@@ -189,19 +200,9 @@ export function PurchaseFormDialog({
       }
     }
 
-    if (supplierChoice === NEW_SUPPLIER && !supplierName.trim()) {
-      setClientError('Escribe el nombre del proveedor');
-      return;
-    }
-
     onSubmit({
       ...(purchasedAt ? { purchasedAt: toIsoStartOfDay(purchasedAt) } : {}),
-      ...(supplierChoice !== EMPTY && supplierChoice !== NEW_SUPPLIER
-        ? { supplierId: supplierChoice }
-        : {}),
-      ...(supplierChoice === NEW_SUPPLIER && supplierName.trim()
-        ? { supplierName: supplierName.trim() }
-        : {}),
+      ...(supplierChoice !== EMPTY ? { supplierId: supplierChoice } : {}),
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       lines: lines.map((line) => ({
         ingredientId: line.ingredientId,
@@ -209,6 +210,47 @@ export function PurchaseFormDialog({
         unitPrice: Number(line.unitPrice),
       })),
     });
+  };
+
+  /**
+   * Creates a provider from inside the form of the purchase and selects it.
+   *
+   * The list of the select comes from the cache, so the provider that was
+   * just created is inserted there: Radix does not show a value that is not
+   * in the list, and without this the select would stay empty until the
+   * query is refetched.
+   */
+  const handleCreateSupplier = (values: SupplierFormValues) => {
+    setQuickAddError(null);
+    createSupplier.mutate(
+      {
+        name: values.name,
+        ...(values.phone ? { phone: values.phone } : {}),
+        ...(values.notes ? { notes: values.notes } : {}),
+      },
+      {
+        onSuccess: (supplier) => {
+          queryClient.setQueryData<SupplierView[]>(
+            supplierKeys.all,
+            (current) => {
+              const list = current ?? [];
+              if (list.some((item) => item.id === supplier.id)) return list;
+              return [supplier, ...list];
+            },
+          );
+          setSupplierChoice(supplier.id);
+          setQuickAddOpen(false);
+        },
+        onError: (err) => {
+          const apiErr = toApiError(err);
+          setQuickAddError(
+            apiErr.message && apiErr.message.trim()
+              ? apiErr.message
+              : 'No pudimos crear el proveedor',
+          );
+        },
+      },
+    );
   };
 
   return (
@@ -250,41 +292,45 @@ export function PurchaseFormDialog({
 
           <div className="space-y-1">
             <Label htmlFor="purchase-supplier">Proveedor (opcional)</Label>
-            <Select
-              value={supplierChoice}
-              onValueChange={setSupplierChoice}
-            >
-              <SelectTrigger id="purchase-supplier" className="w-full">
-                <SelectValue placeholder="Sin proveedor" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={EMPTY}>Sin proveedor</SelectItem>
-                {suppliers.map((supplier) => (
-                  <SelectItem key={supplier.id} value={supplier.id}>
-                    {supplier.name}
-                  </SelectItem>
-                ))}
-                <SelectItem value={NEW_SUPPLIER}>
-                  Escribir un proveedor
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Select
+                  value={supplierChoice}
+                  onValueChange={setSupplierChoice}
+                >
+                  <SelectTrigger id="purchase-supplier" className="w-full">
+                    <SelectValue placeholder="Sin proveedor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={EMPTY}>Sin proveedor</SelectItem>
+                    {suppliers.map((supplier) => (
+                      <SelectItem key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {/* The high of a provider without leaving the purchase: the
+                  same dialog of the CRUD opens on top of this one. */}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Agregar proveedor"
+                onClick={() => {
+                  setQuickAddError(null);
+                  setQuickAddOpen(true);
+                }}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              El botón + agrega un proveedor nuevo y lo deja seleccionado.
+            </p>
           </div>
         </div>
-
-        {supplierChoice === NEW_SUPPLIER && (
-          <div className="space-y-1">
-            <Label htmlFor="purchase-supplier-name">Nombre del proveedor</Label>
-            <Input
-              id="purchase-supplier-name"
-              type="text"
-              maxLength={150}
-              placeholder="Molinos del Sur"
-              value={supplierName}
-              onChange={(event) => setSupplierName(event.target.value)}
-            />
-          </div>
-        )}
 
         <div className="space-y-1">
           <Label htmlFor="purchase-notes">Notas (opcional)</Label>
@@ -452,6 +498,17 @@ export function PurchaseFormDialog({
           </p>
         )}
       </form>
+
+      <SupplierFormDialog
+        mode="create"
+        open={quickAddOpen}
+        onOpenChange={(open) => {
+          if (!open) setQuickAddOpen(false);
+        }}
+        isSubmitting={createSupplier.isPending}
+        serverError={quickAddError}
+        onSubmit={handleCreateSupplier}
+      />
     </FormDialog>
   );
 }
