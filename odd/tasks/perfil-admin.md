@@ -1,0 +1,175 @@
+# Feature: perfil-admin
+
+> **Objetivo**: que el panel de administración tenga **una vista de perfil propia** (`/admin/profile`) que agrupe
+> en **cards** las opciones personales (cambiar contraseña, mis sesiones, verificación en dos pasos), que
+> **«Ver la tienda» salga del sidebar y baje al topbar**, y que el botón **«Salir»** se reemplace por **un badge
+> con ícono de usuario** que, al desplegarse, ofrece **«Mi perfil»** y **«Salir»**.
+> **Rama**: `feat/perfil-admin`, apilada sobre `feat/proveedores-vista` (cierre de la vista de proveedores).
+> **Estado**: **EN CURSO**.
+> **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas
+> anteriores).
+> **Runner**: el web **no tiene runner de tests** (typecheck + build + revisión en navegador); el API **no
+> cambia**.
+
+## Por qué
+
+El pie del sidebar del panel mezcla cosas de dominios distintos. De un lado está **«Ver la tienda»**, que no es
+una sección del panel sino la **puerta de salida hacia la tienda**: vive mejor en el topbar, junto a la marca,
+porque ahí es donde ya se Lee «¿a dónde vas?». De otro lado están **«Cambiar contraseña»**, **«Mis sesiones»** y
+**«Verificación en dos pasos»**, que son netamente **configuraciones personales de la cuenta**: no son secciones
+del negocio, no se comparten con el resto del equipo y a nadie más le sirven.
+
+Eso hoy se traduce en tres links sueltos en el pie del sidebar, mezclados con la navegación del negocio, y en un
+botón **«Salir»** en el topbar que compite con el nombre de la persona y los dos toggles de avisos. La vista de
+perfil ordena eso: **un solo lugar** donde están las cosas de la cuenta, y **un badge** en el topbar que lleva la
+identidad y las dos acciones de la cuenta (**mi perfil** y **salir**).
+
+## Specs
+
+- **S1 — El encargo**: *"implementa para el panel de administracion un menu el sidebar tipo 'profile' donde sea una
+  vista que agrupe las opciones de la imagen como divs o cards, bueno el de ver la tienda seria mejor moverlo a el
+  topbar pero las otras opcines si son netamente de perfil y configuraciones personales. incluso yo digo moverlo
+  como un menu en le top bar y ne vez de mostrar el boton de salir seria un badge con un icono de user y que al
+  desplegar muestre la opcion de mi perfil y logout"*.
+- **S2 — Vista de perfil propia**: el panel tiene una **vista de perfil** en `/admin/profile`, alcanzable desde el
+  sidebar con la entrada **«Mi perfil»** (ícono de usuario). Es una **vista**, no un desplegable: el sidebar en
+  desktop es un rail de íconos de 80 px y no tiene espacio para un panel de cuenta.
+- **S3 — Las opciones personales, agrupadas en cards**: la vista agrupa en **cards** las tres opciones personales
+  del encargo: **«Cambiar contraseña»**, **«Mis sesiones»** y **«Verificación en dos pasos»**. Cada card lleva
+  ícono, título y una frase que explica qué hace, y es clickable en toda su superficie.
+- **S4 — «Ver la tienda» sale del sidebar y baja al topbar**: el link **«Ver la tienda»** (ícono de cesta, hacia
+  `/catalog`) **ya no está en el sidebar**; vive en el **topbar**, junto a la marca, como enlace al catálogo.
+- **S5 — El botón «Salir» se reemplaza por un badge de cuenta**: el topbar **no muestra el botón «Salir»**. En su
+  lugar hay **un badge con el ícono de usuario**, que al desplegarse muestra **«Mi perfil»** y **«Salir»**. El
+  desplegable también muestra **quién está conectado** (nombre y correo).
+- **S6 — Las opciones personales se abren dentro del panel**: las cards de la vista de perfil llevan a rutas del
+  panel (**`/admin/password`**, **`/admin/sessions`**, **`/admin/two-factor`**), así la persona no sale del panel
+  hacia el layout público. Las rutas públicas `/sessions` y `/two-factor` **siguen existiendo** para el comprador.
+- **S7 — Sin cambios de API**: no hay endpoints nuevos, ni migraciones, ni cambios de DTO. El backend no se toca.
+- **S8 — Reglas del repo**: copy de UI en **español neutral (sin voseo)**; código e identificadores en inglés;
+  **Conventional Commits** sin atribución de IA; **sin merge, sin push, sin deploy**; **≤400 líneas** por commit.
+- **S9 — Verificación**: el web no tiene runner de tests, así que el gate es `npm run typecheck` + `npm run build`
+  en `pedidos-web`, más la **revisión en navegador** (Chromium headless contra el stack local) de los cuatro
+  hechos: la vista de perfil con sus tres cards, el sidebar con la entrada «Mi perfil», el topbar con «Ver la
+  tienda» y el badge de cuenta, y el desplegable con «Mi perfil» y «Salir».
+- **S10 — El topbar entra en la pantalla del teléfono**: con los controles nuevos (el enlace «Ver la tienda» y
+  el badge de cuenta) el topbar del panel **no tiene que desbordarse en 375 px**: el badge se ve sin scroll
+  horizontal. El botón de avisos del negocio dice **«Activar avisos»** en la pantalla angosta (la etiqueta larga
+  se queda para la ancha) y los gaps del grupo derecho son más cortos en móvil.
+
+## Decisiones
+
+| # | Decisión | Valor |
+|---|----------|-------|
+| D1 | Forma de la vista de perfil | **Una ruta propia** (`/admin/profile`), no un desplegable del sidebar: en desktop el sidebar es un rail de íconos de 80 px (S2) |
+| D2 | Dónde vive «Ver la tienda» | **Topbar, junto a la marca** (izquierda), como enlace a `/catalog`: es navegación hacia afuera del panel, no una sección del panel (S4) |
+| D3 | Forma del badge de cuenta | **`DropdownMenu` de shadcn** con un trigger circular (ícono `User`, fondo `muted`) y `align="end"`; el contenido lleva identidad, «Mi perfil» y «Salir» (S5) |
+| D4 | Identidad en el desplegable | **Nombre y correo** de la sesión, en la etiqueta del desplegable: el topbar ya no muestra el nombre suelto (S5) |
+| D5 | Rutas de las opciones personales | **Alias en el panel** (`/admin/sessions`, `/admin/two-factor`) que montan las mismas pantallas; las públicas quedan para el comprador (S6) |
+| D6 | Política de permisos | **No cambia**: `/admin/password` sigue siendo del dueño (`canManageStaff`). La card lleva a esa ruta y quien no sea el dueño ve la pantalla de «no tienes acceso», igual que hoy con el link del sidebar |
+| D7 | Componente nuevo | **`DropdownMenu` del CLI de shadcn** (`radix-nova`), con el import de `cn` repuntado a `@/lib/utils`, que es la convención documentada en `src/lib/utils.ts` |
+| D8 | El topbar en el teléfono | **Etiqueta corta del botón de avisos** («Activar avisos» en móvil, la larga en desktop) y **gaps más cortos** en el grupo derecho. El botón de «Desactivar avisos» queda como estaba: ya es corto |
+
+## Tasks
+
+| ID | Specs | Qué | Ruta | Commit |
+|---|---|---|---|---|
+| **T1** | S1-S10 | Tracker de la feature y rama `feat/perfil-admin` | inline | — |
+| **T2** | S5, D3, D7 | `components/ui/dropdown-menu.tsx`: el componente del CLI de shadcn, con `cn` repuntado a `@/lib/utils` | inline | — |
+| **T3** | S2, S3 | Página `/admin/profile`: identidad de la cuenta + grid de cards con las tres opciones personales | inline | — |
+| **T4** | S6 | Rutas: `/admin/profile`, `/admin/sessions` y `/admin/two-factor` dentro del panel | inline | — |
+| **T5** | S4, S5, S10 | Layout: el sidebar deja «Ver la tienda» y las tres opciones y gana «Mi perfil»; el topbar gana «Ver la tienda» y el badge de cuenta en lugar del botón «Salir»; el topbar entra en 375 px | inline | — |
+| **T6** | S9 | Verificación: `typecheck` + `build` del web y revisión en navegador de los cuatro hechos | inline | — |
+| **T7** | S1-S10 | Cierre: tracker actualizado y espejo en Engram | inline | — |
+
+### Orden y rebanadas
+
+El orden importa porque la página necesita su ruta (T4) para ser alcanzable, y el layout (T5) depende de la página
+para que el link del sidebar apunte a algo real:
+
+1. **T2** (el primitive, sin comportamiento) → **T3** (la vista) → **T4** (las rutas: recién acá la vista es
+   alcanzable) → **T5** (el layout: el sidebar, el topbar y el badge) → **T6** (verificación) → **T7** (cierre).
+
+T2+T3+T4 caben en un commit de work unit por debajo de las 400 líneas; T5 va en su propio commit (cambia el
+comportamiento del layout) y T6/T7 no tocan código de la app.
+
+## Riesgos y deuda declarada
+
+1. **La card de «Cambiar contraseña» puede terminar en un «no tienes acceso»**: la ruta `/admin/password` está
+   restringida al dueño (`canManageStaff`) y ese permiso no se cambió (D6). El comportamiento es **el mismo que
+   hoy** con el link del sidebar: el empleado ve la explicación de que no tiene acceso. Si el dueño quiere que el
+   equipo también cambie su contraseña, la decisión es de política del API, no de esta feature.
+2. **Sin runner de tests**: la regresión de «el badge despliega el menú» o de «la card lleva a la ruta
+   correcta» no la atrapa ninguna prueba automática. La verificación de esta feature es **manual, automatizada
+   en navegador** (Chromium headless), no una prueba que queda en el repo.
+3. **Componente nuevo del registry**: `DropdownMenu` entra por el CLI de shadcn. El CLI además quiso instalar el
+   paquete npm `cn` (que este repo **no** usa: la utilidad es local). Eso se revirtió: el `package.json` quedó
+   sin cambios y el import del componente apunta a `@/lib/utils`, como manda la convención de
+   `src/lib/utils.ts`.
+4. **Rutas duplicadas por layout**: `/sessions` y `/two-factor` (públicas) y `/admin/sessions` y
+   `/admin/two-factor` (del panel) montan **las mismas páginas**. Es a propósito (D5): la persona del panel no
+   sale del panel, y el comprador sigue teniendo sus pantallas de cuenta en la tienda. El costo es que hay dos
+   direcciones para la misma pantalla.
+5. **El botón «Salir» desaparece del topbar**: el logout sigue disponible, pero **dentro del desplegable** (S5).
+   Quien lo buscaba como botón lo tiene que abrir; la sesión se cierra igual y el foco vuelve al badge.
+6. **El topbar del panel se desbordaba en el teléfono, y ahora no**: con el contenido de antes (el nombre de la
+   persona, el botón «Salir» y el botón largo de avisos) el header medía **486 px** en una pantalla de 375 px: el
+   documento se desplazaba de lado y el botón «Salir» quedaba **fuera de la pantalla**. Con el badge de cuenta en
+   lugar de la etiqueta y el nombre, bajó a 447 px, y con la etiqueta corta del botón de avisos (D8) y los gaps
+   más cortos, **entra entero en 375 px**: el badge se ve sin desplazar la página. La diferencia está medida en
+   el navegador, no estimada.
+7. **La captura de pantalla del navegador se rompió a mitad de la revisión**: el Chromium headless empezó a
+   colgar en `Page.captureScreenshot` (también en una página en blanco, y también con el binario `headless-shell`
+   y con `--disable-gpu`), sin que el código del panel tuviera nada que ver: el fallo era del entorno. Las
+   **comprobaciones** (texto del DOM, URL, estado del menú) siguieron corriendo y son las que dan el veredicto;
+   las capturas que sí salieron, de la vista de perfil, del desplegable y del móvil, son de antes de los últimos
+   retoques de espaciado (D8).
+
+## Fuera de alcance
+
+- El **API** (`pedidos-api`): sin endpoints nuevos, sin migraciones, sin cambios de DTO.
+- El **layout público**: el botón «Salir» de la tienda y las pantallas de cuenta del comprador quedan como
+  están; el badge de cuenta es solo del panel.
+- La **política de permisos** de `/admin/password` (D6).
+- Editar los datos de la cuenta (nombre, correo, teléfono): la vista de perfil **los muestra**, no los edita.
+- Un **avatar real**: el badge es el ícono de usuario, no la foto (el usuario no tiene foto subida).
+
+## Log
+
+- **L1 — 2026-11-25 — Petición original (verbatim)**: *"implementa para el panel de administracion un menu el
+  sidebar tipo 'profile' donde sea una vista que agrupe las opciones de la imagen como divs o cards, bueno el de
+  ver la tienda seria mejor moverlo a el topbar pero las otras opcines si son netamente de perfil y configuraciones
+  personales. incluso yo digo moverlo como un menu en le top bar y ne vez de mostrar el boton de salir seria un
+  badge con un icono de user y que al desplegar muestre la opcion de mi perfil y logout"*.
+- **L2 — 2026-11-25 — T2**: entra `src/components/ui/dropdown-menu.tsx`, generado por `npx shadcn add
+  dropdown-menu` (style `radix-nova`). El CLI quiso instalar el paquete npm `cn` y cambiar el import a `from
+  "cn"`: se revirtió (`package.json` y `package-lock.json` sin cambios) y el import quedó en `@/lib/utils`, que es
+  lo que dice la convención del repo en `src/lib/utils.ts`.
+- **L3 — 2026-11-25 — T3 y T4**: nace `src/pages/admin/profile.tsx` (`AdminProfilePage`): un h1 «Mi perfil», una
+  card con la identidad (nombre, correo y rol) y un grid de **tres cards** con las opciones personales
+  («Cambiar contraseña», «Mis sesiones» y «Verificación en dos pasos»), cada una con ícono, título y la frase
+  que explica qué hace. La card es clickable en toda su superficie con el patrón del enlace estirado
+  (`after:absolute after:inset-0`): el ancla real conserva el foco, el middle click y el teclado. En el
+  `router.tsx` entran tres rutas del panel: `/admin/profile`, `/admin/sessions` y `/admin/two-factor` (las dos
+  últimas montan las mismas pantallas que las públicas, para que la persona no salga del panel).
+- **L4 — 2026-11-25 — T5**: el sidebar deja de tener «Ver la tienda» y las tres opciones sueltas, y gana una sola
+  entrada, **«Mi perfil»**, en el pie (icono `User`). El topbar gana el enlace **«Ver la tienda»** (icono de
+  cesta, a `/catalog`) junto a la marca, y el botón «Salir» se sustituye por el **badge de cuenta**
+  (`src/components/layout/account-menu.tsx`): un trigger circular con el icono de usuario que abre un
+  `DropdownMenu` con la identidad (nombre y correo), **«Mi perfil»** y **«Salir»** (este último con variante
+  `destructive`). En el móvil, el enlace «Ver la tienda» se queda solo con el icono (la etiqueta queda para los
+  lectores de pantalla) y el botón de avisos del negocio dice «Activar avisos» en vez de «Activar avisos de
+  pedidos» (D8).
+- **L5 — 2026-11-25 — T6 (verificación)**: `npm run typecheck` y `npm run build` del web en verde. La revisión en
+  navegador se hizo con **Chromium headless** contra el stack local (API en `:3000`, web en `vite --port 5199`
+  sobre `VITE_API_PROXY_TARGET=http://localhost:3000`), con la sesión del dueño. **22 comprobaciones en verde**:
+  (1) la vista de perfil abre con su h1 y sus tres cards; (2) el sidebar tiene «Mi perfil» y ya **no** tiene
+  «Ver la tienda» ni las tres opciones sueltas; (3) el topbar tiene «Ver la tienda» y el badge, y **no** tiene el
+  botón «Salir»; (4) el desplegable muestra nombre, correo, «Mi perfil» y «Salir», y «Mi perfil» abre
+  `/admin/profile`; (5) cada card abre su pantalla **dentro del panel** (`/admin/password`, `/admin/sessions`,
+  `/admin/two-factor`); (6) «Ver la tienda» del topbar abre `/catalog`; (7) en 375 px el drawer móvil tiene
+  «Mi perfil» y el badge despliega el menú. La consola no reporta errores (salvo el 401 esperado de `/auth/me`
+  antes de iniciar sesión). **La captura de pantalla se rompió a mitad de la revisión** (Riesgo 7): el
+  Chromium headless empezó a colgar en `Page.captureScreenshot`, también fuera de la app, así que las últimas
+  capturas no se pudieron rehacer; las comprobaciones del DOM no dependen de la captura y son las que dan el
+  veredicto.
