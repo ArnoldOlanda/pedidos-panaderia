@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test:routes": "node scripts/check-entry-routes.mjs",
+    "test:session": "node scripts/check-session-destination.mjs",
     "test": "echo 'no tests yet' && exit 0"
   },
   "dependencies": {

@@ -113,6 +113,7 @@ const NAV_ITEMS = [
 export function AdminLayout() {
   const expired = useAuth((s) => s.expired);
   const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const permissions = usePermissions();
   const navigate = useNavigate();
@@ -146,12 +147,15 @@ export function AdminLayout() {
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    const destination = sessionEndedDestination(expiredRole);
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
     navigate(destination.to, {
       replace: true,
       state: destination.state,
     });
-  }, [expired, expiredRole, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, expiredReason, acknowledgeExpiry, navigate]);
 
   // The drawer closes whenever the route changes: `NavLink` is the only
   // way to navigate in the SPA, so the pathname change is the canonical

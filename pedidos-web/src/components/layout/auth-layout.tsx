@@ -20,6 +20,7 @@ import { useAuth } from '../../store/auth';
 export function AuthLayout() {
   const expired = useAuth((s) => s.expired);
   const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const navigate = useNavigate();
   const matches = useMatches();
@@ -41,12 +42,15 @@ export function AuthLayout() {
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    const destination = sessionEndedDestination(expiredRole);
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
     navigate(destination.to, {
       replace: true,
       state: destination.state,
     });
-  }, [expired, expiredRole, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, expiredReason, acknowledgeExpiry, navigate]);
 
   return (
     <div

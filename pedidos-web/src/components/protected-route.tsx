@@ -19,6 +19,7 @@ export function ProtectedRoute({
 }) {
   const status = useAuth((s) => s.status);
   const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const permissions = usePermissions();
   if (status === 'idle' || status === 'loading') {
     // A live region has to pre-exist and announce its own content change. This
@@ -35,8 +36,15 @@ export function ProtectedRoute({
      * The session is gone. A buyer goes back to the public web (the shop is
      * open without a session); the team goes to the door. Somebody who never
      * signed in goes to the door as well.
+     *
+     * The destination is read from the store —the role and the reason of the
+     * session that ended— so it does not depend on which navigation wins the
+     * race with the one of the layout.
      */
-    const destination = sessionEndedDestination(expiredRole);
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
     return (
       <Navigate to={destination.to} replace state={destination.state ?? undefined} />
     );

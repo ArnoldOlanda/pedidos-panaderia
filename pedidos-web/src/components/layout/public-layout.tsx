@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ export function PublicLayout() {
   const user = useAuth((s) => s.user);
   const expired = useAuth((s) => s.expired);
   const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const logout = useLogout();
   const resend = useResendVerification();
@@ -43,17 +44,22 @@ export function PublicLayout() {
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    const destination = sessionEndedDestination(expiredRole);
+    const destination = sessionEndedDestination(expiredRole, expiredReason ?? 'expired');
     navigate(destination.to, {
       replace: true,
       state: destination.state,
     });
-  }, [expired, expiredRole, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, expiredReason, acknowledgeExpiry, navigate]);
 
   // The session of a buyer just closed: the shop says it once, and forgets
   // the flag so a reload does not repeat it.
+  const sessionNoticeShown = useRef(false);
   useEffect(() => {
     if (!location.state?.sessionClosed) return;
+    // The effect can run twice in development (StrictMode): the notice is
+    // shown once.
+    if (sessionNoticeShown.current) return;
+    sessionNoticeShown.current = true;
     toast.info(SESSION_CLOSED_MESSAGE);
     navigate(`${location.pathname}${location.search}`, {
       replace: true,

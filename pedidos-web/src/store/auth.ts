@@ -99,9 +99,23 @@ interface AuthState {
    * role of the session that ended, not the role of nobody.
    */
   expiredRole: AuthUserRole | null;
+  /**
+   * How the session ended: it fell on its own (`expired`) or the person
+   * closed it with the «Salir» button (`closed`).
+   *
+   * It is read together with the role, because the two decide where the
+   * person lands, and that decision has to survive the transition: the
+   * guards of the routes and the logout read the same place.
+   */
+  expiredReason: 'expired' | 'closed' | null;
   setContext: (context: AuthContext) => void;
   setStatus: (status: AuthStatus) => void;
-  clear: () => void;
+  /**
+   * The person closed the session on purpose: the context is dropped, but
+   * the role and the reason are kept, because they decide where they land
+   * (the buyer goes back to the shop).
+   */
+  endSession: () => void;
   expireSession: () => void;
   acknowledgeExpiry: () => void;
 }
@@ -113,6 +127,7 @@ export const useAuth = create<AuthState>((set) => ({
   status: 'idle',
   expired: false,
   expiredRole: null,
+  expiredReason: null,
   setContext: (context) =>
     set({
       user: context.user,
@@ -121,17 +136,19 @@ export const useAuth = create<AuthState>((set) => ({
       status: 'authenticated',
       expired: false,
       expiredRole: null,
+      expiredReason: null,
     }),
   setStatus: (status) => set({ status }),
-  clear: () =>
-    set({
+  endSession: () =>
+    set((state) => ({
       user: null,
       business: null,
       permissions: null,
       status: 'unauthenticated',
       expired: false,
-      expiredRole: null,
-    }),
+      expiredRole: state.user?.role ?? null,
+      expiredReason: 'closed',
+    })),
   expireSession: () =>
     set((state) => ({
       user: null,
@@ -140,6 +157,7 @@ export const useAuth = create<AuthState>((set) => ({
       status: 'unauthenticated',
       expired: true,
       expiredRole: state.user?.role ?? null,
+      expiredReason: 'expired',
     })),
   acknowledgeExpiry: () => set({ expired: false }),
 }));

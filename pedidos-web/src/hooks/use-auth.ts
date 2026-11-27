@@ -69,7 +69,7 @@ function forgetUserData(queryClient: ReturnType<typeof useQueryClient>): void {
 
 /** Ends the current session. */
 export function useLogout() {
-  const clear = useAuth((s) => s.clear);
+  const endSession = useAuth((s) => s.endSession);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
@@ -80,7 +80,7 @@ export function useLogout() {
       // The role is read before the context is dropped: it decides where the
       // person lands. A buyer goes back to the shop, the team to the door.
       const role = useAuth.getState().user?.role ?? null;
-      clear();
+      endSession();
       forgetUserData(queryClient);
       const destination = sessionEndedDestination(role, 'closed');
       navigate(destination.to, { replace: true, state: destination.state });
@@ -91,17 +91,18 @@ export function useLogout() {
 
 /**
  * Ends every session of the user, on every device. The current one is
- * included, so the person ends up on the login page.
+ * included, so the person ends up out of the app: a buyer in the shop, the
+ * team at the door.
  */
 export function useLogoutAll() {
-  const clear = useAuth((s) => s.clear);
+  const endSession = useAuth((s) => s.endSession);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
     mutationFn: () => logoutAllRequest(),
     onSettled: () => {
       const role = useAuth.getState().user?.role ?? null;
-      clear();
+      endSession();
       forgetUserData(queryClient);
       const destination = sessionEndedDestination(role, 'closed');
       navigate(destination.to, { replace: true, state: destination.state });

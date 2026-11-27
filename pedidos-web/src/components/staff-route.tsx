@@ -23,6 +23,7 @@ export function StaffRoute({
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const permissions = usePermissions();
 
   if (status === 'idle' || status === 'loading') {
@@ -39,7 +40,10 @@ export function StaffRoute({
   if (status === 'unauthenticated') {
     // The session is gone: the person goes where they belong. A buyer goes
     // back to the public web; the team goes to the door.
-    const destination = sessionEndedDestination(expiredRole);
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
     return (
       <Navigate to={destination.to} replace state={destination.state ?? undefined} />
     );
