@@ -1,63 +1,121 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { MAILER_PROVIDERS, type MailerProvider } from '../../config/env.schema';
+import {
+  MailerModule,
+  MailerService,
+  type MailerOptions,
+} from '@nestjs-modules/mailer';
+import {
+  resolveMailConfig,
+  type MailConfig,
+  type MailEnvInput,
+} from '../../config/mail.config';
 import { MAILER, type Mailer } from './mailer';
-import { NoopMailer } from './noop.mailer';
+import { LogMailer } from './log.mailer';
 import { ResendMailer } from './resend.mailer';
+import { SmtpMailer, type SmtpTransport } from './smtp.mailer';
+
+/** The mail settings of the environment, as the configuration layer sees them. */
+function readEnv(config: ConfigService): MailEnvInput {
+  return {
+    MAILER_PROVIDER: config.get<string>('MAILER_PROVIDER'),
+    NODE_ENV: config.get<string>('NODE_ENV'),
+    MAIL_FROM: config.get<string>('MAIL_FROM'),
+    SMTP_URL: config.get<string>('SMTP_URL'),
+    RESEND_API_KEY: config.get<string>('RESEND_API_KEY'),
+  };
+}
+
+/**
+ * The transport the community module uses.
+ *
+ * Only the SMTP provider talks to it: the log and the Resend providers send
+ * the message by themselves, so the transport stays inert instead of opening
+ * a connection to a server that is not there.
+ */
+function createTransport(mailConfig: MailConfig): MailerOptions['transport'] {
+  if (mailConfig.provider === 'smtp' && mailConfig.smtp) {
+    const { host, port, secure, user, password } = mailConfig.smtp;
+    return {
+      host,
+      port,
+      secure,
+      // Nodemailer names the password of the user `pass`.
+      auth: { user, pass: password },
+    };
+  }
+
+  return { jsonTransport: true };
+}
+
+/**
+ * The options of the community module: the transport that sends the
+ * messages and the sender they leave from.
+ */
+export function createMailerOptions(config: ConfigService): MailerOptions {
+  const mailConfig = resolveMailConfig(readEnv(config));
+
+  return {
+    defaults: { from: mailConfig.from },
+    transport: createTransport(mailConfig),
+  };
+}
 
 /**
  * Builds the mailer the environment asks for, and refuses the configurations
  * that would leak a secret.
  *
- * The `none` provider writes the message to the server log instead of
+ * The `log` provider writes the message to the server log instead of
  * sending it, and the message of a password reset or of the credentials of
- * the team carries
- * the link that gives access to the account. In production that means the
- * token ends up in the log of the server, so the application refuses to
- * start with that provider instead of pretending that the mail was sent.
+ * the team carries the link that gives access to the account. In production
+ * that means the token ends up in the log of the server, so the application
+ * refuses to start with that provider instead of pretending that the mail
+ * was sent.
+ *
+ * The rules live in the configuration layer (`resolveMailConfig`), so the
+ * application stops at startup with the same message no matter which of the
+ * two paths reaches the configuration.
  */
-export function createMailer(config: ConfigService): Mailer {
-  const provider = (
-    config.get<string>('MAILER_PROVIDER') ?? 'none'
-  ).toLowerCase();
-  const isProd = config.get<string>('NODE_ENV') === 'production';
+export function createMailer(
+  config: ConfigService,
+  mailerService?: SmtpTransport,
+): Mailer {
+  const mailConfig = resolveMailConfig(readEnv(config));
 
-  if (!MAILER_PROVIDERS.includes(provider as MailerProvider)) {
-    throw new Error(
-      `MAILER_PROVIDER "${provider}" is not a known provider. Use one of: ${MAILER_PROVIDERS.join(', ')}`,
-    );
-  }
-
-  if (isProd && provider === 'none') {
-    throw new Error(
-      'MAILER_PROVIDER="none" is not allowed in production: the password reset ' +
-        'and the credentials of the team would be written to the server log. Set ' +
-        'MAILER_PROVIDER=resend with RESEND_API_KEY and MAIL_FROM.',
-    );
-  }
-
-  if (provider === 'resend') {
-    const apiKey = config.get<string>('RESEND_API_KEY');
-    if (!apiKey) {
-      throw new Error(
-        'RESEND_API_KEY is required when MAILER_PROVIDER is "resend"',
-      );
+  switch (mailConfig.provider) {
+    case 'smtp': {
+      if (!mailerService) {
+        throw new Error(
+          'The SMTP mailer needs the mailer service of @nestjs-modules/mailer.',
+        );
+      }
+      return new SmtpMailer(mailerService);
     }
-    const from =
-      config.get<string>('MAIL_FROM') ?? 'Pedidos <noreply@example.com>';
-    return new ResendMailer(apiKey, from);
+    case 'resend': {
+      // The key was already required by the configuration layer.
+      const apiKey = (config.get<string>('RESEND_API_KEY') ?? '').trim();
+      return new ResendMailer(apiKey, mailConfig.from);
+    }
+    default:
+      return new LogMailer();
   }
-
-  return new NoopMailer();
 }
 
 @Module({
-  imports: [ConfigModule],
+  imports: [
+    ConfigModule,
+    MailerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => createMailerOptions(config),
+    }),
+  ],
   providers: [
     {
       provide: MAILER,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => createMailer(config),
+      inject: [ConfigService, MailerService],
+      useFactory: (config: ConfigService, mailerService: MailerService) =>
+        createMailer(config, mailerService),
     },
   ],
   exports: [MAILER],

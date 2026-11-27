@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createMailer } from './mail.module';
-import { NoopMailer } from './noop.mailer';
+import { LogMailer } from './log.mailer';
 import { ResendMailer } from './resend.mailer';
 
 interface FetchCall {
@@ -98,7 +98,7 @@ describe('createMailer', () => {
     const mailer = createMailer(
       config({ NODE_ENV: 'development', MAILER_PROVIDER: 'none' }),
     );
-    expect(mailer).toBeInstanceOf(NoopMailer);
+    expect(mailer).toBeInstanceOf(LogMailer);
   });
 
   it('requires the API key when the provider is resend', () => {
@@ -121,11 +121,11 @@ describe('createMailer', () => {
   });
 });
 
-describe('NoopMailer', () => {
+describe('LogMailer', () => {
   it('logs the recipient and the link so the flow can be tested without a provider', async () => {
     const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
 
-    await new NoopMailer().send(
+    await new LogMailer().send(
       'ana@example.com',
       'Restablecer contraseña',
       'https://pedidos.example.com/reset-password?token=abc',

@@ -82,9 +82,7 @@ function isProduction(env: MailEnvInput): boolean {
  * The provider the environment asks for, or null when it asks for one that
  * does not exist.
  */
-function readProvider(
-  raw: string,
-): MailProvider | null | 'unknown' {
+function readProvider(raw: string): MailProvider | 'unknown' {
   const value = raw.trim().toLowerCase();
   if (!value) return 'log';
   if (value === LEGACY_LOG_PROVIDER) return 'log';
