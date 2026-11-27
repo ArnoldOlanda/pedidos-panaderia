@@ -8,6 +8,7 @@ import { useAuth } from '../../store/auth';
 import { useCartTotalUnits } from '../../hooks/use-cart';
 import { useLogout, useResendVerification } from '../../hooks/use-auth';
 import { PHOTO_CREDIT_LINE } from '../../lib/photos';
+import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
 import { PushBrowserHint, PushToggle } from '../push-toggle';
 
 /**
@@ -37,7 +38,7 @@ export function PublicLayout() {
     acknowledgeExpiry();
     navigate('/login', {
       replace: true,
-      state: { message: 'Esta sesión ya no está activa. Ingresa de nuevo' },
+      state: { message: SESSION_EXPIRED_MESSAGE },
     });
   }, [expired, acknowledgeExpiry, navigate]);
 

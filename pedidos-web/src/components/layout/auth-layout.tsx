@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useMatches, useNavigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
+import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
 import { useAuth } from '../../store/auth';
 
 /**
@@ -19,22 +20,30 @@ import { useAuth } from '../../store/auth';
 export function AuthLayout() {
   const expired = useAuth((s) => s.expired);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
-  const location = useLocation();
-
-  // The door of the team is not the door of the shop: the way out of here
-  // is the store, and the way into the panel is the other door.
-  const isStaffEntry = location.pathname === '/admin/login';
+  const navigate = useNavigate();
+  const matches = useMatches();
 
   /*
-   * A 401 with a live session means the session is gone. The shop layouts
-   * send the person to this screen with the reason in the navigation state;
-   * here the flag is only acknowledged, so it does not stay lit and make the
-   * next public page redirect with an old message.
+   * The door of the team is asked to the route that answered, not to the
+   * address in the bar: a trailing slash or a renamed path does not break
+   * the door. The id lives in the router.
+   */
+  const isStaffEntry = matches.some((match) => match.id === 'staff-entry');
+
+  /*
+   * A 401 with a live session means the session is gone: the person is sent
+   * to the entrance with the reason, exactly like in the shop and in the
+   * panel. The flag is acknowledged at the same time, so the next public
+   * page does not redirect with an old message.
    */
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-  }, [expired, acknowledgeExpiry]);
+    navigate('/login', {
+      replace: true,
+      state: { message: SESSION_EXPIRED_MESSAGE },
+    });
+  }, [expired, acknowledgeExpiry, navigate]);
 
   return (
     <div
@@ -42,12 +51,14 @@ export function AuthLayout() {
       className="flex min-h-screen flex-col bg-background text-foreground"
     >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-8 sm:px-6">
-        <Link
-          to="/"
-          className="font-heading text-base font-semibold tracking-tight whitespace-nowrap sm:text-lg"
-        >
-          Pedidos Panadería
-        </Link>
+        <header>
+          <Link
+            to="/"
+            className="font-heading text-base font-semibold tracking-tight whitespace-nowrap sm:text-lg"
+          >
+            Pedidos Panadería
+          </Link>
+        </header>
 
         <main className="flex flex-1 items-center justify-center py-10">
           <Outlet />
@@ -62,12 +73,14 @@ export function AuthLayout() {
             already in the card of the form, and it is not repeated here.
           */}
           {!isStaffEntry && (
-            <Link
-              to="/admin/login"
-              className="motion-link w-fit hover:text-foreground"
-            >
-              Panel del negocio
-            </Link>
+            <nav aria-label="Accesos de la entrada">
+              <Link
+                to="/admin/login"
+                className="motion-link w-fit hover:text-foreground"
+              >
+                Panel del negocio
+              </Link>
+            </nav>
           )}
         </footer>
       </div>

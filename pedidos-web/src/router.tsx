@@ -63,8 +63,15 @@ export const router = createBrowserRouter([
        * The door of the team. It lives outside the panel: it is an entrance
        * for the people who work with the business, and it is open to the
        * visitors that are not signed in.
+       *
+       * The id is how the layout of the entrance knows which door it is
+       * showing, without guessing from the address.
        */
-      { path: '/admin/login', element: <LoginPage variant="staff" /> },
+      {
+        path: '/admin/login',
+        id: 'staff-entry',
+        element: <LoginPage variant="staff" />,
+      },
     ],
   },
   {
