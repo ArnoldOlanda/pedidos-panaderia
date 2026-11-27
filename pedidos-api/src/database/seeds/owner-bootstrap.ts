@@ -3,13 +3,12 @@ import { hashPassword } from '../../modules/auth/password-hash';
 /**
  * The environment the owner of the business comes from.
  *
- * All three values are optional: without them there is no account to log in
+ * Both values are optional: without them there is no account to log in
  * with, and the seed says so instead of inventing a credential.
  */
 export interface OwnerEnv {
   OWNER_EMAIL?: string | null;
   OWNER_PASSWORD?: string | null;
-  OWNER_NAME?: string | null;
 }
 
 /** The fields the owner row is created with. */
@@ -60,7 +59,13 @@ export interface OwnerBootstrapResult {
   reason?: string;
 }
 
-/** The name of the owner when the environment does not give one. */
+/**
+ * The name the owner account is created with.
+ *
+ * The environment does not decide it: the name is a thing the owner can
+ * change later from the panel, so the seed only needs a name that is not
+ * empty.
+ */
 const DEFAULT_OWNER_NAME = 'Dueño';
 
 /**
@@ -81,7 +86,6 @@ export async function bootstrapOwner(
 ): Promise<OwnerBootstrapResult> {
   const email = (env.OWNER_EMAIL ?? '').trim().toLowerCase();
   const password = env.OWNER_PASSWORD ?? '';
-  const name = (env.OWNER_NAME ?? '').trim();
 
   const missing: string[] = [];
   if (!email) missing.push('OWNER_EMAIL');
@@ -121,7 +125,7 @@ export async function bootstrapOwner(
   const passwordHash = await hashPassword(password);
   const created = await store.save(
     store.create({
-      name: name || DEFAULT_OWNER_NAME,
+      name: DEFAULT_OWNER_NAME,
       email,
       passwordHash,
       role: 'OWNER',

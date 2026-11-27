@@ -170,8 +170,4 @@ export class EnvSchema {
   @IsOptional()
   @IsString()
   OWNER_PASSWORD?: string;
-
-  @IsOptional()
-  @IsString()
-  OWNER_NAME?: string;
 }

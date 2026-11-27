@@ -65,7 +65,6 @@ describe('the bootstrap of the owner', () => {
     const result = await bootstrapOwner(store, 'business-1', {
       OWNER_EMAIL: '  Dueño@Example.com ',
       OWNER_PASSWORD: 'correct horse battery staple',
-      OWNER_NAME: 'Ana Dueña',
     });
 
     expect(result.status).toBe('created');
@@ -73,7 +72,7 @@ describe('the bootstrap of the owner', () => {
     expect(store.saved).toHaveLength(1);
     expect(store.saved[0]).toMatchObject({
       email: 'dueño@example.com',
-      name: 'Ana Dueña',
+      name: 'Dueño',
       role: 'OWNER',
       businessId: 'business-1',
       isActive: true,

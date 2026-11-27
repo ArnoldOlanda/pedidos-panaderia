@@ -131,7 +131,6 @@ is what creates it, and it reads the account from the environment:
 ```
 OWNER_EMAIL=you@example.com
 OWNER_PASSWORD=a-long-password-of-your-own
-OWNER_NAME=optional name
 ```
 
 Set `OWNER_EMAIL` and `OWNER_PASSWORD` **before the first deploy**: the seed

@@ -44,7 +44,6 @@ export interface EnvValidated {
   PASSWORD_RESET_TTL_SECONDS?: string;
   OWNER_EMAIL?: string;
   OWNER_PASSWORD?: string;
-  OWNER_NAME?: string;
 }
 
 export class EnvValidationError extends Error {

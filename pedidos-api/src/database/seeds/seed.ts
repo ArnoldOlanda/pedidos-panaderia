@@ -97,7 +97,6 @@ async function main(): Promise<void> {
   const result = await bootstrapOwner(ownerStore(repo), business.id, {
     OWNER_EMAIL: env.OWNER_EMAIL,
     OWNER_PASSWORD: env.OWNER_PASSWORD,
-    OWNER_NAME: env.OWNER_NAME,
   });
 
   if (result.status === 'created') {
