@@ -83,12 +83,12 @@ sesión vencida).
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S14 | Tracker de la feature + rama `feat/login-layout-independiente` + espejo en Engram | inline | — |
-| **T2** | S2, S5, S6, D2, D4, D5 | `AuthLayout`: chrome mínimo (wordmark, `Outlet` centrado, línea de pie propia con «Panel del negocio»), `data-view="public"`, `Toaster` propio y guard de `expired` | inline | — |
-| **T3** | S7, D8 | Rutas: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email` y `/admin/login` pasan al layout de entrada; salen del grupo público | inline | — |
-| **T4** | S11, D7 | `PublicLayout`: fuera la rama `isStaffEntry` y sus dos consecuencias | inline | — |
-| **T5** | S5 | Puertas: «Panel del negocio» en la entrada del comprador, «Volver a la tienda» en la del equipo (la card de login ya lo tiene: se revisa que quede reachable sin el footer) | inline | — |
-| **T6** | S14 | Verificación: `typecheck` + `build` del web; revisión en navegador de las seis pantallas de entrada (desktop y mobile), regresión diferencial de las páginas públicas y redireccionamiento por sesión vencida | inline | — |
+| **T1** | S1-S14 | Tracker de la feature + rama `feat/login-layout-independiente` + espejo en Engram | inline | `410c067` |
+| **T2** | S2, S5, S6, D2, D4, D5 | `AuthLayout`: chrome mínimo (wordmark, `Outlet` centrado, línea de pie propia con «Panel del negocio»), `data-view="public"`, `Toaster` propio y guard de `expired` | inline | `92b0078` |
+| **T3** | S7, D8 | Rutas: `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email` y `/admin/login` pasan al layout de entrada; salen del grupo público | inline | `92b0078` |
+| **T4** | S11, D7 | `PublicLayout`: fuera la rama `isStaffEntry` y sus dos consecuencias | inline | `92b0078` |
+| **T5** | S5 | Puertas: «Panel del negocio» en la línea de pie de la entrada del comprador; «Volver a la tienda» en la card del equipo | inline | `92b0078` |
+| **T6** | S14 | Verificación: `typecheck` + `build` del web; revisión en navegador de las seis pantallas de entrada (desktop y mobile), regresión diferencial de las páginas públicas y redireccionamiento por sesión vencida | inline | `92b0078` |
 | **T7** | S12, S14 | Verificación independiente del diff (riesgo 3: se toca `PublicLayout`, que sirve a todas las páginas públicas) | subagente `gentle-ai-verify` | — |
 | **T8** | S1-S14 | Cierre: tracker actualizado y espejo en Engram | inline | — |
 
@@ -107,8 +107,7 @@ código. T7 va aparte porque la revisión mira el diff del work unit.
 
 1. `npm run typecheck` y `npm run build` en `pedidos-web` en verde.
 2. Chromium headless contra el stack local (API en `:3000`, web con `vite --port 5199` sobre
-   `VITE_API_PROXY_TARGET=http://localhost:3000`):
-   - `/login`: sin header de tienda (no «Ver el catálogo», no «Carrito», no «Ingresar»), sin footer de tienda
+   `VITE_API_PROXY_TARGET=http://localhost:3000`):   - `/login`: sin header de tienda (no «Ver el catálogo», no «Carrito», no «Ingresar»), sin footer de tienda
      (no aviso de push, no crédito de fotos), con wordmark, línea de pie propia y «Panel del negocio».
    - `/admin/login`: misma chrome independiente; la copia dice «Acceso del equipo» y el enlace de vuelta a la tienda está.
    - `/register`, `/forgot-password`, `/reset-password`, `/verify-email` (sin token): mismo layout, sin chrome
@@ -159,6 +158,33 @@ código. T7 va aparte porque la revisión mira el diff del work unit.
   paleta de la tienda, 3 - si fuera de alcance"*. Confirma las tres decisiones del plan: **D1** (toda la familia de
   entradas se mueve), **D4** (se mantiene la paleta de la tienda, `data-view="public"`) y **D10/S8**
   (`two-factor` y `/admin/two-factor` quedan fuera de alcance).
+- **L4 — 2026-11-27 — Implementación (T2-T5)**: `AuthLayout` (`pedidos-web/src/components/layout/auth-layout.tsx`)
+  monta una columna angosta (`max-w-md`) con el wordmark que va a `/`, la tarjeta del formulario en el medio y una
+  línea de pie propia con el nombre del negocio y el enlace **«Panel del negocio»** (sólo en la puerta del
+  comprador: en la del equipo la salida a la tienda ya está en la card y no se repite). El `Toaster` va dentro del
+  layout (el de la tienda vive en `PublicLayout`, que estas rutas ya no montan) y el flag `expired` se reconoce
+  sin redirigir. El router mete las seis entradas en un **grupo sin path** con paths absolutos
+  (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/admin/login`), así el grupo
+  público `'/'` y el grupo del panel `/admin` quedan intactos. `PublicLayout` pierde la rama `isStaffEntry` y sus
+  dos consecuencias (el enlace «Crear una cuenta» del header y el bloque de navegación de cuenta del pie), que
+  con `/admin/login` fuera del layout quedaban muertas.
+- **L5 — 2026-11-27 — Deuda preexistente que la verificación destapó (no la introduce este cambio)**: el aviso
+  «Esta sesión ya no está activa. Ingresa de nuevo» **llega** a la pantalla de ingreso cuando el 401 ocurre en una
+  página pública (verificado). Cuando el 401 ocurre en una **ruta protegida** (`/orders`), el aviso **se pierde**:
+  el `<Navigate to="/login">` de `ProtectedRoute` gana la carrera contra el `navigate()` del layout, que es el
+  que llevaba el mensaje en el estado de navegación. Se comprobó contra el código base (`7380b32`, servido en
+  `:5200`): el comportamiento es **idéntico** antes y después del cambio, así que no es una regresión de esta
+  feature. Queda como deuda a corregir aparte.
+- **L6 — 2026-11-27 — Verificación en navegador (T6)**: `npm run typecheck` y `npm run build` del web en verde.
+  Chromium headless contra el stack local (API en `:3000`, web en `:5199`), con una cuenta de comprador de prueba
+  (creada por la verificación y **borrada al final**, con sus sesiones, su log de auditoría y su verificación de
+  correo): **7/7 en verde** — (1) el login desde `/login` abre sesión y la persona aterriza en `/catalog` con el
+  aviso «Sesión iniciada»; (2) la tienda conserva su header y su footer (catálogo, carrito, fotos, push, «Panel
+  del negocio»); (3) con la sesión revocada en el servidor, un 401 manda a `/login` **con** el aviso de sesión
+  vencida; (4) la página pública siguiente no redirige (el flag `expired` no queda prendido); (5) el enlace «Panel
+  del negocio» sigue en la entrada; (6) la entrada no muestra el chrome de la tienda (ni «Ver el catálogo», ni
+  «Carrito», ni el crédito de fotos, ni el aviso de push); (7) la puerta del equipo es independiente y conserva su
+  salida a la tienda. Capturas en desktop (1280×900) y mobile (375×800).
 - **L3 — 2026-11-27 — Lectura del estado actual (evidencia)**: `src/router.tsx` monta `/login` y las demás
   pantallas de entrada como hijas del grupo `path: '/'` con `element: <PublicLayout />`; `/admin/login` es su
   propio grupo con el mismo `PublicLayout`. `PublicLayout` tiene la rama `isStaffEntry`
