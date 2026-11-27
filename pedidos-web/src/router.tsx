@@ -8,7 +8,6 @@ import { RegisterPage } from './pages/register';
 import { VerifyEmailPage } from './pages/verify-email';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { ResetPasswordPage } from './pages/reset-password';
-import { SessionsPage } from './pages/sessions';
 import { TwoFactorPage } from './pages/two-factor';
 import { CatalogPage } from './pages/catalog';
 import { HomePage } from './pages/home';
@@ -21,10 +20,12 @@ import { AdminOrdersPage } from './pages/admin/orders';
 import { AdminRecipesPage } from './pages/admin/recipes';
 import { AdminIngredientsPage } from './pages/admin/ingredients';
 import { AdminPurchasesPage } from './pages/admin/purchases';
+import { AdminSuppliersPage } from './pages/admin/suppliers';
 import { AdminInventoryPage } from './pages/admin/inventory';
-import { AdminCostsPage } from './pages/admin/costs';
+import { AdminPanelPage } from './pages/admin/panel';
 import { AdminUsersPage } from './pages/admin/users';
 import { AdminPasswordPage } from './pages/admin/password';
+import { AdminProfilePage } from './pages/admin/profile';
 import { NotFoundPage } from './pages/not-found';
 
 /**
@@ -57,14 +58,6 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <OrdersPage />
-          </ProtectedRoute>
-        ),
-      },
-      {
-        path: 'sessions',
-        element: (
-          <ProtectedRoute>
-            <SessionsPage />
           </ProtectedRoute>
         ),
       },
@@ -139,6 +132,22 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: 'suppliers',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminSuppliersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'panel',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminPanelPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: 'inventory',
         element: (
           <ProtectedRoute permission="canManageCatalog">
@@ -146,14 +155,11 @@ export const router = createBrowserRouter([
           </ProtectedRoute>
         ),
       },
-      {
-        path: 'costs',
-        element: (
-          <ProtectedRoute permission="canManageCatalog">
-            <AdminCostsPage />
-          </ProtectedRoute>
-        ),
-      },
+      /*
+       * "Costo real" is not part of the panel anymore. The address still
+       * answers, with a redirect, so a link that was saved does not die.
+       */
+      { path: 'costs', element: <Navigate to="/admin/panel" replace /> },
       {
         path: 'users',
         element: (
@@ -167,6 +173,28 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute permission="canManageStaff">
             <AdminPasswordPage />
+          </ProtectedRoute>
+        ),
+      },
+      /*
+       * The profile of the person: the settings of her own account, inside
+       * the panel. The two-step verification is mounted here too, so the
+       * person does not leave the panel to change a setting of her own
+       * account.
+       */
+      {
+        path: 'profile',
+        element: (
+          <ProtectedRoute>
+            <AdminProfilePage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'two-factor',
+        element: (
+          <ProtectedRoute>
+            <TwoFactorPage />
           </ProtectedRoute>
         ),
       },

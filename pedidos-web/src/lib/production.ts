@@ -112,34 +112,6 @@ export interface CreateBatchWasteInput {
   notes?: string;
 }
 
-/** One line of the report of the real cost. */
-export interface CostReportRow {
-  productId: string;
-  productName: string;
-  /** How many batches were made. */
-  batches: number;
-  /** How many units were made. */
-  producedUnits: number;
-  /** How many units were sold. */
-  soldUnits: number;
-  /** How many units were written off. */
-  wastedUnits: number;
-  /** How many units are still to sell. */
-  availableUnits: number;
-  /** The fifo cost of everything that was made. */
-  realCost: number;
-  /** What one unit really cost. */
-  realCostPerUnit: number;
-  /** The fifo cost of what was sold. */
-  costOfSoldUnits: number;
-  /** The money of what was sold (the price the buyer saw). */
-  revenue: number;
-  /** The fifo cost of what was thrown away. */
-  wasteCost: number;
-  /** What really stayed: revenue − costOfSoldUnits − wasteCost. */
-  realMargin: number;
-}
-
 /**
  * Writes off units of a batch: they cannot be sold anymore.
  */
@@ -151,16 +123,5 @@ export async function writeOffBatch(
     `/production/batches/${id}/waste`,
     input,
   );
-  return data;
-}
-
-/**
- * What the production really cost.
- *
- * The cost is the fifo one: what was really paid for what was made, and not
- * what the ingredient costs today.
- */
-export async function getCostReport(): Promise<CostReportRow[]> {
-  const { data } = await api.get<CostReportRow[]>('/production/costs');
   return data;
 }

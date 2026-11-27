@@ -276,9 +276,6 @@ export function CheckoutPage() {
                       ? 'Enviando…'
                       : 'Reenviar el correo de confirmación'}
                   </Button>
-                  <Button asChild variant="ghost" size="sm" className="motion-button">
-                    <Link to="/sessions">Ver mis sesiones</Link>
-                  </Button>
                 </div>
               </AlertDescription>
             </Alert>

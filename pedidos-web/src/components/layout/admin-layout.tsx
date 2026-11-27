@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChefHat,
   ClipboardList,
-  KeyRound,
-  LogOut,
+  LayoutDashboard,
   Menu,
-  MonitorSmartphone,
-  Coins,
   Package,
   PackageSearch,
   ShoppingBasket,
   ShoppingCart,
+  Truck,
   Users,
   X,
 } from 'lucide-react';
@@ -27,11 +25,11 @@ import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
-import { useLogout } from '../../hooks/use-auth';
 import { useOrderAlert } from '../../hooks/use-order-alert';
 import { primeAlertSound } from '../../lib/alert-sound';
 import { OrderAlertSoundToggle } from '../order-alert-sound-toggle';
 import { StaffPushToggle } from '../staff-push-toggle';
+import { AccountMenu } from './account-menu';
 
 // The aside and the toggler share this id so the toggler's
 // `aria-controls` always points at a real element, even when the
@@ -46,6 +44,13 @@ const SIDEBAR_ID = 'admin-sidebar';
  * always there for the screen readers and for the wide screens.
  */
 const NAV_ITEMS = [
+  {
+    to: '/admin/panel',
+    label: 'Panel',
+    icon: LayoutDashboard,
+    /** The permission the route needs; without it the entry is not shown. */
+    permission: 'canManageCatalog' as const,
+  },
   {
     to: '/admin/orders',
     label: 'Pedidos',
@@ -78,15 +83,15 @@ const NAV_ITEMS = [
     permission: 'canManageCatalog' as const,
   },
   {
-    to: '/admin/inventory',
-    label: 'Inventario',
-    icon: PackageSearch,
+    to: '/admin/suppliers',
+    label: 'Proveedores',
+    icon: Truck,
     permission: 'canManageCatalog' as const,
   },
   {
-    to: '/admin/costs',
-    label: 'Costo real',
-    icon: Coins,
+    to: '/admin/inventory',
+    label: 'Inventario',
+    icon: PackageSearch,
     permission: 'canManageCatalog' as const,
   },
   {
@@ -102,14 +107,12 @@ const NAV_ITEMS = [
  *
  * Here the staff work: the sidebar carries the navigation of the business
  * and the cart does not appear at all. The public view is one link away,
- * at the bottom of the sidebar.
+ * in the topbar.
  */
 export function AdminLayout() {
-  const user = useAuth((s) => s.user);
   const expired = useAuth((s) => s.expired);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const permissions = usePermissions();
-  const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -225,24 +228,29 @@ export function AdminLayout() {
           <Link to="/admin/orders" className="font-semibold text-primary">
             Pedidos Panadería
           </Link>
+          {/*
+            «Ver la tienda» is not a section of the panel: it is the way
+            out of it, toward the shop. It lives in the topbar, next to
+            the name of the business, and not in the sidebar with the
+            sections of the business.
+          */}
+          <Link
+            to="/catalog"
+            className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" />
+            {/* On the narrow screen the topbar has no room for the words:
+                the basket alone carries it, and the label stays for the
+                screen readers. */}
+            <span className="sr-only sm:not-sr-only">Ver la tienda</span>
+          </Link>
         </div>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-2 text-sm sm:gap-3">
           <StaffPushToggle />
           <OrderAlertSoundToggle />
-          {user && <span className="text-muted-foreground">{user.name}</span>}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={logout.isPending}
-            onClick={() => {
-              logout.mutate();
-            }}
-            className="text-muted-foreground"
-          >
-            <LogOut aria-hidden="true" />
-            Salir
-          </Button>
+          {/* The account: the badge carries the profile and the way out,
+              instead of a «Salir» button next to the name. */}
+          <AccountMenu />
         </div>
       </header>
 
@@ -300,33 +308,6 @@ export function AdminLayout() {
               },
             )}
           </nav>
-
-          <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-3">
-            <NavLink to="/catalog" className={navLinkClassName} title="Ver la tienda">
-              <ShoppingBasket aria-hidden="true" className="size-4 shrink-0" />
-              <span>Ver la tienda</span>
-            </NavLink>
-            {user && (
-              <>
-                <NavLink to="/admin/password" className={navLinkClassName} title="Cambiar contraseña">
-                  <KeyRound aria-hidden="true" className="size-4 shrink-0" />
-                  <span>Cambiar contraseña</span>
-                </NavLink>
-                <NavLink to="/sessions" className={navLinkClassName} title="Mis sesiones">
-                  <MonitorSmartphone aria-hidden="true" className="size-4 shrink-0" />
-                  <span>Mis sesiones</span>
-                </NavLink>
-                <NavLink
-                  to="/two-factor"
-                  className={navLinkClassName}
-                  title="Verificación en dos pasos"
-                >
-                  <ClipboardList aria-hidden="true" className="size-4 shrink-0" />
-                  <span>Verificación en dos pasos</span>
-                </NavLink>
-              </>
-            )}
-          </div>
         </aside>
         {/* `mx-auto` centers the column: the main is a flex item with a
             `max-w-7xl` cap, so without the auto margins the leftover space

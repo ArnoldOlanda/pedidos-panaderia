@@ -1,31 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import {
-  AlertTriangle,
-  ClipboardCheck,
-  PackageSearch,
-  ShoppingCart,
-  Trash2,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, ClipboardCheck, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import {
-  inventoryKeys,
   useCreateCount,
   useCreateWaste,
   useInventory,
   useSetMinStock,
 } from '../../hooks/use-inventory';
-import { useCreatePurchase } from '../../hooks/use-purchases';
 import { toApiError } from '../../lib/api';
-import { formatDate, formatPrecisePrice, formatPrice } from '../../lib/format';
+import { formatDate, formatPrecisePrice } from '../../lib/format';
 import { formatQuantity, INGREDIENT_UNIT_LABELS } from '../../lib/ingredients';
-import type {
-  InventoryItem,
-  PurchaseSuggestionLine,
-} from '../../lib/inventory';
-import type { CreatePurchaseInput } from '../../lib/purchases';
+import type { InventoryItem } from '../../lib/inventory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -39,10 +26,6 @@ import {
   WasteDialog,
   wasteErrorMessage,
 } from '@/components/inventory/waste-dialog';
-import {
-  PurchaseFormDialog,
-  type InitialPurchaseLine,
-} from '@/components/purchases/purchase-form-dialog';
 
 /**
  * The message of a refusal, as the person reads it.
@@ -80,22 +63,18 @@ function minStockLabel(item: InventoryItem): string {
 /**
  * The screen of the inventory of the business.
  *
- * It answers the three questions of the day: how much of each ingredient is
- * left, how much that is worth, and what has to be bought. The team reads
- * it; the minimum of each ingredient is the owner's number.
+ * It answers the question of the day: how much of each ingredient is left,
+ * and what has been moving. The value of the stock, the insumos that ran
+ * out and what has to be bought live in the panel.
  */
 export function AdminInventoryPage() {
   const user = useAuth((s) => s.user);
   const { canManageCatalog, canManageInventory } = usePermissions();
   const inventoryQuery = useInventory();
   const setMinStock = useSetMinStock();
-  const createPurchase = useCreatePurchase();
   const createWaste = useCreateWaste();
   const createCount = useCreateCount();
-  const queryClient = useQueryClient();
 
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [wasteOpen, setWasteOpen] = useState(false);
   const [wasteError, setWasteError] = useState<string | null>(null);
   const [countOpen, setCountOpen] = useState(false);
@@ -103,15 +82,10 @@ export function AdminInventoryPage() {
 
   const view = inventoryQuery.data;
   const items = view?.items ?? [];
-  const suggestion = view?.purchaseSuggestion ?? [];
 
   // The error of a write belongs to the dialog that is open: it is cleared
   // whenever the dialog opens, so a stale message does not render above
   // empty fields.
-  useEffect(() => {
-    setPurchaseError(null);
-  }, [purchaseOpen]);
-
   useEffect(() => {
     setWasteError(null);
   }, [wasteOpen]);
@@ -119,36 +93,6 @@ export function AdminInventoryPage() {
   useEffect(() => {
     setCountError(null);
   }, [countOpen]);
-
-  // The items by id: the suggestion carries the stock in usage units and the
-  // item carries the factor, so the screen can say it in purchase units too.
-  const itemsById = useMemo(
-    () => new Map(items.map((item) => [item.id, item])),
-    [items],
-  );
-
-  // The stock of today of a line of the suggestion, the way the panel reads
-  // it: "5 kg (5,000 g)".
-  const suggestionStockLabel = (line: PurchaseSuggestionLine): string => {
-    const item = itemsById.get(line.ingredientId);
-    if (!item) return formatQuantity(line.currentStock);
-    const factor = item.conversionFactor || 1;
-    const purchase = `${formatQuantity(line.currentStock / factor)} ${INGREDIENT_UNIT_LABELS[line.purchaseUnit]}`;
-    if (factor === 1) return purchase;
-    return `${purchase} (${formatQuantity(line.currentStock)} ${INGREDIENT_UNIT_LABELS[item.usageUnit]})`;
-  };
-
-  // The lines the purchase opens with: what the inventory says is missing,
-  // in purchase units, at the last price paid.
-  const initialLines = useMemo<InitialPurchaseLine[]>(
-    () =>
-      suggestion.map((line) => ({
-        ingredientId: line.ingredientId,
-        quantity: formatQuantity(line.quantity),
-        unitPrice: formatQuantity(line.unitPrice),
-      })),
-    [suggestion],
-  );
 
   // The inventory is the work of the team: the buyer stays out, and the
   // screen says so instead of showing an empty list.
@@ -173,22 +117,6 @@ export function AdminInventoryPage() {
       </Card>
     );
   }
-
-  const handleCreatePurchase = (input: CreatePurchaseInput) => {
-    setPurchaseError(null);
-    createPurchase.mutate(input, {
-      onSuccess: () => {
-        setPurchaseOpen(false);
-        // The purchase moved the stock of the ingredients it carried: the
-        // inventory on screen is stale until it is read again.
-        void queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
-      },
-      onError: (err) =>
-        setPurchaseError(
-          writeErrorMessage(err, 'No pudimos registrar la compra'),
-        ),
-    });
-  };
 
   const handleCreateWaste = (input: {
     ingredientId: string;
@@ -262,16 +190,10 @@ export function AdminInventoryPage() {
     },
     {
       key: 'unitValue',
-      header: 'Valor (último pagado)',
+      header: 'Valor a última compra',
       // The value of one ingredient can be a fraction of a sol: the precise
       // formatter shows it instead of rounding it to S/ 0.00.
       render: (item) => formatPrecisePrice(item.unitValue),
-    },
-    {
-      key: 'fifoValue',
-      header: 'Valor (FIFO)',
-      className: 'text-muted-foreground',
-      render: (item) => formatPrecisePrice(item.fifoValue),
     },
     {
       key: 'lastPurchasedAt',
@@ -300,32 +222,6 @@ export function AdminInventoryPage() {
     });
   }
 
-  const suggestionColumns: RecordColumn<PurchaseSuggestionLine>[] = [
-    {
-      key: 'name',
-      header: 'Insumo',
-      className: 'text-foreground',
-      render: (line) => line.ingredientName,
-    },
-    {
-      key: 'quantity',
-      header: 'Cantidad',
-      render: (line) =>
-        `${formatQuantity(line.quantity)} ${INGREDIENT_UNIT_LABELS[line.purchaseUnit]}`,
-    },
-    {
-      key: 'unitPrice',
-      header: 'Precio por unidad',
-      render: (line) => formatPrice(line.unitPrice),
-    },
-    {
-      key: 'currentStock',
-      header: 'Stock actual',
-      className: 'text-muted-foreground',
-      render: (line) => suggestionStockLabel(line),
-    },
-  ];
-
   return (
     <section className="space-y-6">
       <header className="flex items-start justify-between gap-3">
@@ -333,7 +229,7 @@ export function AdminInventoryPage() {
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Inventario</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que queda de cada insumo, lo que vale y lo que hay que comprar
+            Lo que queda de cada insumo y los movimientos del almacén
           </p>
         </div>
         {canManageInventory && (
@@ -363,92 +259,6 @@ export function AdminInventoryPage() {
           </div>
         )}
       </header>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardContent className="space-y-1">
-            <p className="text-sm text-muted-foreground">Valor del inventario</p>
-            <p className="font-heading text-2xl font-semibold">
-              {view ? formatPrice(view.totalFifoValue) : '—'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Valuado a FIFO: lo que el stock realmente costó
-            </p>
-            {view && (
-              <p className="text-xs text-muted-foreground">
-                {`A último pagado: ${formatPrice(view.totalValue)}`}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="space-y-1">
-            <p className="text-sm text-muted-foreground">Insumos por debajo del mínimo</p>
-            <p className="font-heading text-2xl font-semibold">
-              {view ? `${view.lowStockCount}` : '—'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              De {items.length} insumos del negocio
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <section className="space-y-3">
-        {/* A real h2: the heading of the list of what to buy. */}
-        <h2 className="font-heading text-lg font-semibold">Qué hay que comprar</h2>
-
-        {suggestion.length === 0 && !inventoryQuery.isLoading && !inventoryQuery.isError && (
-          <Card className="text-muted-foreground">
-            <CardContent className="space-y-1">
-              <p>Nada que comprar por ahora.</p>
-              <p>
-                Cuando un insumo baje de su mínimo, aparecerá aquí con la
-                cantidad que falta.
-              </p>
-            </CardContent>
-          </Card>
-        )}
-
-        {suggestion.length > 0 && (
-          <>
-            <ResponsiveRecordList
-              records={suggestion}
-              columns={suggestionColumns}
-              getRowKey={(line) => line.ingredientId}
-              renderCard={(line) => (
-                <article>
-                  <Card>
-                    <CardContent className="space-y-2">
-                      <p className="font-medium text-foreground">
-                        {line.ingredientName}
-                      </p>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                        <dt className="text-muted-foreground">Cantidad</dt>
-                        <dd>{`${formatQuantity(line.quantity)} ${INGREDIENT_UNIT_LABELS[line.purchaseUnit]}`}</dd>
-                        <dt className="text-muted-foreground">Precio por unidad</dt>
-                        <dd>{formatPrice(line.unitPrice)}</dd>
-                        <dt className="text-muted-foreground">Stock actual</dt>
-                        <dd>{suggestionStockLabel(line)}</dd>
-                      </dl>
-                    </CardContent>
-                  </Card>
-                </article>
-              )}
-            />
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                onClick={() => setPurchaseOpen(true)}
-                disabled={createPurchase.isPending}
-              >
-                <ShoppingCart aria-hidden="true" />
-                Registrar compra de lo que falta
-              </Button>
-            </div>
-          </>
-        )}
-      </section>
 
       <section className="space-y-3">
         {/* A real h2: the heading of the list of the ingredients. */}
@@ -526,8 +336,10 @@ export function AdminInventoryPage() {
                         <dd>{stockLabel(item)}</dd>
                         <dt className="text-muted-foreground">Mínimo</dt>
                         <dd>{minStockLabel(item)}</dd>
-                        <dt className="text-muted-foreground">Valor</dt>
-                        <dd>{formatPrice(item.unitValue)}</dd>
+                        <dt className="text-muted-foreground">
+                          Valor a última compra
+                        </dt>
+                        <dd>{formatPrecisePrice(item.unitValue)}</dd>
                         <dt className="text-muted-foreground">Última compra</dt>
                         <dd>{formatDate(item.lastPurchasedAt)}</dd>
                       </dl>
@@ -551,27 +363,11 @@ export function AdminInventoryPage() {
           )}
       </section>
 
-      {suggestion.length === 0 && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <PackageSearch aria-hidden="true" className="size-4" />
-          Sin alertas de stock: ningún insumo está por debajo de su mínimo.
-        </p>
-      )}
-
       <section className="space-y-3">
         {/* A real h2: the heading of the history of the stock. */}
         <h2 className="font-heading text-lg font-semibold">Movimientos</h2>
         <MovementsList items={items} />
       </section>
-
-      <PurchaseFormDialog
-        open={purchaseOpen}
-        onOpenChange={setPurchaseOpen}
-        isSubmitting={createPurchase.isPending}
-        serverError={purchaseError}
-        initialLines={initialLines}
-        onSubmit={handleCreatePurchase}
-      />
 
       <WasteDialog
         open={wasteOpen}

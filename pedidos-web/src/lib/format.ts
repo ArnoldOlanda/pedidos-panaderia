@@ -44,6 +44,20 @@ export function formatPrecisePrice(price: number): string {
   }).format(price);
 }
 
+/**
+ * The money of the axis of a chart, without the decimals: "S/ 1.2k".
+ *
+ * The axis needs short numbers that do not repeat: below ten soles the
+ * decimal is what tells two bars apart.
+ */
+export function formatAxisPrice(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  if (value === 0) return 'S/ 0';
+  if (value >= 1000) return `S/ ${Math.round(value / 1000)}k`;
+  if (value >= 10) return `S/ ${Math.round(value)}`;
+  return `S/ ${value.toFixed(1)}`;
+}
+
 // A recipe response may omit the labor column an older backend does not return.
 // Rendering must survive that (there is no error boundary around this route), so
 // a non-finite value shows the neutral placeholder instead of throwing on
