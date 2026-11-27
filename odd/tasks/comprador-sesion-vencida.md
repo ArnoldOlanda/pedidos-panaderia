@@ -123,3 +123,7 @@ T2+T3 van en un commit de work unit (el diff está por debajo de las 400 líneas
   (5) el equipo (rol `OWNER` simulado interceptando `/auth/me`) → `/login` con el aviso de sesión vencida y
   **sin** el aviso de la tienda— y **7/7** de la suite de la feature del layout de entrada, con el caso de la
   sesión vencida actualizado a la regla nueva.
+  Además, comprobado que el aviso **no se repite tras recargar** la página: el estado de navegación queda
+  limpio (`{"usr":null,...}`) y el aviso no vuelve a aparecer.
+- **L4 — 2026-11-27 — Copy de la tienda en español neutral**: el aviso decía «Podés seguir mirando la tienda»,
+  que es voseo; la regla del repo es español neutral, así que quedó «Puedes seguir mirando la tienda».

@@ -17,7 +17,7 @@ export const SESSION_EXPIRED_MESSAGE =
  * sign in again when they want to order.
  */
 export const SESSION_CLOSED_MESSAGE =
-  'Tu sesión se cerró. Podés seguir mirando la tienda; para hacer pedidos, entra de nuevo.';
+  'Tu sesión se cerró. Puedes seguir mirando la tienda; para hacer pedidos, entra de nuevo.';
 
 /**
  * Where a person lands when the session is gone.
