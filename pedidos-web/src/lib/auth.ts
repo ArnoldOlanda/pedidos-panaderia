@@ -2,6 +2,15 @@ import { api, toApiError } from './api';
 import type { AuthContext, AuthUser } from '../store/auth';
 
 /**
+ * The reason the person reads on the entrance when the session is gone.
+ *
+ * The layouts send the person to the entrance with this text in the state
+ * of the navigation, so the message is the same in every door.
+ */
+export const SESSION_EXPIRED_MESSAGE =
+  'Esta sesión ya no está activa. Ingresa de nuevo';
+
+/**
  * What the login endpoint answers.
  *
  * The session is open, or the account has a second factor and the client has

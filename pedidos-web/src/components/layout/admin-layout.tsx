@@ -27,6 +27,7 @@ import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import { useOrderAlert } from '../../hooks/use-order-alert';
 import { primeAlertSound } from '../../lib/alert-sound';
+import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
 import { OrderAlertSoundToggle } from '../order-alert-sound-toggle';
 import { StaffPushToggle } from '../staff-push-toggle';
 import { AccountMenu } from './account-menu';
@@ -145,7 +146,7 @@ export function AdminLayout() {
     acknowledgeExpiry();
     navigate('/login', {
       replace: true,
-      state: { message: 'Esta sesión ya no está activa. Ingresa de nuevo' },
+      state: { message: SESSION_EXPIRED_MESSAGE },
     });
   }, [expired, acknowledgeExpiry, navigate]);
 

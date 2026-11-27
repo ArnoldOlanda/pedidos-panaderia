@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AdminLayout } from './components/layout/admin-layout';
+import { AuthLayout } from './components/layout/auth-layout';
 import { PublicLayout } from './components/layout/public-layout';
 import { ProtectedRoute } from './components/protected-route';
 import { StaffRoute } from './components/staff-route';
@@ -29,26 +30,55 @@ import { AdminProfilePage } from './pages/admin/profile';
 import { NotFoundPage } from './pages/not-found';
 
 /**
- * The two views of the app.
+ * The three views of the app.
  *
- * The public one is the shop: the catalog, the cart, the checkout and the
- * account of the buyer. The administrative one is the panel of the business,
- * under `/admin`.
+ * The entrance is the door: the login of the buyer, the login of the team,
+ * the registration and the recovery of the password. It has no header nor
+ * footer of the shop. The public one is the shop: the catalog, the cart,
+ * the checkout and the account of the buyer. The administrative one is the
+ * panel of the business, under `/admin`.
  *
  * The old `/vendor/*` addresses still work: they land on their new place
  * with a redirect, so no link that was saved or shared stays dead.
  */
 export const router = createBrowserRouter([
   {
+    /*
+     * The entrance of the app. It lives outside the shop: before the
+     * session is open there is no catalog, no cart and no footer of the
+     * shop, so these screens get their own layout.
+     *
+     * The group has no path of its own: each child carries its absolute
+     * address, so `/login` and `/admin/login` live side by side without
+     * renaming either of them.
+     */
+    element: <AuthLayout />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      /*
+       * The door of the team. It lives outside the panel: it is an entrance
+       * for the people who work with the business, and it is open to the
+       * visitors that are not signed in.
+       *
+       * The id is how the layout of the entrance knows which door it is
+       * showing, without guessing from the address.
+       */
+      {
+        path: '/admin/login',
+        id: 'staff-entry',
+        element: <LoginPage variant="staff" />,
+      },
+    ],
+  },
+  {
     path: '/',
     element: <PublicLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
-      { path: 'verify-email', element: <VerifyEmailPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
       { path: 'cart', element: <CartPage /> },
@@ -71,16 +101,6 @@ export const router = createBrowserRouter([
       },
       { path: '*', element: <NotFoundPage /> },
     ],
-  },
-  {
-    /*
-     * The door of the team. It lives outside the panel: it is an entrance
-     * for the people who work with the business, and it is open to the
-     * visitors that are not signed in.
-     */
-    path: '/admin/login',
-    element: <PublicLayout />,
-    children: [{ index: true, element: <LoginPage variant="staff" /> }],
   },
   {
     path: '/admin',
