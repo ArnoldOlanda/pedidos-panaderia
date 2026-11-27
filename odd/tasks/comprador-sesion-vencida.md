@@ -2,7 +2,7 @@
 
 > **Objetivo**: que el **comprador** que se queda deslogueado vuelva a la **web pública** (la tienda), no a la pantalla del login.
 > **Rama**: `feat/sesion-vencida-comprador`, apilada sobre `feat/login-layout-independiente` (`8b197cb`).
-> **Estado**: **EN CURSO** (implementado y verificado; falta la verificación independiente y el cierre).
+> **Estado**: **CERRADA** el 2026-11-27 (typecheck + build + las dos comprobaciones deterministas + revisión en navegador en verde, y verificación independiente con sus hallazgos corregidos).
 > **Delivery**: commits por work unit; **sin merge, sin push, sin deploy** (acuerdo vigente en las entregas anteriores).
 > **Runner**: el web no tiene runner de tests; el gate es `npm run typecheck` + `npm run build` + `npm run test:routes` + revisión en navegador (Chromium headless contra el stack local).
 
@@ -59,7 +59,8 @@ separa los dos: **el comprador vuelve a la tienda; el equipo vuelve a la puerta*
 | D2 | Cómo se avisa | Un **toast** (una vez), no un banner: es un dato transitorio. El aviso viaja en el estado de navegación y la tienda lo **limpia** al mostrarlo, para que una recarga no lo repita |
 | D3 | El logout explícito | El comprador también aterriza en la tienda, y conserva su propio toast («Cerraste sesión»): una sola regla («el comprador deslogueado vuelve a la tienda») y un solo aviso |
 | D4 | El equipo | Su destino **no cambia**: la puerta con el aviso. El panel no sirve sin sesión y el equipo tiene que volver a entrar |
-| D5 | `expiredRole` | Sobrevive al `acknowledgeExpiry` (durable) para que `ProtectedRoute` no pierda el destino en la carrera entre el `<Navigate>` y el efecto del layout. Se limpia al abrir una sesión nueva y al cerrar sesión a propósito |
+| D5 | `expiredRole` | Sobrevive al `acknowledgeExpiry` (durable) para que `ProtectedRoute` no pierda el destino en la carrera entre el `<Navigate>` y el efecto del layout. Se limpia al abrir una sesión nueva |
+| D5b | `expiredReason` | El store guarda **cómo** terminó la sesión (`expired` / `closed`), no sólo el rol: el destino lleva un estado de navegación distinto según el motivo (el aviso de la tienda sólo cuando se cayó sola) y los guards tienen que decidir lo mismo que el logout, sin depender del orden de las navegaciones (L5) |
 | D6 | La regla rota | Tras recargar la página, el rol de la sesión perdida se pierde (el store es de memoria): el comprador que entre a `/orders` sin sesión va a la puerta. Es el caso de S7 y está bien |
 | D7 | API | Sin cambios |
 
@@ -67,11 +68,11 @@ separa los dos: **el comprador vuelve a la tienda; el equipo vuelve a la puerta*
 
 | ID | Specs | Qué | Ruta | Commit |
 |---|---|---|---|---|
-| **T1** | S1-S12 | Tracker de la feature + rama `feat/sesion-vencida-comprador` | inline | — |
-| **T2** | S8, S9 | `sessionEndedDestination` en `src/lib/auth.ts` + `expiredRole` en el store de autenticación | inline | — |
-| **T3** | S2, S3, S4, S6 | Los tres layouts, `ProtectedRoute`, `StaffRoute` y el logout explícito usan la regla | inline | — |
-| **T4** | S12 | Verificación: `typecheck` + `build` + `test:routes` + Chromium headless (comprador, protegido, logout explícito, anónimo y equipo) | inline | — |
-| **T5** | S10, S12 | Verificación independiente del diff (riesgo 3: se tocan el store, las rutas protegidas y los tres layouts) | subagente `gentle-ai-verify` | — |
+| **T1** | S1-S12 | Tracker de la feature + rama `feat/sesion-vencida-comprador` | inline | `27ca387` |
+| **T2** | S8, S9 | `sessionEndedDestination` en `src/lib/auth.ts` + `expiredRole` en el store de autenticación | inline | `6308f3a` |
+| **T3** | S2, S3, S4, S6 | Los tres layouts, `ProtectedRoute`, `StaffRoute` y el logout explícito usan la regla | inline | `6308f3a` |
+| **T4** | S12 | Verificación: `typecheck` + `build` + `test:routes` + Chromium headless (comprador, protegido, logout explícito, anónimo y equipo) | inline | `6308f3a` |
+| **T5** | S10, S12 | Verificación independiente del diff (riesgo 3: se tocan el store, las rutas protegidas y los tres layouts) | subagente `gentle-ai-verify` | `91f730a` |
 | **T6** | S1-S12 | Cierre: tracker actualizado y espejo en Engram | inline | — |
 
 ### Orden y rebanadas
@@ -127,3 +128,34 @@ T2+T3 van en un commit de work unit (el diff está por debajo de las 400 líneas
   limpio (`{"usr":null,...}`) y el aviso no vuelve a aparecer.
 - **L4 — 2026-11-27 — Copy de la tienda en español neutral**: el aviso decía «Podés seguir mirando la tienda»,
   que es voseo; la regla del repo es español neutral, así que quedó «Puedes seguir mirando la tienda».
+- **L5 — 2026-11-27 — Verificación independiente (T5): 1 advisory y 3 nits, y el advisory era real**. El subagente
+  `gentle-ai-verify` verificó los nueve escenarios en navegador (comprador en página pública, en ruta protegida, con
+  «Salir» en `/catalog` y en `/orders`, anónimo en `/orders`, equipo con rol `OWNER` **simulado interceptando
+  `/auth/me` por CDP** — cero escrituras en la base—, el logout del equipo en el panel y la recarga después de la
+  expiración) y no encontró blockers. Encontró:
+  - **[ADVISORY] El destino del logout explícito dependía del batching de React**: `clear()` borraba el rol que
+    decide el destino **antes** de navegar, y el `<Navigate to="/login">` de `ProtectedRoute` podía ganar la carrera.
+    Hoy gana la navegación del hook (3/3 corridas), pero con el default de react-router v7
+    (`v7_startTransition`) el «Salir» del comprador en `/orders` caería en `/login` y se rompería S4.
+    **Corregido en `91f730a`**: el store distingue las dos formas de terminar la sesión (`endSession()` para el
+    logout a propósito y `expireSession()` para la que se cae sola) y guarda **el rol y el motivo**
+    (`expiredRole` + `expiredReason`). El motivo no se borra antes de navegar, así que los guards y el logout leen
+    la misma decisión y el destino no depende del orden de las navegaciones. `clear()` (que no usages nadie) se fue:
+    su semántica —borrar todo— era justo la que rompía la regla.
+  - **[NIT] JSDoc desactualizado** en `use-auth.ts` («the person ends up on the login page»): **corregido**.
+  - **[NIT] Rama muerta en `AdminLayout`**: su efecto de expiración nunca corre, porque `StaffRoute` renderiza el
+    `<Navigate>` antes de que el panel se monte. Es **preexistente** (no lo introduce este cambio) y la regla la
+    resuelven `StaffRoute` y `AuthLayout`; queda anotado como deuda y **no** se tocó.
+  - **[NIT] Posible toast duplicado en desarrollo** (StrictMode invoca dos veces el efecto): **corregido** con un
+    `ref` que recuerda que el aviso ya se mostró.
+  - El subagente además dejó una **prueba durable** para la regla, que quedó en el repo:
+    `pedidos-web/scripts/check-session-destination.mjs` (`npm --prefix pedidos-web run test:session`): **25/25 en
+    verde** en HEAD, **exit 1** contra la base `8b197cb` (la regla no existe) y **exit 1** contra `6308f3a` (el
+    voseo del aviso). Cubre la regla completa (los ocho casos de rol y motivo), que los seis lugares que mandan a
+    alguien a algún lado usen la función y no una ruta escrita a mano, que el store guarde el rol y el motivo, y que
+    el copy no tenga voseo.
+- **L6 — 2026-11-27 — Verificación de las correcciones (T4, de nuevo)**: `typecheck`, `build`, `test:routes` y
+  `test:session` en verde. Chromium headless contra el stack local: **6/6** de esta feature (con el caso nuevo del
+  «Salir» desde `/orders` → `/catalog`, con «Cerraste sesión» y **sin** el aviso de la tienda), **7/7** de la suite
+  del layout de entrada y la rama del equipo otra vez en verde. Cuenta de comprador de prueba creada y **borrada**
+  con sus sesiones, su log de auditoría y su verificación de correo.
