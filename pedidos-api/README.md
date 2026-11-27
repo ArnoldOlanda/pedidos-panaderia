@@ -149,9 +149,21 @@ Use a different `OWNER_EMAIL`, or change the role of that account to
 The password is hashed with argon2id, the same way the login verifies it, and
 it is never written in clear.
 
-### Transactional mail (Resend)
+### Transactional mail
 
-The password reset and the invitation links are sent with Resend:
+The password reset, the credentials of the team and the verification of the
+account leave the application through the provider that the environment
+chooses:
+
+| `MAILER_PROVIDER` | What it does | What it needs |
+|---|---|---|
+| `log` | writes the message to the server log | nothing (the default in development) |
+| `smtp` | hands the message to an SMTP server (the Mailtrap sandbox, or a real one) | `SMTP_URL` |
+| `resend` | sends it through the Resend API | `RESEND_API_KEY` |
+
+`none` is the name `log` had before, and it is still accepted.
+
+**Production with Resend:**
 
 ```
 MAILER_PROVIDER=resend
@@ -159,16 +171,30 @@ RESEND_API_KEY=re_...
 MAIL_FROM=Pedidos <noreply@example.com>
 ```
 
-With `MAILER_PROVIDER=none` (the default in development) the message is
+**Development with the Mailtrap sandbox** (the messages are captured in the
+Mailtrap inbox; they never reach a real address):
+
+```
+MAILER_PROVIDER=smtp
+SMTP_URL=smtp://<user>:<password>@sandbox.smtp.mailtrap.io:2525
+MAIL_FROM=Pedidos <noreply@example.com>
+```
+
+`SMTP_URL` carries the host, the port, the user and the password in one
+variable: `smtp://user:password@host:port`. With `smtps://` the connection
+starts with the TLS already on (port 465 by default; `smtp://` uses 587).
+
+With `MAILER_PROVIDER=log` (the default in development) the message is
 written to the server log instead of being sent. That is a secret in the log:
 the reset and the invitation links are credentials. **Never run that mode in
 production** — a log is read by far more people than the application.
 
 Since T8 that is not only a rule but a **refusal**: in production the
-application does not start with `MAILER_PROVIDER=none` (or without a
+application does not start with the log provider (or without a
 provider), and a provider name that does not exist is a configuration error
 instead of a silent fallback. The deploy fails loudly instead of writing
-credentials to the log.
+credentials to the log. The rules live in one place,
+[`src/config/mail.config.ts`](./src/config/mail.config.ts).
 
 ### Rotating `JWT_SECRET`
 

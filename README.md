@@ -55,6 +55,10 @@ Railway builds from it on every push to `main`.
 | `TZ` | `America/Lima` | **required**, see below |
 | `PORT` | injected by Railway | do not set |
 | `TWO_FACTOR_ENCRYPTION_KEY` | `openssl rand -base64 32` | encrypts the second factor (TOTP). Optional to boot, mandatory to activate it, and **never rotate it** |
+| `MAILER_PROVIDER` | `resend` | `log` writes the mail to the server log, `smtp` hands it to an SMTP server, `resend` sends it through the Resend API. **Required in production**: with `log` the application refuses to start |
+| `RESEND_API_KEY` | `re_...` | only when `MAILER_PROVIDER=resend` |
+| `MAIL_FROM` | `Pedidos <noreply@example.com>` | the sender of the transactional mail |
+| `SMTP_URL` | `smtp://user:password@host:port` | only when `MAILER_PROVIDER=smtp` |
 
 `TZ` is not optional. `products.closesAt` is a `timestamp without time zone`:
 Node parses it using the process timezone and compares it against the current
