@@ -38,12 +38,12 @@ La decisión de arquitectura la fijó el usuario: *clean architecture con adapte
 
 ## Tareas
 
-- [x] **T1** — Quitar `OWNER_NAME`: schema de env, `validate-env`, `OwnerEnv`, seed, spec del bootstrap, `.env.example` y los dos README — Spec: S1 — route: inline — commit: pendiente
-- [ ] **T2** — Config de mail: `src/config/mail.config.ts` con `resolveMailConfig()` (puro, con las 7 reglas), integración en `validate-env` (fase de mail, agregada a los issues de env y de base), `SMTP_URL` y el enum de `MAILER_PROVIDER` en `env.schema.ts`. RED primero: un test por regla — Spec: S2, S3, S5, S7 — route: inline
-- [ ] **T3** — Dependencias: `@nestjs-modules/mailer@3.0.2` + `nodemailer` (+ `@types/nodemailer` de dev) y adapter SMTP (`SmtpMailer`) sobre `MailerService`, con el `from` por defecto — Spec: S3, S4, S6 — route: inline
-- [ ] **T4** — Wiring: `MailModule` registra el transport elegido por env y expone el token `MAILER` según el provider (`log` → `LogMailer` con el mensaje en el log, `smtp` → `SmtpMailer`, `resend` → `ResendMailer` sin cambios). El puerto `Mailer` y los tres servicios que lo inyectan no cambian — Spec: S2, S5, S7 — route: inline
-- [ ] **T5** — Docs: `.env.example`, README raíz (tabla de variables de Railway) y `pedidos-api/README.md` con la nueva variable, sus reglas y el ejemplo de Mailtrap — Spec: S2, S3, S7 — route: inline
-- [ ] **T6** — Verificación: suite completa del API, `tsc --noEmit`, y **differential check** del contrato que consume el deploy (`MAILER_PROVIDER=none` y `=resend`) contra el código base — Spec: S2, S7 — route: inline
+- [x] **T1** — Quitar `OWNER_NAME`: schema de env, `validate-env`, `OwnerEnv`, seed, spec del bootstrap, `.env.example` y los dos README — Spec: S1 — route: inline — commit: `9306d33`
+- [x] **T2** — Config de mail: `src/config/mail.config.ts` con `resolveMailConfig()` (puro, con las 7 reglas) y `parseSmtpUrl()`, más `SMTP_URL` y el enum de `MAILER_PROVIDER` en `env.schema.ts`. RED primero: un test por regla — Spec: S2, S3, S5, S7 — route: inline — commit: `2456241`
+- [x] **T3** — Dependencias: `@nestjs-modules/mailer@3.0.2` + `nodemailer` (+ `@types/nodemailer` de dev) y adapter SMTP (`SmtpMailer`) sobre `MailerService`, con el `from` por defecto — Spec: S3, S4, S6 — route: subagente (`gentle-ai-worker`) + revisión del parent — commit: `5a24096`
+- [x] **T4** — Wiring: `MailModule` registra el `MailerModule` community con el transport elegido por env y expone el token `MAILER` según el provider (`log` → `LogMailer`, `smtp` → `SmtpMailer`, `resend` → `ResendMailer` sin cambios). El puerto `Mailer` y los tres servicios que lo inyectan no cambian — Spec: S2, S5, S7 — route: subagente (`gentle-ai-worker`) + revisión del parent — commit: `5a24096`
+- [x] **T5** — Docs: `.env.example`, README raíz (tabla de variables de Railway) y `pedidos-api/README.md` con la nueva variable, sus reglas y el ejemplo de Mailtrap — Spec: S2, S3, S7 — route: inline — commits: `bc7c800`, `5745611`
+- [x] **T6** — Verificación: suite completa del API, `tsc --noEmit`, y **differential check** del contrato que consume el deploy (`MAILER_PROVIDER=none` y `=resend`) contra el código base — Spec: S2, S7 — route: inline — commit: n/a (evidencia en L12)
 
 ## Log
 
@@ -103,3 +103,36 @@ API de `v3.0.2` verificada descomprimiendo el tarball y leyendo los `.d.ts`:
 ### L10 — 2026-11-27 — deuda conocida (no bloqueante)
 
 Los correos se envían **dentro del request** (reset, credenciales, verificación). Tanto la documentación de Nest como la del módulo community recomiendan un outbox transaccional (`@nestjs/outbox`) con reintentos, idempotencia y dead letters. Queda fuera de este tracker.
+
+### L11 — 2026-11-27 — tres ajustes durante la implementación
+
+1. **Nodemailer llama `pass` a la contraseña, no `password`.** El plan decía `auth: { user, password }`; con ese nombre la autenticación contra Mailtrap fallaría en silencio. El adapter pasa `auth: { user, pass: password }` y hay un test que arma el transport con nodemailer de verdad y comprueba `auth.user` y `auth.pass`.
+2. **Las reglas no se agregaron a `validate-env`.** El plan original metía una fase de mail en `validate-env` (al lado de la de base de datos), para que el arranque reportara todos los problemas juntos. No se hizo: `validate-env` ya tiene un contrato probado (`MAILER_PROVIDER=resend` sin `RESEND_API_KEY` **no** es un error de env, porque la credencial la exige el módulo del mail), y cambiarlo movía un comportamiento ya verificado sin necesidad. Las reglas viven en `resolveMailConfig` y se aplican en el arranque del módulo del mail, que es donde la aplicación arma el mailer.
+3. **El prefijo del log pasó de `[mail:none]` a `[mail:log]`.** El provider se renombró (`none` → `log`), y el prefijo dice el nombre del provider. Es la única diferencia observable del differential check, y es intencional.
+
+### L12 — 2026-11-27 — verificación
+
+- **Suite completa del API**: 62 suites / **797 tests** en verde (la base de esta entrega era 59 suites / 759 tests).
+- **`npx tsc --noEmit -p tsconfig.json`**: limpio.
+- **Differential check** (worktree de la base `9306d33` en `.atl/base-mail`, mismo script contra las dos versiones, 8 combinaciones de `MAILER_PROVIDER` × `NODE_ENV` × credenciales):
+
+| Caso | Base | Nuevo | ¿Igual? |
+|---|---|---|---|
+| `none` en desarrollo | adapter de log | adapter de log | sí |
+| provider sin setear en desarrollo | adapter de log | adapter de log | sí |
+| `none` en producción | error, nombra la credencial, menciona producción | igual | sí |
+| provider sin setear en producción | error | error | sí |
+| provider inexistente (`resned`) | error, nombra `MAILER_PROVIDER` | igual | sí |
+| `resend` en producción sin key | error, nombra `RESEND_API_KEY` | igual | sí |
+| `resend` en producción con key | adapter de Resend | adapter de Resend | sí |
+| `resend` en desarrollo con key | adapter de Resend | adapter de Resend | sí |
+
+La única diferencia: el prefijo del log (`[mail:none]` → `[mail:log]`), intencional (L11.3). Ninguna regresión.
+
+- **Corte de slice**: la rama va de `origin/main` con 4 commits de esta entrega; el aviso del harness sobre el tamaño acumulado (`origin/main` → rama) mide el diff contra el remoto, que ya estaba desfasado antes de esta feature.
+
+### L13 — 2026-11-27 — pendientes para el usuario
+
+- Merge, push y deploy siguen siendo decisiones del usuario.
+- En Railway hay que revisar las variables del mail: `MAILER_PROVIDER=resend` (o `smtp`), `RESEND_API_KEY` o `SMTP_URL`, y `MAIL_FROM`. La aplicación **no arranca** con `MAILER_PROVIDER=log` en producción.
+- El `.env.example` del working tree traía un cambio previo sin commitear (el bloque `TWO_FACTOR_ENCRYPTION_KEY` y el bloque `OWNER_*` movido arriba) que **no es de esta feature**: quedó fuera de los commits.
