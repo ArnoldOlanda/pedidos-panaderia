@@ -185,6 +185,15 @@ código. T7 va aparte porque la revisión mira el diff del work unit.
   del negocio» sigue en la entrada; (6) la entrada no muestra el chrome de la tienda (ni «Ver el catálogo», ni
   «Carrito», ni el crédito de fotos, ni el aviso de push); (7) la puerta del equipo es independiente y conserva su
   salida a la tienda. Capturas en desktop (1280×900) y mobile (375×800).
+- **L7 — 2026-11-27 — Segunda ronda de verificación sobre el código ya commiteado**: el gate se volvió a correr
+  sobre el estado final de la rama (hasta `67a6f94`), con **7/7 en verde** otra vez, y la cuenta de prueba de esa
+  ronda también quedó borrada. Además, revisado a mano: `/admin`, `/admin/orders` y `/admin/products` sin
+  sesión siguen mandando a `/login` (igual que antes) y desde ahí se llega al panel con «Panel del negocio»;
+  `/admin/login` muestra «Acceso del equipo» en el layout de entrada; `/no-existe` sigue dando el 404 de la
+  tienda; `/verify-email` conserva su `h1` («Confirmar tu correo»); las seis entradas tienen su `h1` real; y el
+  `typecheck` con `noUnusedLocals`/`noUnusedParameters` activados confirma que no quedaron imports sin uso.
+  Las rutas de la entrada quedaron **todas absolutas** (`/verify-email` también) para que el grupo sin path se
+  lea de un solo modo.
 - **L3 — 2026-11-27 — Lectura del estado actual (evidencia)**: `src/router.tsx` monta `/login` y las demás
   pantallas de entrada como hijas del grupo `path: '/'` con `element: <PublicLayout />`; `/admin/login` es su
   propio grupo con el mismo `PublicLayout`. `PublicLayout` tiene la rama `isStaffEntry`
