@@ -30,11 +30,13 @@ import { AdminProfilePage } from './pages/admin/profile';
 import { NotFoundPage } from './pages/not-found';
 
 /**
- * The two views of the app.
+ * The three views of the app.
  *
- * The public one is the shop: the catalog, the cart, the checkout and the
- * account of the buyer. The administrative one is the panel of the business,
- * under `/admin`.
+ * The entrance is the door: the login of the buyer, the login of the team,
+ * the registration and the recovery of the password. It has no header nor
+ * footer of the shop. The public one is the shop: the catalog, the cart,
+ * the checkout and the account of the buyer. The administrative one is the
+ * panel of the business, under `/admin`.
  *
  * The old `/vendor/*` addresses still work: they land on their new place
  * with a redirect, so no link that was saved or shared stays dead.
