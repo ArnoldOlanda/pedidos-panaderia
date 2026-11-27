@@ -88,6 +88,18 @@ describe('validateEnv — mail provider', () => {
       validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'none' })),
     ).not.toThrow();
   });
+
+  it('accepts the log and the smtp providers', () => {
+    // `log` is the provider that writes the message to the server log, and
+    // `smtp` is the one that hands it to a server such as the Mailtrap
+    // sandbox.
+    expect(() =>
+      validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'log' })),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv(withDatabaseUrl({ MAILER_PROVIDER: 'smtp' })),
+    ).not.toThrow();
+  });
 });
 
 describe('validateEnv — failure reporting', () => {

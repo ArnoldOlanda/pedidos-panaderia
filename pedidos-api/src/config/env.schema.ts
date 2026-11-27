@@ -7,18 +7,20 @@ import {
   IsUrl,
   MinLength,
 } from 'class-validator';
+import { MAILER_PROVIDER_VALUES, type MailerProvider } from './mail.config';
 
 /**
- * The transactional mail providers the application knows.
+ * The transactional mail providers the application accepts.
  *
- * `none` writes the message to the server log instead of sending it. It
+ * `log` writes the message to the server log instead of sending it. It
  * exists for development and for the test suite, and it is refused in
- * production (see `createMailer`): the password reset links and the
- * invitations are as secret as the log that holds them.
+ * production (see `resolveMailConfig`): the password reset links and the
+ * invitations are as secret as the log that holds them. `none` is the name
+ * `log` had before, and it is still accepted.
  */
-export const MAILER_PROVIDERS = ['none', 'resend'] as const;
+export const MAILER_PROVIDERS = MAILER_PROVIDER_VALUES;
 
-export type MailerProvider = (typeof MAILER_PROVIDERS)[number];
+export type { MailerProvider };
 
 /**
  * Runtime env schema validated via class-validator. The fields below are
@@ -107,7 +109,7 @@ export class EnvSchema {
   @IsString()
   JWT_EXPIRES_IN?: string;
 
-  // Transactional mail. `none` writes the message to the server log instead
+  // Transactional mail. `log` writes the message to the server log instead
   // of sending it, which is what development and the test suite use. The
   // value is validated as an enum so a typo cannot silently select the
   // logger in production.
@@ -124,6 +126,13 @@ export class EnvSchema {
   @IsOptional()
   @IsString()
   MAIL_FROM?: string;
+
+  // The SMTP server the messages are handed to, when MAILER_PROVIDER is
+  // "smtp". The URL carries the host, the port, the user and the password:
+  // smtp://user:password@host:port
+  @IsOptional()
+  @IsString()
+  SMTP_URL?: string;
 
   // Rate limiting. The global limit applies to every route; the auth limit
   // is much stricter and only applies to the credential endpoints. The TTL

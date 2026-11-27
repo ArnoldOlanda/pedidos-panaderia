@@ -36,6 +36,7 @@ export interface EnvValidated {
   MAILER_PROVIDER?: string;
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
+  SMTP_URL?: string;
   RATE_LIMIT_MAX?: string;
   RATE_LIMIT_TTL_MS?: string;
   AUTH_RATE_LIMIT_MAX?: string;
