@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '../../lib/utils';
@@ -24,12 +24,7 @@ export function PublicLayout() {
   const logout = useLogout();
   const resend = useResendVerification();
   const navigate = useNavigate();
-  const location = useLocation();
 
-  // The door of the team is not the door of the shop: the team does not
-  // register, the owner creates the accounts. So the link to the
-  // registration is not offered there.
-  const isStaffEntry = location.pathname === '/admin/login';
   // The cart is public: anybody can browse the catalog and fill a cart, so
   // the counter is visible with or without a session.
   const cartUnits = useCartTotalUnits();
@@ -117,14 +112,12 @@ export function PublicLayout() {
 
             {!user && (
               <div className="flex items-center gap-3">
-                {!isStaffEntry && (
-                  <Link
-                    to="/register"
-                    className="motion-link hidden text-muted-foreground hover:text-foreground sm:inline"
-                  >
-                    Crear una cuenta
-                  </Link>
-                )}
+                <Link
+                  to="/register"
+                  className="motion-link hidden text-muted-foreground hover:text-foreground sm:inline"
+                >
+                  Crear una cuenta
+                </Link>
                 <Button asChild size="sm" className="motion-button">
                   <Link to="/login">Ingresar</Link>
                 </Button>
@@ -203,7 +196,7 @@ export function PublicLayout() {
                 Mis pedidos
               </Link>
             )}
-            {!user && !isStaffEntry && (
+            {!user && (
               <Link to="/register" className="motion-link hover:text-foreground">
                 Crear una cuenta
               </Link>

@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AdminLayout } from './components/layout/admin-layout';
+import { AuthLayout } from './components/layout/auth-layout';
 import { PublicLayout } from './components/layout/public-layout';
 import { ProtectedRoute } from './components/protected-route';
 import { StaffRoute } from './components/staff-route';
@@ -40,15 +41,35 @@ import { NotFoundPage } from './pages/not-found';
  */
 export const router = createBrowserRouter([
   {
+    /*
+     * The entrance of the app. It lives outside the shop: before the
+     * session is open there is no catalog, no cart and no footer of the
+     * shop, so these screens get their own layout.
+     *
+     * The group has no path of its own: each child carries its absolute
+     * address, so `/login` and `/admin/login` live side by side without
+     * renaming either of them.
+     */
+    element: <AuthLayout />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      /*
+       * The door of the team. It lives outside the panel: it is an entrance
+       * for the people who work with the business, and it is open to the
+       * visitors that are not signed in.
+       */
+      { path: '/admin/login', element: <LoginPage variant="staff" /> },
+    ],
+  },
+  {
     path: '/',
     element: <PublicLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
-      { path: 'verify-email', element: <VerifyEmailPage /> },
-      { path: 'forgot-password', element: <ForgotPasswordPage /> },
-      { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'catalog/:id', element: <ProductDetailPage /> },
       { path: 'cart', element: <CartPage /> },
@@ -71,16 +92,6 @@ export const router = createBrowserRouter([
       },
       { path: '*', element: <NotFoundPage /> },
     ],
-  },
-  {
-    /*
-     * The door of the team. It lives outside the panel: it is an entrance
-     * for the people who work with the business, and it is open to the
-     * visitors that are not signed in.
-     */
-    path: '/admin/login',
-    element: <PublicLayout />,
-    children: [{ index: true, element: <LoginPage variant="staff" /> }],
   },
   {
     path: '/admin',
