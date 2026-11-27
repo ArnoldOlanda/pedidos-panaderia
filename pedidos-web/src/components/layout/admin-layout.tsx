@@ -27,7 +27,7 @@ import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
 import { useOrderAlert } from '../../hooks/use-order-alert';
 import { primeAlertSound } from '../../lib/alert-sound';
-import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
+import { sessionEndedDestination } from '../../lib/auth';
 import { OrderAlertSoundToggle } from '../order-alert-sound-toggle';
 import { StaffPushToggle } from '../staff-push-toggle';
 import { AccountMenu } from './account-menu';
@@ -112,6 +112,8 @@ const NAV_ITEMS = [
  */
 export function AdminLayout() {
   const expired = useAuth((s) => s.expired);
+  const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const permissions = usePermissions();
   const navigate = useNavigate();
@@ -140,15 +142,20 @@ export function AdminLayout() {
 
   // A 401 with a live session means the session is gone (it was revoked or
   // it expired). The axios layer clears the context; here the person is sent
-  // to the login page with the reason.
+  // where they belong: a buyer goes back to the shop and the team goes to
+  // the door.
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    navigate('/login', {
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
+    navigate(destination.to, {
       replace: true,
-      state: { message: SESSION_EXPIRED_MESSAGE },
+      state: destination.state,
     });
-  }, [expired, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, expiredReason, acknowledgeExpiry, navigate]);
 
   // The drawer closes whenever the route changes: `NavLink` is the only
   // way to navigate in the SPA, so the pathname change is the canonical

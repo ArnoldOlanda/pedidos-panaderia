@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAuth, type AuthUserRole } from '../store/auth';
 import { usePermissions } from '../hooks/use-permissions';
 import { Card, CardContent } from '@/components/ui/card';
+import { sessionEndedDestination } from '../lib/auth';
 
 /**
  * A section that only the staff of the business can open.
@@ -21,6 +22,8 @@ export function StaffRoute({
 }) {
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
+  const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const permissions = usePermissions();
 
   if (status === 'idle' || status === 'loading') {
@@ -35,7 +38,15 @@ export function StaffRoute({
     );
   }
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace />;
+    // The session is gone: the person goes where they belong. A buyer goes
+    // back to the public web; the team goes to the door.
+    const destination = sessionEndedDestination(
+      expiredRole,
+      expiredReason ?? 'expired',
+    );
+    return (
+      <Navigate to={destination.to} replace state={destination.state ?? undefined} />
+    );
   }
   if (!user || !roles.includes(user.role)) {
     return (

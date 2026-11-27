@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ShoppingCart } from 'lucide-react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '../../lib/utils';
@@ -8,7 +8,11 @@ import { useAuth } from '../../store/auth';
 import { useCartTotalUnits } from '../../hooks/use-cart';
 import { useLogout, useResendVerification } from '../../hooks/use-auth';
 import { PHOTO_CREDIT_LINE } from '../../lib/photos';
-import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
+import {
+  sessionEndedDestination,
+  SESSION_CLOSED_MESSAGE,
+} from '../../lib/auth';
+import { toast } from '../../lib/toast';
 import { PushBrowserHint, PushToggle } from '../push-toggle';
 
 /**
@@ -21,10 +25,13 @@ import { PushBrowserHint, PushToggle } from '../push-toggle';
 export function PublicLayout() {
   const user = useAuth((s) => s.user);
   const expired = useAuth((s) => s.expired);
+  const expiredRole = useAuth((s) => s.expiredRole);
+  const expiredReason = useAuth((s) => s.expiredReason);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const logout = useLogout();
   const resend = useResendVerification();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // The cart is public: anybody can browse the catalog and fill a cart, so
   // the counter is visible with or without a session.
@@ -32,15 +39,33 @@ export function PublicLayout() {
 
   // A 401 with a live session means the session is gone (it was revoked or
   // it expired). The axios layer clears the context; here the person is sent
-  // to the login page with the reason.
+  // where they belong: a buyer goes back to the shop and the team goes to
+  // the door.
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    navigate('/login', {
+    const destination = sessionEndedDestination(expiredRole, expiredReason ?? 'expired');
+    navigate(destination.to, {
       replace: true,
-      state: { message: SESSION_EXPIRED_MESSAGE },
+      state: destination.state,
     });
-  }, [expired, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, expiredReason, acknowledgeExpiry, navigate]);
+
+  // The session of a buyer just closed: the shop says it once, and forgets
+  // the flag so a reload does not repeat it.
+  const sessionNoticeShown = useRef(false);
+  useEffect(() => {
+    if (!location.state?.sessionClosed) return;
+    // The effect can run twice in development (StrictMode): the notice is
+    // shown once.
+    if (sessionNoticeShown.current) return;
+    sessionNoticeShown.current = true;
+    toast.info(SESSION_CLOSED_MESSAGE);
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location.state, location.pathname, location.search, navigate]);
 
   return (
     <div

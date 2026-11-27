@@ -4,6 +4,7 @@ import { AxiosError } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { NO_PERMISSIONS, useAuth, type AuthContext } from '../store/auth';
 import { api } from '../lib/api';
+import { sessionEndedDestination } from '../lib/auth';
 import {
   changeOwnPasswordRequest,
   forgotPasswordRequest,
@@ -68,7 +69,7 @@ function forgetUserData(queryClient: ReturnType<typeof useQueryClient>): void {
 
 /** Ends the current session. */
 export function useLogout() {
-  const clear = useAuth((s) => s.clear);
+  const endSession = useAuth((s) => s.endSession);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
@@ -76,9 +77,13 @@ export function useLogout() {
     // Best-effort: even if the server call fails, the local session is
     // dropped, so the UI reflects the intended logged-out state.
     onSettled: () => {
-      clear();
+      // The role is read before the context is dropped: it decides where the
+      // person lands. A buyer goes back to the shop, the team to the door.
+      const role = useAuth.getState().user?.role ?? null;
+      endSession();
       forgetUserData(queryClient);
-      navigate('/login', { replace: true });
+      const destination = sessionEndedDestination(role, 'closed');
+      navigate(destination.to, { replace: true, state: destination.state });
       toast.success('Cerraste sesión');
     },
   });
@@ -86,18 +91,21 @@ export function useLogout() {
 
 /**
  * Ends every session of the user, on every device. The current one is
- * included, so the person ends up on the login page.
+ * included, so the person ends up out of the app: a buyer in the shop, the
+ * team at the door.
  */
 export function useLogoutAll() {
-  const clear = useAuth((s) => s.clear);
+  const endSession = useAuth((s) => s.endSession);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useMutation({
     mutationFn: () => logoutAllRequest(),
     onSettled: () => {
-      clear();
+      const role = useAuth.getState().user?.role ?? null;
+      endSession();
       forgetUserData(queryClient);
-      navigate('/login', { replace: true });
+      const destination = sessionEndedDestination(role, 'closed');
+      navigate(destination.to, { replace: true, state: destination.state });
       toast.success('Cerramos todas tus sesiones');
     },
   });

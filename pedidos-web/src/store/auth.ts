@@ -90,9 +90,32 @@ interface AuthState {
    * session is gone and the user has to sign in again.
    */
   expired: boolean;
+  /**
+   * The role of the session that just ended.
+   *
+   * It survives the end of the session on purpose: the person who is logged
+   * out lands in a different place depending on who they were —a buyer goes
+   * back to the shop, the team goes to the door— and that decision needs the
+   * role of the session that ended, not the role of nobody.
+   */
+  expiredRole: AuthUserRole | null;
+  /**
+   * How the session ended: it fell on its own (`expired`) or the person
+   * closed it with the «Salir» button (`closed`).
+   *
+   * It is read together with the role, because the two decide where the
+   * person lands, and that decision has to survive the transition: the
+   * guards of the routes and the logout read the same place.
+   */
+  expiredReason: 'expired' | 'closed' | null;
   setContext: (context: AuthContext) => void;
   setStatus: (status: AuthStatus) => void;
-  clear: () => void;
+  /**
+   * The person closed the session on purpose: the context is dropped, but
+   * the role and the reason are kept, because they decide where they land
+   * (the buyer goes back to the shop).
+   */
+  endSession: () => void;
   expireSession: () => void;
   acknowledgeExpiry: () => void;
 }
@@ -103,6 +126,8 @@ export const useAuth = create<AuthState>((set) => ({
   permissions: null,
   status: 'idle',
   expired: false,
+  expiredRole: null,
+  expiredReason: null,
   setContext: (context) =>
     set({
       user: context.user,
@@ -110,23 +135,29 @@ export const useAuth = create<AuthState>((set) => ({
       permissions: context.permissions,
       status: 'authenticated',
       expired: false,
+      expiredRole: null,
+      expiredReason: null,
     }),
   setStatus: (status) => set({ status }),
-  clear: () =>
-    set({
+  endSession: () =>
+    set((state) => ({
       user: null,
       business: null,
       permissions: null,
       status: 'unauthenticated',
       expired: false,
-    }),
+      expiredRole: state.user?.role ?? null,
+      expiredReason: 'closed',
+    })),
   expireSession: () =>
-    set({
+    set((state) => ({
       user: null,
       business: null,
       permissions: null,
       status: 'unauthenticated',
       expired: true,
-    }),
+      expiredRole: state.user?.role ?? null,
+      expiredReason: 'expired',
+    })),
   acknowledgeExpiry: () => set({ expired: false }),
 }));
