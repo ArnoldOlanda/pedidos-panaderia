@@ -4,6 +4,7 @@ import { AxiosError } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { NO_PERMISSIONS, useAuth, type AuthContext } from '../store/auth';
 import { api } from '../lib/api';
+import { sessionEndedDestination } from '../lib/auth';
 import {
   changeOwnPasswordRequest,
   forgotPasswordRequest,
@@ -76,9 +77,13 @@ export function useLogout() {
     // Best-effort: even if the server call fails, the local session is
     // dropped, so the UI reflects the intended logged-out state.
     onSettled: () => {
+      // The role is read before the context is dropped: it decides where the
+      // person lands. A buyer goes back to the shop, the team to the door.
+      const role = useAuth.getState().user?.role ?? null;
       clear();
       forgetUserData(queryClient);
-      navigate('/login', { replace: true });
+      const destination = sessionEndedDestination(role, 'closed');
+      navigate(destination.to, { replace: true, state: destination.state });
       toast.success('Cerraste sesión');
     },
   });
@@ -95,9 +100,11 @@ export function useLogoutAll() {
   return useMutation({
     mutationFn: () => logoutAllRequest(),
     onSettled: () => {
+      const role = useAuth.getState().user?.role ?? null;
       clear();
       forgetUserData(queryClient);
-      navigate('/login', { replace: true });
+      const destination = sessionEndedDestination(role, 'closed');
+      navigate(destination.to, { replace: true, state: destination.state });
       toast.success('Cerramos todas tus sesiones');
     },
   });

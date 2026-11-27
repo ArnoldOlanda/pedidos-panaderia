@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, Outlet, useMatches, useNavigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
-import { SESSION_EXPIRED_MESSAGE } from '../../lib/auth';
+import { sessionEndedDestination } from '../../lib/auth';
 import { useAuth } from '../../store/auth';
 
 /**
@@ -19,6 +19,7 @@ import { useAuth } from '../../store/auth';
  */
 export function AuthLayout() {
   const expired = useAuth((s) => s.expired);
+  const expiredRole = useAuth((s) => s.expiredRole);
   const acknowledgeExpiry = useAuth((s) => s.acknowledgeExpiry);
   const navigate = useNavigate();
   const matches = useMatches();
@@ -32,18 +33,20 @@ export function AuthLayout() {
 
   /*
    * A 401 with a live session means the session is gone: the person is sent
-   * to the entrance with the reason, exactly like in the shop and in the
-   * panel. The flag is acknowledged at the same time, so the next public
-   * page does not redirect with an old message.
+   * where they belong, exactly like in the shop and in the panel. A buyer
+   * goes back to the public web and the team goes to the door. The flag is
+   * acknowledged at the same time, so the next public page does not
+   * redirect with an old message.
    */
   useEffect(() => {
     if (!expired) return;
     acknowledgeExpiry();
-    navigate('/login', {
+    const destination = sessionEndedDestination(expiredRole);
+    navigate(destination.to, {
       replace: true,
-      state: { message: SESSION_EXPIRED_MESSAGE },
+      state: destination.state,
     });
-  }, [expired, acknowledgeExpiry, navigate]);
+  }, [expired, expiredRole, acknowledgeExpiry, navigate]);
 
   return (
     <div

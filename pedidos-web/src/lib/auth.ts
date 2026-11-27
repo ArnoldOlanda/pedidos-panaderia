@@ -1,5 +1,5 @@
 import { api, toApiError } from './api';
-import type { AuthContext, AuthUser } from '../store/auth';
+import type { AuthContext, AuthUser, AuthUserRole } from '../store/auth';
 
 /**
  * The reason the person reads on the entrance when the session is gone.
@@ -9,6 +9,51 @@ import type { AuthContext, AuthUser } from '../store/auth';
  */
 export const SESSION_EXPIRED_MESSAGE =
   'Esta sesión ya no está activa. Ingresa de nuevo';
+
+/**
+ * What the shop says when the session of a buyer just closed.
+ *
+ * The buyer is not thrown out of the shop: they can keep browsing, and they
+ * sign in again when they want to order.
+ */
+export const SESSION_CLOSED_MESSAGE =
+  'Tu sesión se cerró. Podés seguir mirando la tienda; para hacer pedidos, entra de nuevo.';
+
+/**
+ * Where a person lands when the session is gone.
+ *
+ * A buyer goes back to the **public web**: the shop is open without a
+ * session, and the buyer can sign in again when they want to order. The team
+ * of the business goes to the **door**: the panel is useless without a
+ * session. Somebody who never had a session goes to the door as well.
+ *
+ * `expired` is a session that died on its own; `closed` is a session the
+ * person closed with the «Salir» button, which already said it.
+ */
+export function sessionEndedDestination(
+  role: AuthUserRole | null,
+  reason: 'expired' | 'closed' = 'expired',
+): {
+  to: string;
+  state: Record<string, unknown> | null;
+} {
+  if (role === 'BUYER') {
+    return {
+      to: '/catalog',
+      // The shop tells the buyer once that the session closed. On an
+      // explicit logout the button already said it.
+      state: reason === 'expired' ? { sessionClosed: true } : null,
+    };
+  }
+  if (role === null) {
+    // Nobody was signed in: there is no session to have ended.
+    return { to: '/login', state: null };
+  }
+  return {
+    to: '/login',
+    state: reason === 'expired' ? { message: SESSION_EXPIRED_MESSAGE } : null,
+  };
+}
 
 /**
  * What the login endpoint answers.

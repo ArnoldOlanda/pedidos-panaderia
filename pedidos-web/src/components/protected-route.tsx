@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAuth, type AuthPermissions } from '../store/auth';
 import { usePermissions } from '../hooks/use-permissions';
 import { Card, CardContent } from '@/components/ui/card';
+import { sessionEndedDestination } from '../lib/auth';
 
 export function ProtectedRoute({
   children,
@@ -17,6 +18,7 @@ export function ProtectedRoute({
   permission?: keyof AuthPermissions;
 }) {
   const status = useAuth((s) => s.status);
+  const expiredRole = useAuth((s) => s.expiredRole);
   const permissions = usePermissions();
   if (status === 'idle' || status === 'loading') {
     // A live region has to pre-exist and announce its own content change. This
@@ -29,7 +31,15 @@ export function ProtectedRoute({
     );
   }
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace />;
+    /*
+     * The session is gone. A buyer goes back to the public web (the shop is
+     * open without a session); the team goes to the door. Somebody who never
+     * signed in goes to the door as well.
+     */
+    const destination = sessionEndedDestination(expiredRole);
+    return (
+      <Navigate to={destination.to} replace state={destination.state ?? undefined} />
+    );
   }
   if (permission && !permissions[permission]) {
     return (
