@@ -13,6 +13,7 @@ import { PasswordResetToken } from '../modules/auth/password-reset-token.entity'
 import { Session } from '../modules/auth/session.entity';
 import { TwoFactorChallenge } from '../modules/auth/two-factor-challenge.entity';
 import { Business } from '../modules/businesses/business.entity';
+import { ProductCategory } from '../modules/categories/product-category.entity';
 import { Ingredient } from '../modules/ingredients/ingredient.entity';
 import { IngredientPurchase } from '../modules/inventory/ingredient-purchase.entity';
 import { IngredientWaste } from '../modules/inventory/ingredient-waste.entity';
@@ -60,6 +61,7 @@ export default new DataSource({
     InventoryCount,
     PurchaseOrder,
     Supplier,
+    ProductCategory,
     Product,
     Order,
     OrderItem,

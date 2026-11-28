@@ -15,6 +15,8 @@ import { TwoFactorChallenge } from './modules/auth/two-factor-challenge.entity';
 import { PasswordResetToken } from './modules/auth/password-reset-token.entity';
 import { Session } from './modules/auth/session.entity';
 import { Business } from './modules/businesses/business.entity';
+import { CategoriesModule } from './modules/categories/categories.module';
+import { ProductCategory } from './modules/categories/product-category.entity';
 import { Ingredient } from './modules/ingredients/ingredient.entity';
 import { IngredientsModule } from './modules/ingredients/ingredients.module';
 import { IngredientPurchase } from './modules/inventory/ingredient-purchase.entity';
@@ -105,6 +107,7 @@ function rateLimitNumber(
           InventoryCount,
           PurchaseOrder,
           Supplier,
+          ProductCategory,
           Product,
           Order,
           OrderItem,
@@ -163,6 +166,7 @@ function rateLimitNumber(
     RecipesModule,
     IngredientsModule,
     ProductsModule,
+    CategoriesModule,
     ProductionModule,
     OrdersModule,
     PurchasesModule,

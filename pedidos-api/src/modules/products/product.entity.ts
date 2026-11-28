@@ -6,6 +6,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { ProductCategory } from '../categories/product-category.entity';
 import { Recipe } from '../recipes/recipe.entity';
 import { User } from '../users/user.entity';
 
@@ -77,6 +78,20 @@ export class Product {
    */
   @Column({ type: 'text', nullable: true })
   description!: string | null;
+
+  /**
+   * The group the product belongs to.
+   *
+   * It is nullable on purpose: a product without a category is a normal
+   * product, it is simply not grouped. The category is what the public
+   * catalog filters by and what it groups the sections by.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  categoryId!: string | null;
+
+  @ManyToOne(() => ProductCategory, { eager: false, nullable: true })
+  @JoinColumn({ name: 'categoryId' })
+  category!: ProductCategory | null;
 
   @Column({ type: 'uuid' })
   createdById!: string;
