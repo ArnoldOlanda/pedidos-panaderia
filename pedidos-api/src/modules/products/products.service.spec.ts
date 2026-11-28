@@ -18,6 +18,7 @@ const PRODUCT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER_PRODUCT_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const RECIPE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const VENDOR_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const CATEGORY_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 const recipe = (overrides: Record<string, unknown> = {}) => ({
   id: RECIPE_ID,
@@ -40,6 +41,8 @@ const productRow = (
     createdById: string;
     createdBy: { id: string; name: string };
     recipe: ReturnType<typeof recipe>;
+    categoryId: string | null;
+    category: { id: string; name: string; slug: string } | null;
     createdAt: Date;
   }> = {},
 ) => ({
@@ -53,6 +56,8 @@ const productRow = (
   createdById: VENDOR_ID,
   createdBy: { id: VENDOR_ID, name: 'Empleado E2E' },
   recipe: recipe(),
+  categoryId: null,
+  category: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
 });
@@ -83,6 +88,11 @@ describe('ProductsService', () => {
   const recipeRepo = {
     findOne: jest.fn(),
   };
+  // The categories of the catalog: the product points at one of them, or at
+  // none.
+  const categoryRepo = {
+    findOne: jest.fn(),
+  };
   // The stock of the production: the catalog asks it what is available and
   // when it expires.
   const stock = {
@@ -95,6 +105,13 @@ describe('ProductsService', () => {
     repo.find.mockReset();
     repo.findOne.mockReset();
     recipeRepo.findOne.mockReset();
+    categoryRepo.findOne.mockReset();
+    categoryRepo.findOne.mockImplementation(async () => ({
+      id: CATEGORY_ID,
+      name: 'Tortas',
+      slug: 'tortas',
+      position: 0,
+    }));
     repo.create.mockImplementation((input: any) => ({
       ...input,
       id: PRODUCT_ID,
@@ -102,7 +119,12 @@ describe('ProductsService', () => {
     }));
     repo.save.mockImplementation(async (row: any) => row);
     stock.availabilityFor.mockImplementation(async () => new Map());
-    svc = new ProductsService(repo as any, recipeRepo as any, stock as any);
+    svc = new ProductsService(
+      repo as any,
+      recipeRepo as any,
+      categoryRepo as any,
+      stock as any,
+    );
   });
 
   describe('listCatalog', () => {
@@ -144,6 +166,7 @@ describe('ProductsService', () => {
         id: PRODUCT_ID,
         name: 'Torta de chocolate',
         price: 35,
+        category: null,
         soldOut: true,
         imageUrl: null,
         description: null,
@@ -204,6 +227,32 @@ describe('ProductsService', () => {
 
       expect(item.available).toBe(0);
       expect(item.soldOut).toBe(true);
+    });
+    it('carries the category of the product', async () => {
+      repo.find.mockImplementation(
+        findWithFilter([
+          productRow({
+            categoryId: CATEGORY_ID,
+            category: { id: CATEGORY_ID, name: 'Tortas', slug: 'tortas' },
+          }),
+        ]),
+      );
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.category).toEqual({
+        id: CATEGORY_ID,
+        name: 'Tortas',
+        slug: 'tortas',
+      });
+    });
+
+    it('shows a product without a category as a product without a category', async () => {
+      repo.find.mockImplementation(findWithFilter([productRow()]));
+
+      const [item] = await svc.listCatalog();
+
+      expect(item.category).toBeNull();
     });
   });
 
@@ -328,7 +377,7 @@ describe('ProductsService', () => {
 
       expect(repo.find).toHaveBeenCalledWith(
         expect.objectContaining({
-          relations: { recipe: true, createdBy: true },
+          relations: { recipe: true, createdBy: true, category: true },
         }),
       );
     });
@@ -360,6 +409,55 @@ describe('ProductsService', () => {
       );
       expect(result.price).toBe(35);
       expect(result.visibility).toBe('VISIBLE');
+    });
+
+    it('publishes the product in the category it was sent with', async () => {
+      recipeRepo.findOne.mockResolvedValue(recipe({ suggestedPrice: 35 }));
+      repo.findOne.mockResolvedValue(productRow());
+
+      await svc.create(
+        {
+          recipeId: RECIPE_ID,
+          name: 'Torta de chocolate',
+          categoryId: CATEGORY_ID,
+        } as CreateProductDto,
+        VENDOR_ID,
+      );
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: CATEGORY_ID }),
+      );
+    });
+
+    it('publishes a product without a category when it is not sent with one', async () => {
+      recipeRepo.findOne.mockResolvedValue(recipe({ suggestedPrice: 35 }));
+      repo.findOne.mockResolvedValue(productRow());
+
+      await svc.create(
+        { recipeId: RECIPE_ID, name: 'Torta de chocolate' } as CreateProductDto,
+        VENDOR_ID,
+      );
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: null }),
+      );
+    });
+
+    it('answers 404 when the category does not exist', async () => {
+      recipeRepo.findOne.mockResolvedValue(recipe({ suggestedPrice: 35 }));
+      categoryRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        svc.create(
+          {
+            recipeId: RECIPE_ID,
+            name: 'Torta de chocolate',
+            categoryId: CATEGORY_ID,
+          } as CreateProductDto,
+          VENDOR_ID,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.create).not.toHaveBeenCalled();
     });
 
     it('ignores a price sent by the client: the price comes from the recipe', async () => {
@@ -431,6 +529,63 @@ describe('ProductsService', () => {
       );
       expect(result.imageUrl).toBe('/photos/torta.webp');
       expect(result.description).toBe('Torta de chocolate de tres capas.');
+    });
+
+    it('moves the product to another category', async () => {
+      repo.findOne.mockResolvedValue(productRow());
+
+      const result = await svc.updateListing(PRODUCT_ID, {
+        categoryId: CATEGORY_ID,
+      });
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: PRODUCT_ID, categoryId: CATEGORY_ID }),
+      );
+      expect(result.category).toEqual({
+        id: CATEGORY_ID,
+        name: 'Tortas',
+        slug: 'tortas',
+      });
+    });
+
+    it('takes the category away when it is sent as null', async () => {
+      repo.findOne.mockResolvedValue(
+        productRow({
+          categoryId: CATEGORY_ID,
+          category: { id: CATEGORY_ID, name: 'Tortas', slug: 'tortas' },
+        }),
+      );
+
+      const result = await svc.updateListing(PRODUCT_ID, { categoryId: null });
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: PRODUCT_ID, categoryId: null }),
+      );
+      expect(result.category).toBeNull();
+    });
+
+    it('refuses a listing that only repeats the category the product already has', async () => {
+      repo.findOne.mockResolvedValue(
+        productRow({
+          categoryId: CATEGORY_ID,
+          category: { id: CATEGORY_ID, name: 'Tortas', slug: 'tortas' },
+        }),
+      );
+
+      await expect(
+        svc.updateListing(PRODUCT_ID, { categoryId: CATEGORY_ID }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the category does not exist', async () => {
+      repo.findOne.mockResolvedValue(productRow());
+      categoryRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        svc.updateListing(PRODUCT_ID, { categoryId: CATEGORY_ID }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.save).not.toHaveBeenCalled();
     });
 
     it('refuses a listing that carries no change at all', async () => {

@@ -6,6 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Product, type ProductVisibility } from './product.entity';
+import { ProductCategory } from '../categories/product-category.entity';
 import { Recipe } from '../recipes/recipe.entity';
 import { StockService, type StockAvailability } from '../production/stock.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -22,6 +23,13 @@ export interface CatalogProduct {
   id: string;
   name: string;
   price: number;
+  /**
+   * The group the product belongs to, or `null` when it has none.
+   *
+   * A product without a category is a normal product: the catalog shows it
+   * under "Sin categoría".
+   */
+  category: { id: string; name: string; slug: string } | null;
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
   /**
@@ -55,6 +63,10 @@ export interface PanelProduct {
   name: string;
   recipeId: string;
   recipeName: string;
+  /**
+   * The group the product belongs to, or `null` when it has none.
+   */
+  category: { id: string; name: string; slug: string } | null;
   /** The production cost of the recipe. */
   cost: number;
   /** The sale price. */
@@ -80,12 +92,28 @@ export interface PanelProduct {
   createdAt: Date;
 }
 
+/**
+ * The group of a product, as the answers carry it.
+ *
+ * It is a plain object and not the entity: the answers of the catalog do
+ * not need the whole category, and a product without one says it with
+ * `null`.
+ */
+function toCategory(
+  category: ProductCategory | null | undefined,
+): { id: string; name: string; slug: string } | null {
+  if (!category) return null;
+  return { id: category.id, name: category.name, slug: category.slug };
+}
+
 @Injectable()
 export class ProductsService {
   constructor(
     @InjectRepository(Product) private readonly repo: Repository<Product>,
     @InjectRepository(Recipe)
     private readonly recipeRepo: Repository<Recipe>,
+    @InjectRepository(ProductCategory)
+    private readonly categoryRepo: Repository<ProductCategory>,
     private readonly stock: StockService,
   ) {}
 
@@ -99,6 +127,7 @@ export class ProductsService {
   async listCatalog(): Promise<CatalogProduct[]> {
     const rows = await this.repo.find({
       where: { visibility: In(['VISIBLE', 'SOLD_OUT']) },
+      relations: { category: true },
       order: { name: 'ASC' },
     });
     const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
@@ -111,7 +140,10 @@ export class ProductsService {
    * A hidden product is a 404: from the outside it does not exist.
    */
   async findOnePublic(id: string): Promise<CatalogProduct> {
-    const p = await this.repo.findOne({ where: { id } });
+    const p = await this.repo.findOne({
+      where: { id },
+      relations: { category: true },
+    });
     if (!p || p.visibility === 'HIDDEN') {
       throw new NotFoundException(`product ${id} not found`);
     }
@@ -135,6 +167,7 @@ export class ProductsService {
       id: p.id,
       name: p.name,
       price: p.price,
+      category: toCategory(p.category),
       soldOut: p.visibility === 'SOLD_OUT' || available === 0,
       imageUrl: p.imageUrl ?? null,
       description: p.description ?? null,
@@ -152,7 +185,7 @@ export class ProductsService {
    */
   async listPanel(): Promise<PanelProduct[]> {
     const rows = await this.repo.find({
-      relations: { recipe: true, createdBy: true },
+      relations: { recipe: true, createdBy: true, category: true },
       order: { name: 'ASC' },
     });
     const availability = await this.stock.availabilityFor(rows.map((r) => r.id));
@@ -184,6 +217,7 @@ export class ProductsService {
       name: p.name,
       recipeId: p.recipeId,
       recipeName: recipe?.name ?? '',
+      category: toCategory(p.category),
       cost,
       price,
       profit: price - cost,
@@ -213,6 +247,7 @@ export class ProductsService {
     if (!recipe) {
       throw new NotFoundException(`recipe ${dto.recipeId} not found`);
     }
+    const category = await this.resolveCategory(dto.categoryId);
     const product = this.repo.create({
       recipeId: dto.recipeId,
       name: dto.name,
@@ -220,6 +255,8 @@ export class ProductsService {
       visibility: 'VISIBLE',
       imageUrl: dto.imageUrl ?? null,
       description: dto.description ?? null,
+      categoryId: category?.id ?? null,
+      category,
       createdById,
     });
     const saved = await this.repo.save(product);
@@ -229,7 +266,7 @@ export class ProductsService {
     return this.toPanelProductOf(
       await this.repo.findOne({
         where: { id: saved.id },
-        relations: { recipe: true, createdBy: true },
+        relations: { recipe: true, createdBy: true, category: true },
       }) ?? saved,
     );
   }
@@ -250,18 +287,28 @@ export class ProductsService {
     dto: UpdateProductListingDto,
   ): Promise<PanelProduct> {
     const product = await this.findWithRelations(id);
+    const changesCategory =
+      dto.categoryId !== undefined && dto.categoryId !== product.categoryId;
     if (
       dto.name === undefined &&
       dto.imageUrl === undefined &&
-      dto.description === undefined
+      dto.description === undefined &&
+      !changesCategory
     ) {
       throw new BadRequestException(
-        'No hay cambios: envía el nombre, la foto o la descripción',
+        'No hay cambios: envía el nombre, la foto, la descripción o la categoría',
       );
     }
     if (dto.name !== undefined) product.name = dto.name;
     if (dto.imageUrl !== undefined) product.imageUrl = dto.imageUrl;
     if (dto.description !== undefined) product.description = dto.description;
+    if (dto.categoryId !== undefined) {
+      const category = await this.resolveCategory(dto.categoryId);
+      product.categoryId = category?.id ?? null;
+      // The relation is set with the id: the answer of this request says
+      // the category the product is in right now, not the one it was in.
+      product.category = category;
+    }
     await this.repo.save(product);
     return this.toPanelProductOf(product);
   }
@@ -286,12 +333,29 @@ export class ProductsService {
   private async findWithRelations(id: string): Promise<Product> {
     const product = await this.repo.findOne({
       where: { id },
-      relations: { recipe: true, createdBy: true },
+      relations: { recipe: true, createdBy: true, category: true },
     });
     if (!product) {
       throw new NotFoundException(`product ${id} not found`);
     }
     return product;
+  }
+
+  /**
+   * The category of a product, when it has one.
+   *
+   * A category that does not exist is a 404: the product cannot be left
+   * pointing at a group that is not there.
+   */
+  private async resolveCategory(
+    categoryId: string | null | undefined,
+  ): Promise<ProductCategory | null> {
+    if (categoryId === undefined || categoryId === null) return null;
+    const category = await this.categoryRepo.findOne({ where: { id: categoryId } });
+    if (!category) {
+      throw new NotFoundException('La categoría no existe');
+    }
+    return category;
   }
 
   /**

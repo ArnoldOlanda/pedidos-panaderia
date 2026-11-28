@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { IsImageUrl } from './is-image-url.validator';
 
 /**
@@ -28,4 +28,14 @@ export class UpdateProductListingDto {
   @IsString()
   @MaxLength(1000, { message: 'La descripción es demasiado larga' })
   description?: string;
+
+  /**
+   * The group the product belongs to.
+   *
+   * `null` takes the category away: the product stays in the catalog,
+   * without a group.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'La categoría no existe' })
+  categoryId?: string | null;
 }

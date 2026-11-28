@@ -48,6 +48,16 @@ export class CreateProductDto {
   @MaxLength(1000, { message: 'La descripción es demasiado larga' })
   description?: string;
 
+  /**
+   * The group the product belongs to.
+   *
+   * It is optional: a product can be published without a category and
+   * join one later.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'La categoría no existe' })
+  categoryId?: string;
+
   @IsEmpty({ message: 'El precio no se envía: sale de la receta' })
   price?: never;
 }
