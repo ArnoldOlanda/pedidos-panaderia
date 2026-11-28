@@ -94,6 +94,24 @@ export function ProductDetailPage() {
             <h1 className="font-heading text-3xl font-semibold tracking-tight">
               {data.name}
             </h1>
+            {/* The category of the product is a way into the catalog: it
+                opens the catalog filtered by that category. */}
+            {data.category && (
+              <div>
+                <Badge asChild variant="secondary">
+                  <Link
+                    to={`/catalog?categoria=${encodeURIComponent(data.category.slug)}`}
+                    className="motion-link"
+                  >
+                    {data.category.name}
+                    <span className="sr-only">
+                      {' '}
+                      (ver el catálogo filtrado por esta categoría)
+                    </span>
+                  </Link>
+                </Badge>
+              </div>
+            )}
             <p className="text-2xl font-medium text-primary">{formatPrice(data.price)}</p>
             {data.description && (
               <p className="max-w-prose text-muted-foreground">{data.description}</p>

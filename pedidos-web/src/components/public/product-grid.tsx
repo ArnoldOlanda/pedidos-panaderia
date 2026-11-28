@@ -31,7 +31,10 @@ export function ProductCard({ product }: { product: Product }) {
       >
         <ProductMedia product={product} />
         <div className="flex flex-1 flex-col gap-1 p-4">
-          <h2 className="font-heading text-base font-semibold tracking-tight">{product.name}</h2>
+          {/* The name of the product is a level under the heading of the
+              section it belongs to: the grid is used in the home too, where
+              the section heading is an h2. */}
+          <h3 className="font-heading text-base font-semibold tracking-tight">{product.name}</h3>
           <p className="text-sm font-medium text-primary">{formatPrice(product.price)}</p>
           {available > 0 && (
             <p className="text-sm text-muted-foreground">Quedan {formatUnits(available)}</p>
