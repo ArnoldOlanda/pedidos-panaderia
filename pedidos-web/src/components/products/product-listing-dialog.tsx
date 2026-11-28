@@ -8,6 +8,7 @@ import type { ProductListingValues } from '@/hooks/use-products';
 import type { PanelProduct } from '@/lib/products';
 import { ProductDescriptionField } from './product-description-field';
 import { isValidImageUrl, ProductPhotoPicker } from './product-photo-picker';
+import { CategoryPicker } from './category-picker';
 
 interface ProductListingDialogProps {
   open: boolean;
@@ -40,6 +41,7 @@ export function ProductListingDialog({
 }: ProductListingDialogProps) {
   const formId = useId();
   const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -48,6 +50,7 @@ export function ProductListingDialog({
   useEffect(() => {
     if (!open) return;
     setName(product?.name ?? '');
+    setCategoryId(product?.category?.id ?? null);
     setImageUrl(product?.imageUrl ?? null);
     setDescription(product?.description ?? '');
     setPhotoError(null);
@@ -83,12 +86,16 @@ export function ProductListingDialog({
     // The server refuses a request without changes: the dialog says it here,
     // before the request goes out.
     const currentDescription = product?.description ?? '';
+    const currentCategoryId = product?.category?.id ?? null;
     const hasChanges =
       trimmedName !== (product?.name ?? '') ||
       imageUrl !== (product?.imageUrl ?? null) ||
-      trimmedDescription !== currentDescription;
+      trimmedDescription !== currentDescription ||
+      categoryId !== currentCategoryId;
     if (!hasChanges) {
-      setValidationError('No hay cambios: edita el nombre, la foto o la descripción');
+      setValidationError(
+        'No hay cambios: edita el nombre, la foto, la descripción o la categoría',
+      );
       return;
     }
 
@@ -97,6 +104,8 @@ export function ProductListingDialog({
       imageUrl,
       // An empty description clears the one the product had.
       description: trimmedDescription.length > 0 ? trimmedDescription : null,
+      // A null category takes the group away.
+      categoryId,
     });
   };
 
@@ -144,6 +153,14 @@ export function ProductListingDialog({
           onChange={setImageUrl}
           fallbackName={name.trim() || product?.name || 'Producto'}
           onErrorChange={setPhotoError}
+        />
+
+        {/* The group the product belongs to. It is optional: "Sin categoría"
+            is a normal state for a product. */}
+        <CategoryPicker
+          idPrefix="vendor-product"
+          value={categoryId}
+          onChange={setCategoryId}
         />
 
         <ProductDescriptionField

@@ -76,6 +76,12 @@ export function AdminProductsPage() {
       render: (product) => product.recipeName || '—',
     },
     {
+      key: 'category',
+      header: 'Categoría',
+      className: 'text-muted-foreground',
+      render: (product) => product.category?.name ?? 'Sin categoría',
+    },
+    {
       key: 'cost',
       header: 'Costo',
       className: 'text-muted-foreground',

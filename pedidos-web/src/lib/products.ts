@@ -86,6 +86,8 @@ export interface CreateProductInput {
   imageUrl?: string;
   /** What the product is, in words. */
   description?: string;
+  /** The category the product belongs to. It is optional. */
+  categoryId?: string;
 }
 
 /**
@@ -100,6 +102,8 @@ export interface UpdateProductListingInput {
   imageUrl?: string | null;
   /** `null` takes the description away. */
   description?: string | null;
+  /** The category the product belongs to. `null` takes it away. */
+  categoryId?: string | null;
 }
 
 /**

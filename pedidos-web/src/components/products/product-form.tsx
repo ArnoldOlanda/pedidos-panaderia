@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { ProductDescriptionField } from './product-description-field';
 import { ProductPhotoPicker } from './product-photo-picker';
+import { CategoryPicker } from './category-picker';
 
 /**
  * What a product needs to enter the catalog.
@@ -72,6 +73,7 @@ export function ProductForm({
 
   const [recipeId, setRecipeId] = useState('');
   const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -122,6 +124,7 @@ export function ProductForm({
       name: name.trim(),
       ...(imageUrl ? { imageUrl } : {}),
       ...(trimmedDescription ? { description: trimmedDescription } : {}),
+      ...(categoryId ? { categoryId } : {}),
     };
 
     onSubmit(input);
@@ -164,6 +167,14 @@ export function ProductForm({
           onChange={(e) => setName(e.target.value)}
         />
       </div>
+
+      {/* The group the product belongs to. It is optional: a product can be
+          published without a category and join one later. */}
+      <CategoryPicker
+        idPrefix={idPrefix}
+        value={categoryId}
+        onChange={setCategoryId}
+      />
 
       <ProductPhotoPicker
         value={imageUrl}

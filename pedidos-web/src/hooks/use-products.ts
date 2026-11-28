@@ -67,6 +67,8 @@ export interface PublishProductInput {
   imageUrl?: string;
   /** What the product is, in words. */
   description?: string;
+  /** The category the product belongs to. It is optional. */
+  categoryId?: string;
 }
 
 export function usePublishProduct() {
@@ -93,6 +95,8 @@ export interface ProductListingValues {
   name?: string;
   imageUrl?: string | null;
   description?: string | null;
+  /** The category the product belongs to. `null` takes it away. */
+  categoryId?: string | null;
 }
 
 /**
@@ -111,6 +115,9 @@ export function useUpdateProductListing() {
         ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
         ...(input.description !== undefined
           ? { description: input.description }
+          : {}),
+        ...(input.categoryId !== undefined
+          ? { categoryId: input.categoryId }
           : {}),
       };
       return updateProductListing(input.id, payload);

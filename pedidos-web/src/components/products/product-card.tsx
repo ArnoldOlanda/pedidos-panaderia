@@ -32,6 +32,9 @@ export function ProductCard({ product, onEdit, onProduction }: ProductCardProps)
               <p className="text-sm text-muted-foreground">
                 Receta: {product.recipeName || '—'}
               </p>
+              <p className="text-sm text-muted-foreground">
+                Categoría: {product.category?.name ?? 'Sin categoría'}
+              </p>
               {product.createdByName && (
                 <p className="text-sm text-muted-foreground">
                   Agregado al catálogo por {product.createdByName}
