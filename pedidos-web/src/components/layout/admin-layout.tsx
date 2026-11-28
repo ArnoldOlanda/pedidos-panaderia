@@ -205,13 +205,12 @@ export function AdminLayout() {
   // screen-reader users get the current page. The active item uses the full
   // foreground colour; the rest stay muted.
   //
-  // On the wide screens the sidebar is a rail of icons: the icon leads and
-  // the name sits under it, small. On the narrow one it is a drawer with the
-  // icon and the name in a row, where there is room to read them.
+  // The sidebar is a normal one: the icon leads and the name sits next to
+  // it, in a row, in every screen. The menu grew and a rail of icons with
+  // the name underneath stopped being readable.
   const navLinkClassName = ({ isActive }: Pick<NavLinkRenderProps, 'isActive'>) =>
     cn(
       'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-      'lg:flex-col lg:gap-1 lg:px-2 lg:py-2.5 lg:text-center lg:text-xs',
       isActive
         ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
         : 'text-muted-foreground',
@@ -298,9 +297,9 @@ export function AdminLayout() {
           aria-label="Navegación del panel"
           aria-modal={open ? true : undefined}
           className={cn(
-            'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-border bg-sidebar p-3',
+            'fixed inset-y-0 left-0 z-40 flex w-44 flex-col border-r border-sidebar-border bg-sidebar p-3',
             'transition-transform duration-200 ease-in-out',
-            'lg:static lg:z-auto lg:w-20',
+            'lg:static lg:z-auto lg:w-44',
             open ? 'translate-x-0' : '-translate-x-full',
             'lg:translate-x-0',
           )}
@@ -314,10 +313,9 @@ export function AdminLayout() {
                     key={item.to}
                     to={item.to}
                     className={navLinkClassName}
-                    title={item.label}
                   >
                     <Icon aria-hidden="true" className="size-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="truncate">{item.label}</span>
                   </NavLink>
                 );
               },
