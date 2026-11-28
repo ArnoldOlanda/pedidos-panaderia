@@ -8,6 +8,7 @@ import {
   PackageSearch,
   ShoppingBasket,
   ShoppingCart,
+  Tags,
   Truck,
   Users,
   X,
@@ -64,6 +65,12 @@ const NAV_ITEMS = [
     label: 'Catálogo',
     icon: Package,
     permission: 'canPublishProducts' as const,
+  },
+  {
+    to: '/admin/categories',
+    label: 'Categorías',
+    icon: Tags,
+    permission: 'canManageCatalog' as const,
   },
   {
     to: '/admin/recipes',

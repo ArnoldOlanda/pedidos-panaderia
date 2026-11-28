@@ -17,6 +17,7 @@ import { OrdersPage } from './pages/orders';
 import { CartPage } from './pages/cart';
 import { CheckoutPage } from './pages/checkout';
 import { AdminProductsPage } from './pages/admin/products';
+import { AdminCategoriesPage } from './pages/admin/categories';
 import { AdminOrdersPage } from './pages/admin/orders';
 import { AdminRecipesPage } from './pages/admin/recipes';
 import { AdminIngredientsPage } from './pages/admin/ingredients';
@@ -124,6 +125,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute permission="canPublishProducts">
             <AdminProductsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'categories',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminCategoriesPage />
           </ProtectedRoute>
         ),
       },

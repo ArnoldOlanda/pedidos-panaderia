@@ -10,6 +10,19 @@ import { api } from './api';
 export type ProductVisibility = 'VISIBLE' | 'HIDDEN' | 'SOLD_OUT';
 
 /**
+ * The group a product belongs to, as the answers carry it.
+ *
+ * It is `null` when the product has no category: a product without a group
+ * is a normal product.
+ */
+export interface ProductCategoryRef {
+  id: string;
+  name: string;
+  /** The name written the way a URL carries it. */
+  slug: string;
+}
+
+/**
  * A product as the public catalog shows it.
  *
  * The catalog is permanent: there is no closing date and no daily closing.
@@ -20,6 +33,8 @@ export interface Product {
   id: string;
   name: string;
   price: number;
+  /** The group the product belongs to, or null when it has none. */
+  category: ProductCategoryRef | null;
   /** Whether the product is exhausted: it is visible but not orderable. */
   soldOut: boolean;
   /**

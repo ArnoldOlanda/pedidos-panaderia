@@ -55,6 +55,7 @@ const EXPECTED = [
   { path: '/nope', layout: 'PublicLayout' },
   // The panel: the group of the staff route.
   { path: '/admin/orders', layout: 'StaffRoute' },
+  { path: '/admin/categories', layout: 'StaffRoute' },
   { path: '/admin/profile', layout: 'StaffRoute' },
 ];
 
