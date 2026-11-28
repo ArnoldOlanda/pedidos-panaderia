@@ -4,6 +4,15 @@ Categorías de productos: tabla propia, CRUD en el panel con alta rápida desde 
 catálogo público con filtro por categoría y agrupación en secciones. Rama `feat/categorias-productos`, apilada
 sobre `feat/mail-provider-mailtrap`. Sin merge, sin push, sin deploy (decisión del usuario: staging).
 
+## Status
+
+- Started: 2026-11-27
+- Current task: — (T0-T7 hechas; la feature queda cerrada)
+- Branch: `feat/categorias-productos` (apilada sobre `feat/mail-provider-mailtrap` @ `d902ce4`)
+- Merged: no. Push: no. Deploy: no (staging).
+- RDD: off en este clon
+
+
 ## Specs
 
 - **S1** (usuario): *"agreguemos categorias a los productos"*. Los productos se agrupan en categorías: es un
@@ -45,14 +54,14 @@ sobre `feat/mail-provider-mailtrap`. Sin merge, sin push, sin deploy (decisión 
 
 | # | Specs | Ruta | Commit |
 |---|-------|------|--------|
-| T0 | S15 | Tracker + espejo Engram + lista de tareas + rama | `chore(odd): track the categories feature` |
-| T1 | S3, S9, S10 | Inline (parent): API — entidad, migración `1700000025000-AddProductCategories`, módulo `categories` (list/create/update/remove) y sus specs | `feat(api): add the product categories catalog` |
-| T2 | S1, S11, S12 | Inline (parent): API — `categoryId` en alta y ficha del producto, `category` en las respuestas, filtro `?categoria=` y specs | `feat(api): classify the products by category` |
-| T3 | S4, S8 | Inline (parent): Web — `lib/categories.ts`, hooks, pantalla `/admin/categorias`, ruta, nav y `check-entry-routes` | `feat(web): manage the product categories from the panel` |
-| T4 | S4, S14 | Inline (parent): Web — selector de categoría con alta rápida en el formulario de publicación y en la ficha, columna en la tabla del panel | `feat(web): pick a category when a product is published` |
-| T5 | S5, S13 | Inline (parent): Web — filtro por categoría en la URL, agrupación en secciones y badge en la ficha del producto | `feat(web): filter and group the catalog by category` |
-| T6 | S6 | Inline (parent): Web/API — semilla idempotente con las categorías genéricas | `feat(seed): add the generic product categories` |
-| T7 | S15 | Inline (parent): cierre — suite completa, typecheck, build, migración aplicada/revertida/reaplicada, e2e y cierre del tracker | `chore(odd): close the categories feature` |
+| T0 | S15 | Tracker + espejo Engram + lista de tareas + rama | `1c48c3f` chore(odd): track the categories feature |
+| T1 | S3, S9, S10 | Inline (parent): API — entidad, migración `1700000025000-AddProductCategories`, módulo `categories` (list/create/update/remove) y sus specs | `c4fcfdc` feat(api): add the product categories catalog |
+| T2 | S1, S11, S12 | Inline (parent): API — `categoryId` en alta y ficha del producto, `category` en las respuestas y specs | `9710e24` feat(api): classify the products by category |
+| T3 | S4, S8 | Inline (parent): Web — `lib/categories.ts`, hooks, pantalla `/admin/categories`, ruta, nav y `check-entry-routes` | `94c29f3` feat(web): manage the product categories from the panel |
+| T4 | S4, S14 | Inline (parent): Web — selector de categoría con alta rápida en el formulario de publicación y en la ficha, columna en la tabla del panel | `b146568` feat(web): pick a category when a product is published |
+| T5 | S5, S13 | Delegado (`gentle-ai-worker`): Web — filtro por categoría en la URL, agrupación en secciones y badge en la ficha | `b298988` feat(web): filter and group the catalog by category |
+| T6 | S6 | Inline (parent): Web/API — semilla idempotente con las categorías genéricas | `e8c02d9` feat(seed): add the generic product categories |
+| T7 | S15 | Inline (parent): cierre — suite completa, typecheck, build, migración aplicada/revertida/reaplicada, e2e, diferencial y cierre del tracker | `chore(odd): close the categories feature` |
 
 ## Log
 
@@ -87,3 +96,73 @@ respuestas compartidas con la web).
 Rama `feat/categorias-productos` creada desde `feat/mail-provider-mailtrap` (`d902ce4`). El árbol trae un cambio
 sin commitear ajeno a esta feature (`pedidos-api/.env.example`, reordenamiento de `TWO_FACTOR_ENCRYPTION_KEY`):
 **no se commitea con esta feature**; los commits de esta feature stagean rutas explícitas.
+
+### L6 — 2026-11-27 — T1 y T2: el backend de las categorías
+
+- `product_categories` (nombre único sin distinguir mayúsculas, `slug` único derivado del nombre, `position`)
+  y `products.categoryId` nullable con FK `ON DELETE SET NULL`: borrar una categoría deja a sus productos sin
+  grupo, sin borrarlos ni bloquearlos.
+- `GET /categories` es **público** (el comprador filtra por él) y devuelve `productCount` con **solo** los
+  productos visibles: el contador no dice más de lo que el catálogo muestra. El panel cuenta sus productos
+  (incluidos los ocultos) con la lista del panel.
+- El slug se deriva con `slugifyCategory` (minúsculas, sin acentos, guiones) y es único: dos nombres que se
+  escriben igual ("Panadería" y "Panaderia!") reciben sufijos en vez de robarse el enlace.
+- `POST /products` acepta `categoryId`; `PATCH /products/:id` lo acepta y `null` lo quita. Una categoría
+  inexistente es 404. El rechazo de "no hay cambios" ahora contempla la categoría.
+- **Bug encontrado por los specs**: al cambiar la categoría, la respuesta mostraba la categoría vieja (la
+  relación en memoria no se refresca al guardar). Ahora se asigna la entidad junto al id.
+
+### L7 — 2026-11-27 — T3 y T4: el panel
+
+- Pantalla propia `/admin/categorias` (alta, renombre, orden, borrado) con el permiso que ya existía
+  (`canManageCatalog`, `@Roles('OWNER','EMPLOYEE')`): **no hay permiso nuevo**.
+- El borrado avisa cuántos productos quedan sin categoría antes de confirmar.
+- El formulario de publicación y la ficha del producto llevan un selector con **alta rápida**: la categoría se
+  crea ahí mismo y queda asignada, sin obligar a ir a otra pantalla.
+
+### L8 — 2026-11-27 — T5: el catálogo público (delegado a `gentle-ai-worker`)
+
+- Chips de filtro (`Todos`, una por categoría, `Sin categoría` cuando hace falta) y agrupación en secciones
+  con encabezado y conteo. El filtro vive en la URL (`/catalog?categoria=<slug>`), el valor reservado
+  `sin-categoria` elige los productos sin grupo y la sección `Sin categoría` va al final.
+- La ficha del producto muestra un badge con su categoría que enlaza al catálogo filtrado.
+- El nombre del producto en la tarjeta pasó de `h2` a `h3` para que la jerarquía sea `h1` (página) → `h2`
+  (sección) → `h3` (producto). También mejora la home, que usa el mismo grid bajo un `h2`.
+- **Decisión**: el filtro es **del cliente**, no un parámetro del servidor. El catálogo público es chico y ya
+  se carga entero: filtrar en memoria evita dos caminos para la misma regla. La API expone el catálogo
+  completo con la categoría de cada producto.
+
+### L9 — 2026-11-27 — T6: la semilla
+
+- `seedGenericCategories` crea `Panadería`, `Tortas`, `Postres` y `Bebidas` **sólo si faltan** (búsqueda por
+  `lower(name)`): el seed corre en cada despliegue y no puede pisar una categoría que el dueño renombró.
+- Verificado contra el Postgres local: la primera corrida creó las cuatro; la segunda no creó nada.
+
+### L10 — 2026-11-27 — T7: verificación y cierre
+
+- **API**: 65 suites / 827 tests verdes; `tsc --noEmit` limpio.
+- **Web**: `typecheck` y `build` limpios; `check-entry-routes` 16/16 (con `/admin/categories`); `check-session`
+  en verde.
+- **Migración** `1700000025000-AddProductCategories` aplicada contra el Postgres local, **revertida** (tabla y
+  columna desaparecidas) y **reaplicada**; la FK quedó con `ON DELETE SET NULL`.
+- **e2e contra la API real** (script local en `pedidos-api/.atl/e2e-categorias.sh`, ignorado por git):
+  **14/14 comprobaciones en verde** — CRUD de categorías con 409 por nombre repetido, slug que sigue al nombre,
+  alta de producto con categoría, categoría en el catálogo público, quitar la categoría y borrar la categoría
+  sin que el producto muera.
+- **Diferencial** (API de antes de la feature compilada desde `d902ce4` en un scratch, corriendo en el puerto
+  3001 contra la misma base): **13/13 en verde**. Los endpoints que comparten el código tocado
+  (`GET /products/catalog`, `GET /products`, `GET /products/:id`, `PATCH /products/:id`, `POST /products`)
+  responden el mismo código y el mismo cuerpo; lo único que cambia es el campo nuevo `category`.
+- La cuenta temporal del e2e y los productos de prueba se borran al terminar: no se tocó la cuenta del dueño.
+
+### L11 — 2026-11-28 — Avisos que quedan abiertos (no bloquean la feature)
+
+- **El comando local `npm run migration:run` está roto, y es previo a esta feature**: el CLI de TypeORM carga
+  `src/database/migrations/*.ts` y ese patrón incluye `1700000024000-PushSubscriptionOwner.spec.ts`, que al
+  ejecutarse sin Jest tira `ReferenceError: describe is not defined`. El runner del deploy
+  (`node dist/database/migrate.js`) no lo sufre porque `tsconfig.build.json` excluye los `*.spec.ts`. La
+  verificación de esta feature se hizo con el runner compilado. **No se corrigió**: es un cambio fuera del
+  alcance de la feature y toca la configuración compartida del CLI.
+- El e2e necesita una sesión del equipo y la contraseña del dueño de la base local no se conoce: el script
+  crea una cuenta temporal y la borra al terminar.
+- La API no tiene `DELETE /products/:id`: el e2e borra el producto de prueba por SQL.
