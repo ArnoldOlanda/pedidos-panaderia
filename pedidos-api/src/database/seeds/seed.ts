@@ -8,6 +8,7 @@ import { loadAndValidateEnvSync } from '../../config/validate-env';
 import { PasswordResetToken } from '../../modules/auth/password-reset-token.entity';
 import { Session } from '../../modules/auth/session.entity';
 import { Business } from '../../modules/businesses/business.entity';
+import { ProductCategory } from '../../modules/categories/product-category.entity';
 import { User } from '../../modules/users/user.entity';
 import {
   bootstrapOwner,
@@ -15,6 +16,11 @@ import {
   type OwnerRow,
   type OwnerStore,
 } from './owner-bootstrap';
+import {
+  seedGenericCategories,
+  type CategoryRow,
+  type CategoryStore,
+} from './category-catalog';
 
 // Nothing is seeded with a fixed credential.
 //
@@ -50,6 +56,7 @@ const ds = new DataSource({
     User,
     Session,
     PasswordResetToken,
+    ProductCategory,
   ],
   synchronize: false,
   logging: false,
@@ -81,10 +88,38 @@ function ownerStore(repo: Repository<User>): OwnerStore {
   };
 }
 
+/**
+ * The store the category seeding writes through.
+ *
+ * The lookup uses `lower(name)` because that is the expression of the
+ * unique index of the table: a category created by hand with a different
+ * case has to be found, or the insert would collide with it.
+ */
+function categoryStore(repo: Repository<ProductCategory>): CategoryStore {
+  return {
+    async findByName(name: string): Promise<CategoryRow | null> {
+      const row = await repo
+        .createQueryBuilder('category')
+        .where('lower(category.name) = :name', { name: name.toLowerCase() })
+        .getOne();
+      return (row as CategoryRow | null) ?? null;
+    },
+    create(data) {
+      return repo.create(data) as unknown as CategoryRow;
+    },
+    async save(row: CategoryRow): Promise<CategoryRow> {
+      return (await repo.save(
+        row as unknown as ProductCategory,
+      )) as unknown as CategoryRow;
+    },
+  };
+}
+
 async function main(): Promise<void> {
   await ds.initialize();
   const repo = ds.getRepository(User);
   const businesses = ds.getRepository(Business);
+  const categories = ds.getRepository(ProductCategory);
 
   let business = await businesses.findOne({
     where: { slug: DEFAULT_BUSINESS.slug },
@@ -112,6 +147,16 @@ async function main(): Promise<void> {
       '[seed] no owner was created: ' +
         `${result.reason}. Set OWNER_EMAIL and OWNER_PASSWORD in the ` +
         'environment and run the seed again to create the first account.',
+    );
+  }
+
+  // The generic categories of the catalog: a starting point the owner can
+  // rename, extend or remove from the panel. The seed only creates the ones
+  // that are missing.
+  const categoryResult = await seedGenericCategories(categoryStore(categories));
+  if (categoryResult.created.length > 0) {
+    console.log(
+      `[seed] categories created: ${categoryResult.created.join(', ')}.`,
     );
   }
 
