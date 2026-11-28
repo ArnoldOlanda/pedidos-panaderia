@@ -104,6 +104,14 @@ function categoryStore(repo: Repository<ProductCategory>): CategoryStore {
         .getOne();
       return (row as CategoryRow | null) ?? null;
     },
+    async findBySlug(slug: string): Promise<CategoryRow | null> {
+      const row = await repo.findOne({ where: { slug } });
+      return (row as CategoryRow | null) ?? null;
+    },
+    async maxPosition(): Promise<number> {
+      const last = await repo.find({ order: { position: 'DESC' }, take: 1 });
+      return last[0]?.position ?? -1;
+    },
     create(data) {
       return repo.create(data) as unknown as CategoryRow;
     },
@@ -152,11 +160,18 @@ async function main(): Promise<void> {
 
   // The generic categories of the catalog: a starting point the owner can
   // rename, extend or remove from the panel. The seed only creates the ones
-  // that are missing.
+  // that are missing, and a category that cannot be created does not stop
+  // the release.
   const categoryResult = await seedGenericCategories(categoryStore(categories));
   if (categoryResult.created.length > 0) {
     console.log(
       `[seed] categories created: ${categoryResult.created.join(', ')}.`,
+    );
+  }
+  for (const failure of categoryResult.failed) {
+    console.warn(
+      `[seed] the category "${failure.name}" could not be created: ` +
+        `${failure.reason}. The release continues.`,
     );
   }
 

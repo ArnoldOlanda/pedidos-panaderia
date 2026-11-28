@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -86,10 +87,15 @@ export class Product {
    * product, it is simply not grouped. The category is what the public
    * catalog filters by and what it groups the sections by.
    */
+  @Index('IDX_products_categoryId')
   @Column({ type: 'uuid', nullable: true })
   categoryId!: string | null;
 
-  @ManyToOne(() => ProductCategory, { eager: false, nullable: true })
+  @ManyToOne(() => ProductCategory, {
+    eager: false,
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
   @JoinColumn({ name: 'categoryId' })
   category!: ProductCategory | null;
 

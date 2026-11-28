@@ -166,3 +166,31 @@ sin commitear ajeno a esta feature (`pedidos-api/.env.example`, reordenamiento d
 - El e2e necesita una sesión del equipo y la contraseña del dueño de la base local no se conoce: el script
   crea una cuenta temporal y la borra al terminar.
 - La API no tiene `DELETE /products/:id`: el e2e borra el producto de prueba por SQL.
+
+### L12 — 2026-11-28 — Revisión independiente: un bloqueante encontrado y corregido
+
+La revisión independiente (agente verificador, sobre el rango `d902ce4..HEAD`) no encontró bloqueantes en la
+migración, en el contrato de la API ni en el frontend, pero encontró **un bloqueante en la semilla**:
+
+- **La semilla podía tumbar el deploy por colisión de `slug`**. `seedGenericCategories` buscaba la categoría
+  sólo por nombre (`lower(name)`) y derivaba el slug sin deduplicar, mientras que el índice `UQ_product_categories_slug`
+  es único. Con el dueño renombrando "Panadería" a "Panaderia" (que conserva el slug `panaderia`), la fila ya no
+  se encontraba por nombre y la semilla insertaba `{name: 'Panadería', slug: 'panaderia'}`: violación del índice
+  único, `seed.ts` salía con `process.exit(1)` y **el Pre-deploy Command caía**. Consecuencia: un rename del
+  dueño rompía larelease.
+- **Corregido** (`fix(seed): do not take the slug of a renamed category`): la semilla ahora busca por nombre **y
+  por slug**, considera que la categoría existe si el slug ya está tomado, coloca las nuevas al final del orden
+  (`maxPosition + 1`) y **no propaga el error**: una categoría que no se puede crear se avisa por consola y el
+  release sigue. Verificado contra el Postgres local con el escenario real (categoría renombrada → seed → sin
+  colisión, sin filas nuevas, exit 0) y con specs que fijan el comportamiento.
+- Además, `product.entity.ts` declara ahora `onDelete: 'SET NULL'` e `@Index('IDX_products_categoryId')`: la
+  entidad dice lo mismo que la migración (antes sólo lo decía la migración).
+- **Nota de producto, sin cambio de comportamiento**: una categoría genérica que el dueño **borra** vuelve a
+  aparecer en el release siguiente. Es la misma regla que sigue la semilla con el negocio ("Mi negocio"), que
+  también se recrea si falta; la documentación del módulo y este log ahora lo dicen explícitamente en vez de
+  prometer que la semilla no vuelve a imponer nada.
+- Hallazgos cosméticos que quedan como están (no bloquean): el chip "Sin categoría" desaparece si existe una
+  categoría real con ese slug (queda documentado en el código); el nombre accesible del chip concatena el
+  contador sin separador; el `Select` puede mostrar el placeholder durante el refetch que sigue al alta rápida
+  (se autorrepara); el texto del 400 "no hay cambios" cambió y `odd/tasks/vistas-publica-admin.md:154` sigue
+  documentando el texto anterior.
