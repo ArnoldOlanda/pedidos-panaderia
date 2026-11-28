@@ -3,6 +3,7 @@ import 'dotenv/config';
 // it too, but this file is also the entry point for the standalone TypeORM CLI
 // and for `node dist/database/migrate.js`, neither of which goes through Nest.
 import 'reflect-metadata';
+import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
 import { postgresSslOption } from '../config/database-url';
@@ -39,6 +40,43 @@ import { User } from '../modules/users/user.entity';
 // when DB_HOST/PORT/DATABASE/USERNAME/PASSWORD (or any other required
 // field) is missing.
 const env = loadAndValidateEnvSync();
+
+/**
+ * The migration files of the module, without the specs.
+ *
+ * The folder of the migrations holds the specs of the migrations next to the
+ * migrations themselves, and the CLI loads **every** file it finds: a spec
+ * loaded outside Jest throws `describe is not defined` and the command dies
+ * before it applies anything.
+ *
+ * The files are anchored to this module rather than to the process cwd, so
+ * the same ones resolve under ts-node (`src/database/migrations/*.ts`) and
+ * under the compiled output (`dist/database/migrations/*.js`): the deploy's
+ * Pre-deploy Command runs the compiled runner, which has no `src/` tree next
+ * to it.
+ *
+ * When a migration exists in both forms in the same folder, the TypeScript
+ * one wins: it is the source of truth and the compiled one is its
+ * translation.
+ */
+function migrationFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+
+  const byBase = new Map<string, string>();
+  for (const file of readdirSync(dir)) {
+    if (!/\.(ts|js)$/.test(file)) continue;
+    if (/\.spec\.(ts|js)$/.test(file)) continue;
+    const base = file.replace(/\.(ts|js)$/, '');
+    const current = byBase.get(base);
+    if (!current || (current.endsWith('.js') && file.endsWith('.ts'))) {
+      byBase.set(base, file);
+    }
+  }
+
+  return Array.from(byBase.values())
+    .sort()
+    .map((file) => join(dir, file));
+}
 
 export default new DataSource({
   type: 'postgres',
@@ -79,9 +117,6 @@ export default new DataSource({
   // patterns resolve under ts-node (src/database/migrations/*.ts) and under the
   // compiled output (dist/database/migrations/*.js). The deploy's Pre-deploy
   // Command runs the compiled runner, which has no src/ tree next to it.
-  migrations: [
-    join(__dirname, 'migrations', '*.ts'),
-    join(__dirname, 'migrations', '*.js'),
-  ],
+  migrations: migrationFiles(join(__dirname, 'migrations')),
   synchronize: false,
 });

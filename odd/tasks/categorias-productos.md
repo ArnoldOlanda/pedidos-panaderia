@@ -194,3 +194,24 @@ migración, en el contrato de la API ni en el frontend, pero encontró **un bloq
   contador sin separador; el `Select` puede mostrar el placeholder durante el refetch que sigue al alta rápida
   (se autorrepara); el texto del 400 "no hay cambios" cambió y `odd/tasks/vistas-publica-admin.md:154` sigue
   documentando el texto anterior.
+
+### L13 — 2026-11-28 — Corregido el CLI de migraciones (el aviso de L11)
+
+El aviso de L11 quedó cerrado: `npm run migration:run` (el CLI de TypeORM con ts-node) ya no carga los specs de
+la carpeta de migraciones.
+
+- **Causa**: `src/database/data-source.ts` declaraba las migraciones con los globs `migrations/*.ts` y
+  `migrations/*.js`, y el CLI carga **todo** lo que encuentra en la carpeta: el spec
+  `1700000024000-PushSubscriptionOwner.spec.ts` se ejecutaba fuera de Jest y tiraba `describe is not defined`,
+  matando el comando antes de aplicar nada.
+- **Arreglo**: `data-source.ts` enumera los archivos de la carpeta y deja fuera los `*.spec.ts`/`*.spec.js`
+  (y, cuando una migración existe en las dos formas en la misma carpeta, gana el `.ts`, que es la fuente). Los
+  archivos siguen anclados al módulo, así que el CLI bajo ts-node usa `src/database/migrations/*.ts` y el runner
+  compilado usa `dist/database/migrations/*.js`.
+- **Specs**: `src/database/data-source.spec.ts` fijaba los globs exactos; ahora fija el comportamiento: los
+  archivos están anclados al módulo, se carga **toda** migración de la carpeta y **ningún** spec.
+- **Verificado contra el Postgres local**: `npm run migration:run` ("No migrations are pending"), `npm run
+  migration:revert` (revierte `AddProductCategories1700000025000`: tabla y columna desaparecen), `npm run
+  migration:run` (reaplica) y `npm run db:seed` (recrea las cuatro categorías genéricas). El runner del deploy
+  (`node dist/database/migrate.js`) sigue funcionando: "schema already up to date". Suite del API: 65 suites /
+  832 tests verdes.

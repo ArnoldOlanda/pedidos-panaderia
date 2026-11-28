@@ -38,25 +38,55 @@ function loadDataSource(extraEnv: Record<string, string>) {
 }
 
 describe('data-source migration paths', () => {
-  it('resolves migrations relative to the module, not the process cwd', () => {
+  it('resolves the migrations relative to the module, not the process cwd', () => {
     const ds = loadDataSource({ DATABASE_URL: 'postgresql://a:b@localhost:5432/c' });
-    const [tsPattern, jsPattern] = ds.options.migrations as string[];
+    const migrations = ds.options.migrations as string[];
 
-    // Under ts-node this is <pkg>/src/database/migrations, under the compiled
-    // output it is <pkg>/dist/database/migrations. Both must work, and both are
-    // anchored to the module rather than to wherever the CLI happened to run.
-    expect(tsPattern).toBe(join(__dirname, 'migrations', '*.ts'));
-    expect(jsPattern).toBe(join(__dirname, 'migrations', '*.js'));
+    // Under ts-node these are <pkg>/src/database/migrations/*.ts, under the
+    // compiled output they are <pkg>/dist/database/migrations/*.js. Both must
+    // work, and both are anchored to the module rather than to wherever the
+    // CLI happened to run.
+    expect(migrations.length).toBeGreaterThan(0);
+    for (const file of migrations) {
+      expect(file.startsWith(join(__dirname, 'migrations'))).toBe(true);
+      expect(file.endsWith('.ts') || file.endsWith('.js')).toBe(true);
+    }
   });
 
   it('points at the directory the migrations actually live in', () => {
     const ds = loadDataSource({ DATABASE_URL: 'postgresql://a:b@localhost:5432/c' });
-    const [tsPattern] = ds.options.migrations as string[];
+    const migrations = ds.options.migrations as string[];
 
     const migrationsDir = join(__dirname, 'migrations');
-    const sources = readdirSync(migrationsDir).filter((f) => f.endsWith('.ts'));
+    const sources = readdirSync(migrationsDir).filter(
+      (f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'),
+    );
     expect(sources.length).toBeGreaterThan(0);
-    expect(tsPattern.slice(0, migrationsDir.length)).toBe(migrationsDir);
+    expect(migrations.length).toBe(sources.length);
+  });
+
+  it('leaves the specs of the migrations out', () => {
+    const ds = loadDataSource({ DATABASE_URL: 'postgresql://a:b@localhost:5432/c' });
+    const migrations = ds.options.migrations as string[];
+
+    // The CLI loads every file it finds, and a spec loaded outside Jest
+    // throws `describe is not defined`: the command used to die before it
+    // applied anything.
+    expect(migrations.some((file) => file.endsWith('.spec.ts'))).toBe(false);
+    expect(migrations.some((file) => file.endsWith('.spec.js'))).toBe(false);
+  });
+
+  it('loads every migration of the folder', () => {
+    const ds = loadDataSource({ DATABASE_URL: 'postgresql://a:b@localhost:5432/c' });
+    const migrations = ds.options.migrations as string[];
+
+    const migrationsDir = join(__dirname, 'migrations');
+    const sources = readdirSync(migrationsDir).filter(
+      (f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'),
+    );
+    for (const source of sources) {
+      expect(migrations).toContain(join(migrationsDir, source));
+    }
   });
 });
 
