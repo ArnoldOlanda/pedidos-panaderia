@@ -18,7 +18,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function CartPage() {
@@ -143,17 +143,15 @@ export function CartPage() {
                         >
                           Cantidad
                         </FieldLabel>
-                        <Input
+                        <NumberInput
                           id={`quantity-${line.productId}`}
-                          type="number"
                           className="w-20"
                           min={1}
                           max={MAX_UNITS_PER_PRODUCT}
                           value={line.quantity}
-                          onChange={(e) => {
-                            const raw = Number.parseInt(e.target.value, 10);
-                            if (Number.isNaN(raw)) return;
-                            setQuantity(line.productId, raw);
+                          onValueChange={(next) => {
+                            if (!Number.isFinite(next)) return;
+                            setQuantity(line.productId, Math.trunc(next));
                           }}
                         />
                       </Field>

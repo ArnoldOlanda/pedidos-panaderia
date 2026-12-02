@@ -10,6 +10,7 @@ import type {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -59,7 +60,13 @@ export function IngredientForm({
   const [purchaseUnit, setPurchaseUnit] = useState<IngredientUnit>(
     initialPurchaseUnit ?? 'KG',
   );
-  const [purchasePrice, setPurchasePrice] = useState(initialPurchasePrice ?? 0);
+  const [purchasePrice, setPurchasePrice] = useState(
+    // Prices are entered in tenths of a sol; an older price with cents is
+    // shown rounded so the field stays valid.
+    initialPurchasePrice === undefined
+      ? 0
+      : Math.round(initialPurchasePrice * 10) / 10,
+  );
 
   // The conversion factor is never hardcoded: it comes from the allowed pairs
   // reference endpoint, looked up by the currently selected usage/purchase pair.
@@ -77,7 +84,7 @@ export function IngredientForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!pair) return;
+    if (!pair || !Number.isFinite(purchasePrice)) return;
     onSubmit({
       name: name.trim(),
       usageUnit,
@@ -144,13 +151,12 @@ export function IngredientForm({
 
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-purchase-price`}>Último precio pagado</Label>
-        <Input
+        <NumberInput
           id={`${idPrefix}-purchase-price`}
-          type="number"
-          step="0.01"
+          step="0.1"
           min="0"
-          value={Number.isFinite(purchasePrice) ? purchasePrice : 0}
-          onChange={(e) => setPurchasePrice(Number(e.target.value))}
+          value={purchasePrice}
+          onValueChange={setPurchasePrice}
           required
         />
         <p className="text-xs text-muted-foreground">

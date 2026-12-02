@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProductMedia } from '@/components/public/product-media';
 
@@ -157,20 +157,18 @@ export function ProductDetailPage() {
                 <div className="flex flex-col gap-3">
                   <Field className="w-32">
                     <FieldLabel htmlFor="quantity">Cantidad</FieldLabel>
-                    <Input
+                    <NumberInput
                       id="quantity"
-                      type="number"
                       min={1}
                       max={MAX_UNITS_PER_PRODUCT}
                       value={quantity}
-                      onChange={(e) => {
-                        const raw = Number.parseInt(e.target.value, 10);
-                        if (Number.isNaN(raw)) {
-                          setQuantity(1);
-                          return;
-                        }
+                      onValueChange={(next) => {
+                        if (!Number.isFinite(next)) return;
                         setQuantity(
-                          Math.min(MAX_UNITS_PER_PRODUCT, Math.max(1, raw)),
+                          Math.min(
+                            MAX_UNITS_PER_PRODUCT,
+                            Math.max(1, Math.trunc(next)),
+                          ),
                         );
                       }}
                     />
