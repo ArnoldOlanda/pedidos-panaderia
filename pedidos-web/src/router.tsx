@@ -24,6 +24,7 @@ import { AdminIngredientsPage } from './pages/admin/ingredients';
 import { AdminPurchasesPage } from './pages/admin/purchases';
 import { AdminSuppliersPage } from './pages/admin/suppliers';
 import { AdminInventoryPage } from './pages/admin/inventory';
+import { AdminMovementsPage } from './pages/admin/movements';
 import { AdminPanelPage } from './pages/admin/panel';
 import { AdminUsersPage } from './pages/admin/users';
 import { AdminPasswordPage } from './pages/admin/password';
@@ -181,6 +182,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute permission="canManageCatalog">
             <AdminInventoryPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'movements',
+        element: (
+          <ProtectedRoute permission="canManageCatalog">
+            <AdminMovementsPage />
           </ProtectedRoute>
         ),
       },

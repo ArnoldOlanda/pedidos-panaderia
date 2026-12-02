@@ -21,7 +21,6 @@ import { ResponsiveRecordList } from '@/components/records/responsive-record-lis
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { CountDialog } from '@/components/inventory/count-dialog';
 import { MinStockEditor } from '@/components/inventory/min-stock-editor';
-import { MovementsList } from '@/components/inventory/movements-list';
 import {
   WasteDialog,
   wasteErrorMessage,
@@ -63,8 +62,8 @@ function minStockLabel(item: InventoryItem): string {
 /**
  * The screen of the inventory of the business.
  *
- * It answers the question of the day: how much of each ingredient is left,
- * and what has been moving. The value of the stock, the insumos that ran
+ * It answers the question of the day: how much of each ingredient is left.
+ * What has been moving lives in its own screen, the movements. The value of the stock, the insumos that ran
  * out and what has to be bought live in the panel.
  */
 export function AdminInventoryPage() {
@@ -229,7 +228,7 @@ export function AdminInventoryPage() {
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Inventario</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que queda de cada insumo y los movimientos del almacén
+            Lo que queda de cada insumo en el almacén
           </p>
         </div>
         {canManageInventory && (
@@ -361,12 +360,6 @@ export function AdminInventoryPage() {
               )}
             />
           )}
-      </section>
-
-      <section className="space-y-3">
-        {/* A real h2: the heading of the history of the stock. */}
-        <h2 className="font-heading text-lg font-semibold">Movimientos</h2>
-        <MovementsList items={items} />
       </section>
 
       <WasteDialog

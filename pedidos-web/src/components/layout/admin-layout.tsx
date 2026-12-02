@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   ChefHat,
   ClipboardList,
   LayoutDashboard,
@@ -100,6 +101,12 @@ const NAV_ITEMS = [
     to: '/admin/inventory',
     label: 'Inventario',
     icon: PackageSearch,
+    permission: 'canManageCatalog' as const,
+  },
+  {
+    to: '/admin/movements',
+    label: 'Movimientos',
+    icon: ArrowLeftRight,
     permission: 'canManageCatalog' as const,
   },
   {
