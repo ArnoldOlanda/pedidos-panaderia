@@ -38,6 +38,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ActionButton } from '@/components/records/action-button';
+import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
+import type { RecordColumn } from '@/components/records/responsive-record-list';
 
 const LOADING_LABEL = 'Cargando pedidos';
 const SAVING_LABEL = 'Guardando…';
@@ -45,7 +48,23 @@ const SAVING_LABEL = 'Guardando…';
 // The sentinel of the filters that mean "every one of them".
 const ALL = 'ALL';
 
-function OrderRow({ order }: { order: Order }) {
+const SUCCESS_BUTTON = 'bg-success text-success-foreground hover:bg-success/90';
+
+/**
+ * The actions of an order, shared by the desktop table and the mobile card
+ * so the transitions are not duplicated.
+ *
+ * `icon` (table) shows only the icon with a tooltip: three labelled buttons
+ * would eat the width the row data needs. `label` (card) keeps the text:
+ * there is no hover on a phone and the card has the width to spare.
+ */
+function OrderActions({
+  order,
+  variant,
+}: {
+  order: Order;
+  variant: 'icon' | 'label';
+}) {
   const updateStatus = useUpdateOrderStatus();
   const updatePayment = useUpdateOrderPayment();
 
@@ -54,14 +73,117 @@ function OrderRow({ order }: { order: Order }) {
   const isThisPaymentPending =
     updatePayment.isPending && updatePayment.variables?.orderId === order.id;
 
+  const markReady = () =>
+    updateStatus.mutate({ orderId: order.id, status: 'LISTO' });
+  const markDelivered = () =>
+    updateStatus.mutate({ orderId: order.id, status: 'ENTREGADO' });
+  const togglePayment = () =>
+    updatePayment.mutate({
+      orderId: order.id,
+      paymentStatus: order.paymentStatus === 'PAID' ? 'PENDING' : 'PAID',
+    });
+  const paymentLabel =
+    order.paymentStatus === 'PAID'
+      ? 'Marcar pendiente de pago'
+      : 'Marcar pagado';
+
+  const isIcon = variant === 'icon';
+
+  return (
+    <div className={isIcon ? 'space-y-1' : undefined}>
+      <div
+        className={
+          isIcon ? 'flex justify-end gap-2' : 'mt-3 flex flex-wrap gap-2'
+        }
+      >
+        {!isThisPending && order.status === 'PENDIENTE' &&
+          (isIcon ? (
+            <ActionButton
+              label="Marcar LISTO"
+              icon={CheckCircle2}
+              variant="default"
+              onClick={markReady}
+            />
+          ) : (
+            <Button type="button" onClick={markReady}>
+              <CheckCircle2 aria-hidden="true" />
+              Marcar LISTO
+            </Button>
+          ))}
+
+        {!isThisPending && order.status === 'LISTO' &&
+          (isIcon ? (
+            <ActionButton
+              label="Marcar ENTREGADO"
+              icon={PackageCheck}
+              variant="default"
+              className={SUCCESS_BUTTON}
+              onClick={markDelivered}
+            />
+          ) : (
+            <Button
+              type="button"
+              className={SUCCESS_BUTTON}
+              onClick={markDelivered}
+            >
+              <PackageCheck aria-hidden="true" />
+              Marcar ENTREGADO
+            </Button>
+          ))}
+
+        {!isThisPaymentPending &&
+          (isIcon ? (
+            <ActionButton
+              label={paymentLabel}
+              icon={Wallet}
+              onClick={togglePayment}
+            />
+          ) : (
+            <Button type="button" variant="outline" onClick={togglePayment}>
+              <Wallet aria-hidden="true" />
+              {paymentLabel}
+            </Button>
+          ))}
+      </div>
+      {/* role=status rather than aria-live on a conditionally mounted node:
+          the live region has to pre-exist and announce its own content change. */}
+      <p
+        role="status"
+        className={
+          isThisPending || isThisPaymentPending
+            ? 'text-right text-xs text-muted-foreground'
+            : 'sr-only'
+        }
+      >
+        {isThisPending || isThisPaymentPending ? SAVING_LABEL : ''}
+      </p>
+    </div>
+  );
+}
+
+// The contact data is the snapshot of the order: the buyer may have changed
+// their address later.
+function orderAddress(order: Order): string {
+  return order.deliveryChannel === 'PICKUP'
+    ? 'Recojo en tienda'
+    : order.buyerAddress || 'Sin dirección';
+}
+
+function OrderBadges({ order }: { order: Order }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Badge {...STATUS_BADGE[order.status]}>{STATUS_LABEL[order.status]}</Badge>
+      <Badge {...PAYMENT_STATUS_BADGE[order.paymentStatus]}>
+        {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+      </Badge>
+    </div>
+  );
+}
+
+function OrderCard({ order }: { order: Order }) {
   // The total comes from the server: it is the sum of the lines of the
   // order, with the price that was charged, not the current price of the
   // catalog.
-  const address =
-    order.deliveryChannel === 'PICKUP'
-      ? 'Recojo en tienda'
-      : order.buyerAddress || 'Sin dirección';
-
   return (
     <article>
       <Card>
@@ -71,10 +193,8 @@ function OrderRow({ order }: { order: Order }) {
               <h2 className="font-heading text-lg font-semibold">
                 {order.buyerName}
               </h2>
-              {/* The contact data is the snapshot of the order: the buyer may have
-                  changed their address later. */}
               <p className="text-xs text-muted-foreground">
-                {order.buyerPhone ?? 'Sin teléfono'} · {address}
+                {order.buyerPhone ?? 'Sin teléfono'} · {orderAddress(order)}
               </p>
               {order.buyerNote && (
                 <p className="text-xs text-muted-foreground">Nota: {order.buyerNote}</p>
@@ -106,71 +226,82 @@ function OrderRow({ order }: { order: Order }) {
               <p className="text-sm font-medium text-foreground">
                 {formatPrice(order.total)}
               </p>
-              {/* role=status rather than aria-live on a conditionally mounted node:
-                  the live region has to pre-exist and announce its own content change. */}
-              <p
-                role="status"
-                className={
-                  isThisPending || isThisPaymentPending
-                    ? 'mt-2 text-xs text-muted-foreground'
-                    : 'sr-only'
-                }
-              >
-                {isThisPending || isThisPaymentPending ? SAVING_LABEL : ''}
-              </p>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            {!isThisPending && order.status === 'PENDIENTE' && (
-              <Button
-                type="button"
-                onClick={() =>
-                  updateStatus.mutate({ orderId: order.id, status: 'LISTO' })
-                }
-              >
-                <CheckCircle2 aria-hidden="true" />
-                Marcar LISTO
-              </Button>
-            )}
-
-            {!isThisPending && order.status === 'LISTO' && (
-              <Button
-                type="button"
-                className="bg-success text-success-foreground hover:bg-success/90"
-                onClick={() =>
-                  updateStatus.mutate({ orderId: order.id, status: 'ENTREGADO' })
-                }
-              >
-                <PackageCheck aria-hidden="true" />
-                Marcar ENTREGADO
-              </Button>
-            )}
-
-            {!isThisPaymentPending && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  updatePayment.mutate({
-                    orderId: order.id,
-                    paymentStatus:
-                      order.paymentStatus === 'PAID' ? 'PENDING' : 'PAID',
-                  })
-                }
-              >
-                <Wallet aria-hidden="true" />
-                {order.paymentStatus === 'PAID'
-                  ? 'Marcar pendiente de pago'
-                  : 'Marcar pagado'}
-              </Button>
-            )}
-          </div>
+          <OrderActions order={order} variant="label" />
         </CardContent>
       </Card>
     </article>
   );
 }
+
+const ORDER_COLUMNS: RecordColumn<Order>[] = [
+  {
+    key: 'createdAt',
+    header: 'Hora',
+    className: 'text-muted-foreground whitespace-nowrap',
+    render: (order) => TIME_FORMAT.format(new Date(order.createdAt)),
+  },
+  {
+    key: 'buyer',
+    header: 'Cliente',
+    className: 'whitespace-normal',
+    render: (order) => (
+      <div className="space-y-0.5">
+        <p className="font-medium text-foreground">{order.buyerName}</p>
+        <p className="text-xs text-muted-foreground">
+          {order.buyerPhone ?? 'Sin teléfono'} · {orderAddress(order)}
+        </p>
+        {order.buyerNote && (
+          <p className="text-xs text-muted-foreground">Nota: {order.buyerNote}</p>
+        )}
+      </div>
+    ),
+  },
+  {
+    key: 'items',
+    header: 'Pedido',
+    className: 'whitespace-normal',
+    render: (order) => (
+      <ul className="space-y-0.5">
+        {order.items.map((item) => (
+          <li key={item.id} className="text-sm">
+            {item.productName} × {item.quantity}
+          </li>
+        ))}
+      </ul>
+    ),
+  },
+  {
+    key: 'delivery',
+    header: 'Entrega / Pago',
+    className: 'text-muted-foreground whitespace-normal',
+    render: (order) => (
+      <>
+        {DELIVERY_CHANNEL_LABEL[order.deliveryChannel]} ·{' '}
+        {PAYMENT_METHOD_LABEL[order.paymentMethod]}
+      </>
+    ),
+  },
+  {
+    key: 'total',
+    header: 'Total',
+    className: 'font-medium text-foreground whitespace-nowrap',
+    render: (order) => formatPrice(order.total),
+  },
+  {
+    key: 'status',
+    header: 'Estado',
+    render: (order) => <OrderBadges order={order} />,
+  },
+  {
+    key: 'actions',
+    header: 'Acciones',
+    headerClassName: 'text-right',
+    render: (order) => <OrderActions order={order} variant="icon" />,
+  },
+];
 
 function OrderSkeleton() {
   return (
@@ -413,11 +544,13 @@ export function AdminOrdersPage() {
       )}
 
       {!isLoading && !ordersQuery.isError && orders.length > 0 && (
-        <div className="space-y-3">
-          {orders.map((order) => (
-            <OrderRow key={order.id} order={order} />
-          ))}
-        </div>
+        <ResponsiveRecordList
+          records={orders}
+          columns={ORDER_COLUMNS}
+          getRowKey={(order) => order.id}
+          caption="Pedidos del negocio"
+          renderCard={(order) => <OrderCard order={order} />}
+        />
       )}
     </section>
   );
