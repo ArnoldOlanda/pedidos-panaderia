@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardCheck, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../store/auth';
 import { usePermissions } from '../../hooks/use-permissions';
@@ -20,7 +25,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ResponsiveRecordList } from '@/components/records/responsive-record-list';
 import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { CountDialog } from '@/components/inventory/count-dialog';
-import { MinStockEditor } from '@/components/inventory/min-stock-editor';
+import { MinStockDialog } from '@/components/inventory/min-stock-dialog';
+import { ActionButton } from '@/components/records/action-button';
 import {
   WasteDialog,
   wasteErrorMessage,
@@ -78,6 +84,7 @@ export function AdminInventoryPage() {
   const [wasteError, setWasteError] = useState<string | null>(null);
   const [countOpen, setCountOpen] = useState(false);
   const [countError, setCountError] = useState<string | null>(null);
+  const [minStockItem, setMinStockItem] = useState<InventoryItem | null>(null);
 
   const view = inventoryQuery.data;
   const items = view?.items ?? [];
@@ -210,13 +217,13 @@ export function AdminInventoryPage() {
       header: 'Ajustar mínimo',
       headerClassName: 'text-right',
       render: (item) => (
-        <MinStockEditor
-          item={item}
-          isSaving={
-            setMinStock.isPending && setMinStock.variables?.id === item.id
-          }
-          onSave={(minStock) => setMinStock.mutate({ id: item.id, minStock })}
-        />
+        <div className="flex justify-end">
+          <ActionButton
+            label="Ajustar mínimo"
+            icon={SlidersHorizontal}
+            onClick={() => setMinStockItem(item)}
+          />
+        </div>
       ),
     });
   }
@@ -227,9 +234,6 @@ export function AdminInventoryPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Inventario</h1>
-          <p className="text-sm text-muted-foreground">
-            Lo que queda de cada insumo en el almacén
-          </p>
         </div>
         {canManageInventory && (
           <div className="flex flex-wrap items-center gap-2">
@@ -343,16 +347,15 @@ export function AdminInventoryPage() {
                         <dd>{formatDate(item.lastPurchasedAt)}</dd>
                       </dl>
                       {canManageInventory && (
-                        <MinStockEditor
-                          item={item}
-                          isSaving={
-                            setMinStock.isPending &&
-                            setMinStock.variables?.id === item.id
-                          }
-                          onSave={(minStock) =>
-                            setMinStock.mutate({ id: item.id, minStock })
-                          }
-                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setMinStockItem(item)}
+                        >
+                          <SlidersHorizontal aria-hidden="true" />
+                          Ajustar mínimo
+                        </Button>
                       )}
                     </CardContent>
                   </Card>
@@ -361,6 +364,20 @@ export function AdminInventoryPage() {
             />
           )}
       </section>
+
+      <MinStockDialog
+        item={minStockItem}
+        onOpenChange={(open) => {
+          if (!open) setMinStockItem(null);
+        }}
+        isSaving={setMinStock.isPending}
+        onSave={(item, minStock) =>
+          setMinStock.mutate(
+            { id: item.id, minStock },
+            { onSuccess: () => setMinStockItem(null) },
+          )
+        }
+      />
 
       <WasteDialog
         open={wasteOpen}
