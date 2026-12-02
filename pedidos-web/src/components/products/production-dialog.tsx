@@ -34,6 +34,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -301,20 +302,20 @@ export function ProductionDialog({ open, onOpenChange, product }: ProductionDial
               </div>
               <div className="space-y-1">
                 <Label htmlFor="production-produced-at">Elaborado (opcional)</Label>
-                <Input
+                <DateField
                   id="production-produced-at"
-                  type="date"
                   value={producedAt}
-                  onChange={(e) => setProducedAt(e.target.value)}
+                  onValueChange={setProducedAt}
+                  clearable
                 />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="production-expires-at">Vence (opcional)</Label>
-                <Input
+                <DateField
                   id="production-expires-at"
-                  type="date"
                   value={expiresAt}
-                  onChange={(e) => setExpiresAt(e.target.value)}
+                  onValueChange={setExpiresAt}
+                  clearable
                 />
               </div>
             </div>

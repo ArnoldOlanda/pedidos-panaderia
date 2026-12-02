@@ -13,7 +13,7 @@ import type { RecordColumn } from '@/components/records/responsive-record-list';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -148,21 +148,21 @@ export function MovementsList({ items }: MovementsListProps) {
 
         <div className="space-y-1">
           <Label htmlFor="movements-from">Desde</Label>
-          <Input
+          <DateField
             id="movements-from"
-            type="date"
             value={from}
-            onChange={(event) => setFrom(event.target.value)}
+            onValueChange={setFrom}
+            clearable
           />
         </div>
 
         <div className="space-y-1">
           <Label htmlFor="movements-to">Hasta</Label>
-          <Input
+          <DateField
             id="movements-to"
-            type="date"
             value={to}
-            onChange={(event) => setTo(event.target.value)}
+            onValueChange={setTo}
+            clearable
           />
         </div>
       </div>

@@ -19,6 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { IngredientPurchaseCard } from './ingredient-purchase-card';
@@ -287,11 +288,11 @@ export function IngredientPurchasesDialog({
                 <Label htmlFor="purchase-purchased-at">
                   Fecha de compra (opcional)
                 </Label>
-                <Input
+                <DateField
                   id="purchase-purchased-at"
-                  type="date"
                   value={purchasedAt}
-                  onChange={(e) => setPurchasedAt(e.target.value)}
+                  onValueChange={setPurchasedAt}
+                  clearable
                 />
               </div>
 

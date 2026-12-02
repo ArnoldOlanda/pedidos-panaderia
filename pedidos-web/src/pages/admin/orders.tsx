@@ -29,7 +29,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import {
   Select,
   SelectContent,
@@ -268,21 +268,21 @@ function Filters({
 
           <div className="space-y-1">
             <Label htmlFor="board-from">Desde</Label>
-            <Input
+            <DateField
               id="board-from"
-              type="date"
               value={from}
-              onChange={(e) => onFromChange(e.target.value)}
+              onValueChange={onFromChange}
+              clearable
             />
           </div>
 
           <div className="space-y-1">
             <Label htmlFor="board-to">Hasta</Label>
-            <Input
+            <DateField
               id="board-to"
-              type="date"
               value={to}
-              onChange={(e) => onToChange(e.target.value)}
+              onValueChange={onToChange}
+              clearable
             />
           </div>
         </div>

@@ -20,6 +20,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -304,11 +305,11 @@ export function PurchaseFormDialog({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="purchase-date">Fecha de compra</Label>
-            <Input
+            <DateField
               id="purchase-date"
-              type="date"
               value={purchasedAt}
-              onChange={(event) => setPurchasedAt(event.target.value)}
+              onValueChange={setPurchasedAt}
+              clearable
             />
           </div>
 

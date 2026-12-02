@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, X } from 'lucide-react';
 import type { DayPicker } from 'react-day-picker';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -19,6 +19,8 @@ export interface DatePickerProps {
   disabled?: React.ComponentProps<typeof DayPicker>['disabled'];
   /** Optional className for the trigger button. */
   className?: string;
+  /** Shows a button that empties the value; for optional dates and filters. */
+  clearable?: boolean;
 }
 
 /**
@@ -38,36 +40,59 @@ export function DatePicker({
   id,
   disabled,
   className,
+  clearable = false,
 }: DatePickerProps) {
+  const [open, setOpen] = React.useState(false);
+  const showClear = clearable && value !== undefined;
+
   return (
-    <Popover>
-      <PopoverTrigger asChild>
+    <div className="relative">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            className={cn(
+              'w-full justify-start px-2.5 font-normal',
+              !value && 'text-muted-foreground',
+              showClear && 'pr-8',
+              className,
+            )}
+          >
+            <CalendarIcon className="size-4" aria-hidden="true" />
+            {value ? (
+              <span>{format(value, 'PPP', { locale: es })}</span>
+            ) : (
+              <span>{placeholder}</span>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            timeZone="America/Lima"
+            selected={value}
+            onSelect={(date) => {
+              onChange(date);
+              setOpen(false);
+            }}
+            disabled={disabled}
+          />
+        </PopoverContent>
+      </Popover>
+      {showClear && (
         <Button
-          id={id}
-          variant="outline"
-          className={cn(
-            'w-full justify-start px-2.5 font-normal',
-            !value && 'text-muted-foreground',
-            className,
-          )}
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="absolute top-1/2 right-1 -translate-y-1/2"
+          aria-label="Quitar fecha"
+          onClick={() => onChange(undefined)}
         >
-          <CalendarIcon className="size-4" aria-hidden="true" />
-          {value ? (
-            <span>{format(value, 'PPP', { locale: es })}</span>
-          ) : (
-            <span>{placeholder}</span>
-          )}
+          <X aria-hidden="true" />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          timeZone="America/Lima"
-          selected={value}
-          onSelect={onChange}
-          disabled={disabled}
-        />
-      </PopoverContent>
-    </Popover>
+      )}
+    </div>
   );
 }
