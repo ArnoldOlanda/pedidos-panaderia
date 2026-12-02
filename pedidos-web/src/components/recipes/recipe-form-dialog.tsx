@@ -14,7 +14,7 @@ interface RecipeFormDialogProps {
   mode: 'create' | 'edit';
   // Required when mode === 'edit'.
   recipeId?: string;
-  size?: 'default' | 'lg';
+  size?: 'default' | 'lg' | 'xl';
   description?: string;
   isSubmitting: boolean;
   serverError: string | null;

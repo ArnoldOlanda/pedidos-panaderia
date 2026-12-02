@@ -1,11 +1,13 @@
 import { useId } from 'react';
+import { Trash2 } from 'lucide-react';
 import { formatPrice, formatPrecisePrice } from '@/lib/format';
 import type { Ingredient } from '@/lib/ingredients';
 import { INGREDIENT_UNIT_LABELS } from '@/lib/ingredients';
 import type { RecipeIngredientInput } from '@/lib/recipes';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
+import { TableCell, TableRow } from '@/components/ui/table';
 import {
   Select,
   SelectContent,
@@ -72,18 +74,17 @@ export function IngredientRow({
   const hasNoOptions = options.length === 0;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-[1fr_140px_190px_120px_auto] gap-2 items-end">
-      <div className="text-sm">
-        <Label htmlFor={ingredientSelectId}>Insumo</Label>
-        {/* mt-1 instead of a space-y on the cell: the live region below is always
-            mounted, so a space-y would add a permanent 0.25rem under the select
-            even while the region is idle. */}
+    <TableRow className="align-top">
+      <TableCell className="min-w-[200px] whitespace-normal">
+        <Label htmlFor={ingredientSelectId} className="sr-only">
+          Insumo
+        </Label>
         <Select
           value={line.ingredientId}
           onValueChange={(value) => onChange({ ...line, ingredientId: value })}
           required
         >
-          <SelectTrigger id={ingredientSelectId} className="mt-1 w-full">
+          <SelectTrigger id={ingredientSelectId} className="w-full">
             <SelectValue
               placeholder={
                 hasNoOptions
@@ -126,27 +127,31 @@ export function IngredientRow({
             No hay otros insumos libres para esta fila.
           </p>
         )}
-      </div>
-      <div className="text-sm">
-        <Label htmlFor={quantityInputId}>{quantityLabel}</Label>
-        <Input
-          id={quantityInputId}
-          type="number"
-          step="0.01"
-          min="0"
-          value={quantity}
-          onChange={(e) =>
-            onChange({ ...line, quantityUsed: Number(e.target.value) })
-          }
-          required
-          className="mt-1"
-        />
-      </div>
-      <div className="text-sm">
-        <span className="text-muted-foreground">Precio</span>
+      </TableCell>
+      <TableCell className="w-[150px]">
+        <Label htmlFor={quantityInputId} className="sr-only">
+          {quantityLabel}
+        </Label>
+        <div className="flex items-center gap-2">
+          <NumberInput
+            id={quantityInputId}
+            step="0.01"
+            min="0"
+            value={line.quantityUsed}
+            onValueChange={(next) => onChange({ ...line, quantityUsed: next })}
+            required
+          />
+          {ingredient && (
+            <span className="text-xs text-muted-foreground">
+              {usageUnitLabel}
+            </span>
+          )}
+        </div>
+      </TableCell>
+      <TableCell className="pt-4">
         {ingredient ? (
           <>
-            <p className="mt-2 font-medium text-foreground">
+            <p className="font-medium text-foreground">
               {formatPrice(ingredient.purchasePrice)}{' '}
               <span className="text-xs font-normal text-muted-foreground">
                 por {purchaseUnitLabel}
@@ -159,23 +164,25 @@ export function IngredientRow({
             )}
           </>
         ) : (
-          <p className="mt-2 text-muted-foreground">—</p>
+          <p className="text-muted-foreground">—</p>
         )}
-      </div>
-      <div className="text-sm">
-        <span className="text-muted-foreground">Costo</span>
-        <p className="mt-2 font-medium text-foreground">
-          {formatPrecisePrice(partialCost)}
-        </p>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onRemove}
-        disabled={!canRemove}
-      >
-        Quitar
-      </Button>
-    </div>
+      </TableCell>
+      <TableCell className="pt-4 text-right font-medium text-foreground">
+        {formatPrice(partialCost)}
+      </TableCell>
+      <TableCell className="w-10 text-right">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onRemove}
+          disabled={!canRemove}
+          aria-label="Quitar insumo"
+          title="Quitar insumo"
+        >
+          <Trash2 aria-hidden="true" className="text-destructive" />
+        </Button>
+      </TableCell>
+    </TableRow>
   );
 }

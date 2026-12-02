@@ -43,6 +43,12 @@ export function RecipeCard({
             <p className="font-medium text-primary">
               {formatPrice(recipe.suggestedPrice)}
             </p>
+            <p className="text-xs text-muted-foreground">
+              Costo {formatPrice(recipe.totalCost)}
+            </p>
+            <p className="text-xs font-medium text-foreground">
+              Ganancia {formatPrice(recipe.suggestedPrice - recipe.totalCost)}
+            </p>
             <RecipeActions
               recipe={recipe}
               onEdit={onEdit}

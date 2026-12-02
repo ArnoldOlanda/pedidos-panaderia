@@ -14,7 +14,7 @@ export interface FormDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
-  size?: 'default' | 'lg';
+  size?: 'default' | 'lg' | 'xl';
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -55,7 +55,11 @@ export function FormDialog({
       <DialogContent
         className={cn(
           'flex max-h-[85svh] flex-col',
-          size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg',
+          size === 'xl'
+            ? 'sm:max-w-4xl'
+            : size === 'lg'
+              ? 'sm:max-w-2xl'
+              : 'sm:max-w-lg',
         )}
       >
         <DialogHeader>

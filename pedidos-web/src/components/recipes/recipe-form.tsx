@@ -1,4 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useIngredients } from '../../hooks/use-ingredients';
 import { formatPrice, formatPercent } from '@/lib/format';
@@ -10,8 +11,16 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 interface CostBreakdown {
   costoInsumos: number;
@@ -39,8 +48,14 @@ function calculateCost(
     const ingredient = ingredientsById.get(line.ingredientId);
     if (!ingredient) return sum;
     const unitCost = ingredient.purchasePrice / ingredient.conversionFactor;
+    if (!Number.isFinite(line.quantityUsed)) return sum;
     return sum + line.quantityUsed * unitCost;
   }, 0);
+  // A field being retyped is NaN until a number is typed; the preview treats it
+  // as 0 and validateRecipe rejects it on submit.
+  const rate = (value: number) => (Number.isFinite(value) ? value : 0);
+  utilidad = rate(utilidad);
+  manoObra = rate(manoObra);
   const igv = costoInsumos * 0.18;
   const costoManoObra = costoInsumos * (manoObra / 100);
   const costoProd = costoInsumos + igv + costoManoObra;
@@ -183,25 +198,23 @@ export function RecipeForm({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label htmlFor={utilidadInputId}>Utilidad (%)</Label>
-          <Input
+          <NumberInput
             id={utilidadInputId}
-            type="number"
             step="0.01"
             min="0"
             value={utilidad}
-            onChange={(e) => setUtilidad(Number(e.target.value))}
+            onValueChange={setUtilidad}
             required
           />
         </div>
         <div className="space-y-1">
           <Label htmlFor={manoObraInputId}>Mano de obra (%)</Label>
-          <Input
+          <NumberInput
             id={manoObraInputId}
-            type="number"
             step="0.01"
             min="0"
             value={manoObra}
-            onChange={(e) => setManoObra(Number(e.target.value))}
+            onValueChange={setManoObra}
             required
           />
         </div>
@@ -229,13 +242,20 @@ export function RecipeForm({
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-foreground">Insumos</span>
-          <Button type="button" variant="outline" onClick={addIngredient}>
-            Agregar insumo
-          </Button>
-        </div>
-        <div className="space-y-3">
+        <span className="text-sm font-medium text-foreground">Insumos</span>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Insumo</TableHead>
+              <TableHead>Cantidad</TableHead>
+              <TableHead>Precio</TableHead>
+              <TableHead className="text-right">Costo</TableHead>
+              <TableHead className="w-10">
+                <span className="sr-only">Acciones</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
           {ingredients.map((row, index) => {
             const otherSelectedIds = new Set(
               ingredients
@@ -257,7 +277,12 @@ export function RecipeForm({
               />
             );
           })}
-        </div>
+          </TableBody>
+        </Table>
+        <Button type="button" variant="outline" onClick={addIngredient}>
+          <Plus aria-hidden="true" />
+          Agregar insumo
+        </Button>
       </div>
 
       <div className="rounded-lg border border-border bg-muted/50 p-3 space-y-1 text-sm">
@@ -277,6 +302,12 @@ export function RecipeForm({
           Precio sugerido ({formatPercent(utilidad)}):{' '}
           <span className="font-semibold text-primary">
             {formatPrice(breakdown.precioVenta)}
+          </span>
+        </p>
+        <p>
+          Ganancia por unidad:{' '}
+          <span className="font-semibold">
+            {formatPrice(breakdown.precioVenta - breakdown.costoProd)}
           </span>
         </p>
       </div>

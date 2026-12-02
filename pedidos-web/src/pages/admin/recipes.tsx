@@ -162,11 +162,25 @@ export function AdminRecipesPage() {
     { key: 'utilidad', header: 'Utilidad', className: 'text-muted-foreground', render: (recipe) => formatPercent(recipe.utilidad) },
     { key: 'manoObra', header: 'Mano de obra', className: 'text-muted-foreground', render: (recipe) => formatPercent(recipe.manoObra) },
     {
+      key: 'cost',
+      header: 'Costo producción',
+      className: 'text-right text-muted-foreground',
+      headerClassName: 'text-right',
+      render: (recipe) => formatPrice(recipe.totalCost),
+    },
+    {
       key: 'price',
       header: 'Precio sugerido',
       className: 'text-right text-primary font-medium',
       headerClassName: 'text-right',
       render: (recipe) => formatPrice(recipe.suggestedPrice),
+    },
+    {
+      key: 'profit',
+      header: 'Ganancia',
+      className: 'text-right text-foreground font-medium',
+      headerClassName: 'text-right',
+      render: (recipe) => formatPrice(recipe.suggestedPrice - recipe.totalCost),
     },
     {
       key: 'actions',
@@ -285,7 +299,7 @@ export function AdminRecipesPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         description={CREATE_RECIPE_DESCRIPTION}
-        size="lg"
+        size="xl"
         isSubmitting={create.isPending}
         serverError={createServerError}
         onSubmit={handleCreate}
@@ -297,7 +311,7 @@ export function AdminRecipesPage() {
           if (!open) setEditingId(null);
         }}
         recipeId={editingId ?? undefined}
-        size="lg"
+        size="xl"
         isSubmitting={update.isPending}
         serverError={editServerError}
         onSubmit={handleUpdate}
