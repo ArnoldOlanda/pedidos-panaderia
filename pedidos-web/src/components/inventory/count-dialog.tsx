@@ -106,7 +106,6 @@ export function CountDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Conteo físico"
-      description="Cuenta lo que hay en la bodega: el sistema ajusta la diferencia de cada insumo."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -193,10 +193,6 @@ export function AdminSuppliersPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Proveedores</h1>
-          <p className="text-sm text-muted-foreground">
-            De quién compra el negocio, cuánto se le ha comprado y cuándo fue la
-            última vez
-          </p>
         </div>
         <Button
           type="button"

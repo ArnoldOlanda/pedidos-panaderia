@@ -203,9 +203,6 @@ export function AdminPanelPage() {
       <header className="space-y-1">
         {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
         <h1 className="font-heading text-2xl font-semibold">Panel</h1>
-        <p className="text-sm text-muted-foreground">
-          Lo que hay guardado, lo que falta y lo que entra y sale del almacén
-        </p>
       </header>
 
       <span role="status" className="sr-only">

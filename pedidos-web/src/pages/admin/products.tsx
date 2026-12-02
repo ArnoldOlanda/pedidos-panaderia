@@ -30,10 +30,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const LOADING_LABEL = 'Cargando productos';
 
-/** What the three states of the catalog mean, in one line. */
-const VISIBILITY_EXPLANATION =
-  'Visible: sale en la tienda. Oculto: no aparece. Agotado: aparece pero no se puede pedir.';
-
 function ProductSkeleton() {
   return (
     <Card>
@@ -208,11 +204,6 @@ export function AdminProductsPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Catálogo del negocio</h1>
-          {user?.name && (
-            <p className="text-sm text-muted-foreground">
-              Administras el catálogo como {user.name}
-            </p>
-          )}
         </div>
         <Button type="button" onClick={() => setCreateOpen(true)}>
           <Plus aria-hidden="true" />
@@ -223,10 +214,6 @@ export function AdminProductsPage() {
       <section className="space-y-3">
         {/* A real h2, not CardTitle: CardTitle renders a div, which would leave the section without a heading element. */}
         <h2 className="font-heading text-lg font-semibold">Productos del catálogo</h2>
-
-        {/* The catalog is permanent: what changes is whether a product is
-            offered, out of the menu or exhausted. */}
-        <p className="text-sm text-muted-foreground">{VISIBILITY_EXPLANATION}</p>
 
         {/* role=status rather than aria-live on the skeleton: a live region has to
             pre-exist and announce its own content change, not the decorative bars. */}

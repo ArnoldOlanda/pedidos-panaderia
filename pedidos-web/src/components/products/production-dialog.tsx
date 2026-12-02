@@ -200,7 +200,6 @@ export function ProductionDialog({ open, onOpenChange, product }: ProductionDial
       open={open}
       onOpenChange={onOpenChange}
       title={product ? `Producción de ${product.name}` : 'Producción'}
-      description="Cada lote es una producción: lo que se elaboró, lo que está reservado y lo que queda disponible."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

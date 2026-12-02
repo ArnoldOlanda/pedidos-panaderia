@@ -76,7 +76,6 @@ export function SupplierFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={mode === 'create' ? 'Agregar proveedor' : 'Editar proveedor'}
-      description="El nombre del proveedor identifica al que vende. El teléfono y las notas son opcionales."
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button

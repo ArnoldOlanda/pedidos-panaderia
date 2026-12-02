@@ -46,9 +46,6 @@ export function AdminMovementsPage() {
     <section className="space-y-6">
       <header className="space-y-1">
         <h1 className="font-heading text-2xl font-semibold">Movimientos</h1>
-        <p className="text-sm text-muted-foreground">
-          Historial de todo lo que entró y salió del almacén
-        </p>
       </header>
 
       <MovementsList items={items} />

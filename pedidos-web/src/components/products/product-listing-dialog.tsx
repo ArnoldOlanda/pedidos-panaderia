@@ -114,7 +114,6 @@ export function ProductListingDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Ficha del producto"
-      description="El nombre, la foto y la descripción son lo que ve el comprador en el catálogo."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

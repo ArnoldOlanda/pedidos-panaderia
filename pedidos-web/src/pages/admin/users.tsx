@@ -297,10 +297,6 @@ export function AdminUsersPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Usuarios</h1>
-          <p className="text-sm text-muted-foreground">
-            Las cuentas de las personas que trabajan con el negocio. La
-            contraseña se escribe o se genera, y se muestra una sola vez.
-          </p>
         </div>
         <Button
           type="button"
@@ -602,7 +598,6 @@ function CreateUserDialog({
         onOpenChange(next);
       }}
       title="Agregar usuario"
-      description="Crea la cuenta de una persona del equipo con la contraseña que elijas o con una generada."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

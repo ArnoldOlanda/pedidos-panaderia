@@ -81,7 +81,6 @@ export function CategoryFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={mode === 'create' ? 'Agregar categoría' : 'Editar categoría'}
-      description="La categoría agrupa los productos del catálogo. El orden decide en qué sección aparece cada grupo."
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button

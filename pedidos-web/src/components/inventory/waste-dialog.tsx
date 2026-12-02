@@ -110,7 +110,6 @@ export function WasteDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Registrar merma"
-      description="El material que se pierde sale de la bodega y se registra con su costo real."
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button

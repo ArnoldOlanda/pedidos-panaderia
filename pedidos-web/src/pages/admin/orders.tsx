@@ -357,9 +357,6 @@ export function AdminOrdersPage() {
       <header className="space-y-1">
         {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
         <h1 className="font-heading text-2xl font-semibold">Pedidos del negocio</h1>
-        <p className="text-sm text-muted-foreground">
-          Todos los pedidos del negocio, del más reciente al más antiguo.
-        </p>
       </header>
 
       <Filters

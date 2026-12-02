@@ -182,10 +182,6 @@ export function AdminCategoriesPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Categorías</h1>
-          <p className="text-sm text-muted-foreground">
-            Los grupos del catálogo: el comprador filtra y navega el catálogo
-            por ellos
-          </p>
         </div>
         <Button
           type="button"

@@ -91,7 +91,6 @@ export function BatchWasteDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Dar de baja unidades"
-      description="Las unidades que se pierden no se pueden vender: la pérdida queda registrada con su costo real."
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button

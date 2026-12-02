@@ -281,7 +281,6 @@ export function PurchaseFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Registrar compra"
-      description="Una compra es una visita al proveedor: la fecha, sus insumos y lo que costó todo."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

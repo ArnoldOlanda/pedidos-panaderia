@@ -140,10 +140,6 @@ export function AdminPurchasesPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Compras</h1>
-          <p className="text-sm text-muted-foreground">
-            Las compras del negocio: la fecha, el proveedor, los insumos y lo
-            que costó todo
-          </p>
         </div>
         <Button
           type="button"

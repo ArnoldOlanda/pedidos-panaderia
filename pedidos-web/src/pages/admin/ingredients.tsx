@@ -31,9 +31,6 @@ import { ActionButton } from '@/components/records/action-button';
 
 const LOADING_LABEL = 'Cargando insumos';
 
-const CREATE_INGREDIENT_DESCRIPTION =
-  'Define nombre, unidades y precio de compra. El factor de conversión se calcula solo a partir del par de unidades permitido.';
-
 function validateIngredient(name: string, purchasePrice: number): string | null {
   if (name.length < 1 || name.length > 150) {
     return 'El nombre debe tener entre 1 y 150 caracteres';
@@ -222,9 +219,6 @@ export function AdminIngredientsPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Insumos</h1>
-          <p className="text-sm text-muted-foreground">
-            Catálogo compartido de insumos y sus unidades
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <Link
@@ -315,7 +309,6 @@ export function AdminIngredientsPage() {
         mode="create"
         open={createOpen}
         onOpenChange={setCreateOpen}
-        description={CREATE_INGREDIENT_DESCRIPTION}
         size="lg"
         isSubmitting={create.isPending}
         validationError={createValidationError}

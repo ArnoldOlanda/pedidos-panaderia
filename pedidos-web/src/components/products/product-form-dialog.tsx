@@ -42,10 +42,7 @@ export function ProductFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Agregar un producto al catálogo"
-      description={
-        description ??
-        'Elige la receta, el nombre y la foto: el precio sale de la receta, no se escribe a mano.'
-      }
+      description={description}
       size={size}
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

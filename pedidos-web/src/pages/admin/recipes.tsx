@@ -22,9 +22,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const CREATE_RECIPE_DESCRIPTION =
-  'Elige insumos del catálogo y su cantidad. Calculamos el costo y el precio sugerido al guardar.';
-
 // 400 invalid payload: the backend already names the offending insumos
 // ("ingredientes no encontrados: ...") or the duplicate line ("insumo repetido
 // en la receta"), so its Spanish message is shown verbatim.
@@ -203,11 +200,6 @@ export function AdminRecipesPage() {
         <div className="space-y-1">
           {/* A real h1, not CardTitle: CardTitle renders a div, which would leave the page without a heading element. */}
           <h1 className="font-heading text-2xl font-semibold">Recetas</h1>
-          {user?.name && (
-            <p className="text-sm text-muted-foreground">
-              Recetas del negocio con sus costos
-            </p>
-          )}
         </div>
         <div className="flex items-center gap-3">
           <Link
@@ -298,7 +290,6 @@ export function AdminRecipesPage() {
         mode="create"
         open={createOpen}
         onOpenChange={setCreateOpen}
-        description={CREATE_RECIPE_DESCRIPTION}
         size="xl"
         isSubmitting={create.isPending}
         serverError={createServerError}

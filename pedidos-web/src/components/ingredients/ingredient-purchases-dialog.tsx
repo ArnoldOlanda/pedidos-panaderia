@@ -150,7 +150,6 @@ export function IngredientPurchasesDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={ingredient ? `Compras de ${ingredient.name}` : 'Compras'}
-      description="Cada compra es lo que el negocio pagó por el insumo. La más reciente va primero."
       size="lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
