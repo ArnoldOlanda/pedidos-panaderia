@@ -268,7 +268,7 @@ export function IngredientPurchasesDialog({
                 <Input
                   id="purchase-unit-price"
                   type="number"
-                  step="0.01"
+                  step="0.1"
                   min="0"
                   inputMode="decimal"
                   placeholder="6.50"

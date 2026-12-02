@@ -20,19 +20,23 @@ export function formatUnits(units: number): string {
   return `${units} ${units === 1 ? 'unidad' : 'unidades'}`;
 }
 
+// Soles are rounded to tenths because the smallest coin in use is S/ 0.10, and
+// shown with the trailing zero so they read as cents (S/ 12.50, S/ 0.70). The
+// amounts are only rounded for display; the backend keeps the exact values.
 export function formatPrice(price: number): string {
+  const tenths = Math.sign(price) * Math.round(Math.abs(price) * 10) / 10;
   return new Intl.NumberFormat('es-PE', {
     style: 'currency',
     currency: 'PEN',
     minimumFractionDigits: 2,
-  }).format(price);
+    maximumFractionDigits: 2,
+  }).format(tenths);
 }
 
 // Cost per usage unit is often far below one sol (S/ 0.004 per gram on a 4.00/kg
-// insumo), and formatPrice caps at 2 decimals, so it would render as S/ 0.00 and
-// hide the arithmetic the recipe form is trying to show. A line subtotal
-// (cantidad × precio) can fall below one cent the same way, so both the
-// per-usage-unit price and the row subtotal use this formatter. Allow up to 4
+// insumo), and formatPrice rounds to tenths, so it would render as S/ 0.00
+// and hide the arithmetic the recipe form is trying to show. Only per-usage-unit
+// costs use this formatter; every money total uses formatPrice. Allow up to 4
 // decimals while keeping the currency style and the trailing cents of normal
 // prices.
 export function formatPrecisePrice(price: number): string {
